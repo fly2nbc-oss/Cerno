@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.17.0] – 2026-12-06
+
+A start screen that opens the folders you used last, and keys for the pins of every folder.
+
 ### Added
 
 - **The folders opened last on the start screen** – up to eight, newest first, each with its name over its path; a click or `1`–`8` opens one. A folder that is gone – an unplugged drive, a renamed folder – stays in the list greyed out and says why. Cerno looks at them in the background, so a missing network drive never holds up the start.
@@ -16,6 +20,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 - **A calmer start screen** – "Open folder" with the way without it beside it, the folders opened last, and the keys to begin with in one line (`H` shows them all). What is still to set up shows as a warning line.
 - **Pin moves up in *This photo*** – right behind Reject, with the other marks.
+- `pin-project-lite` 0.2.19 replaces the yanked 0.2.17.
 
 ## [1.16.0] – 2026-11-22
 
