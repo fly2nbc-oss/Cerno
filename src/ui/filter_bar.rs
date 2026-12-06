@@ -617,10 +617,14 @@ fn filter_box(ui: &mut Ui, kind: FilterKind, on: bool, has_deleted: bool) -> Res
             chip_with(ui, on, Face::Deleted, enabled)
                 .on_hover_text(format!("{}\n{tooltip}", kind.label()))
         }
+        // What `Alt+V` and `Ctrl+Shift+V` do, named where pins are filtered (CER-81).
         FilterKind::Pinned => chip(ui, on, Face::Pinned).on_hover_text(format!(
-            "{} (V)\n{}",
+            "{} (V)\n{}\n\nAlt+V: {}\n{}: {}",
             kind.label(),
-            t.pin_filter_hint
+            t.pin_filter_hint,
+            t.pins_open_all,
+            i18n::with_ctrl(&i18n::with_shift("V")),
+            t.pins_clear_all,
         )),
         FilterKind::Unrated => {
             chip(ui, on, Face::NoStars).on_hover_text(format!("{} (0)", kind.label()))

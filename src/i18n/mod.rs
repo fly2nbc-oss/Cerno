@@ -244,6 +244,9 @@ pub struct Texts {
     pub filter_deleted: &'static str,
     /// The filter box of the photos marked in Cerno (`V`, CER-74).
     pub filter_pinned: &'static str,
+    /// The pinned filter's tooltip names what `Alt+V` and `Ctrl+Shift+V` do (CER-81).
+    pub pins_open_all: &'static str,
+    pub pins_clear_all: &'static str,
     pub pin_filter_hint: &'static str,
     pub pin_set: &'static str,
     pub pin_cleared: &'static str,
@@ -901,10 +904,12 @@ pub struct Texts {
     /// The tips page: how to work with Cerno, seven short sections (the last one explains the
     /// shortcuts' details).
     pub help_tips: [TipSection; 7],
-    /// Start screen: one sentence, the five keys to begin with, and where the rest is.
+    /// Start screen: one sentence, the keys to begin with in one line (`H` for the rest),
+    /// and the folders opened last (CER-76); a missing one says why it is greyed out.
     pub welcome_intro: &'static str,
-    pub welcome_keys: [HelpRow; 5],
-    pub welcome_more: &'static str,
+    pub welcome_keys: [HelpRow; 6],
+    pub welcome_recent: &'static str,
+    pub welcome_recent_missing: &'static str,
     /// Start screen, only while something is missing: ExifTool ready, the aesthetics models
     /// ready – and where to get them.
     pub setup_line: fn(bool, bool) -> String,

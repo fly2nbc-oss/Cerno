@@ -2,12 +2,16 @@
 //! Cerno, and About Cerno (version, licence, where to report a problem or suggest an idea).
 //! `H`/`F1` shows it over the photos (and over the start screen), always on the shortcuts; a
 //! click on a tab or `←`/`→` switches. The start screen is a small card: one sentence, "Open
-//! folder" and the five keys to begin with.
+//! folder", the folders opened last (CER-76) and the keys to begin with in one line.
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align, Align2, Area, Color32, Context, CursorIcon, FontId, Grid, Hyperlink, Id, Label, Layout,
-    Order, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-    pos2, vec2,
+    Align, Align2, Area, Color32, Context, CursorIcon, FontId, Galley, Grid, Hyperlink, Id, Label,
+    Layout, Order, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use crate::i18n::{self, HelpRow, KeySection, Texts, TipSection};
@@ -16,8 +20,14 @@ use crate::ui::icons;
 use crate::ui::tabs::{self, Widths};
 
 const MAX_WIDTH: f32 = 1340.0;
-/// The start screen is a small card: one sentence, the button and five keys.
-const WELCOME_WIDTH: f32 = 560.0;
+/// The start screen is a small card: one sentence, the button, the folders opened last and
+/// the first keys.
+const WELCOME_WIDTH: f32 = 620.0;
+/// One folder of the start screen's list: its name over its path.
+const RECENT_ROW: f32 = 40.0;
+/// Lucide `folder-open` and `triangle-alert`.
+const FOLDER_OPEN: char = '\u{E247}';
+const ALERT: char = '\u{E193}';
 const PAD: f32 = 28.0;
 /// Two columns of shortcuts from this content width on, three from the next.
 const TWO_COLUMNS: f32 = 700.0;
@@ -69,6 +79,8 @@ pub struct HelpOutput {
     pub open_data_folder: bool,
     /// About Cerno: "Check now".
     pub check_updates: bool,
+    /// The start screen: a folder of the list, by its place.
+    pub open_recent: Option<usize>,
 }
 
 /// Modal page over the whole window; a click beside the card closes it. `update`: what About
@@ -89,6 +101,7 @@ pub fn overlay(
             let extra = Extra {
                 setup: Setup::READY,
                 update: Some(update),
+                recent: &[],
             };
             let mut out = card_with_content(ui, window, false, page, t, extra);
             out.close |= backdrop.clicked();
@@ -126,14 +139,24 @@ pub struct UpdateLine {
 struct Extra<'a> {
     setup: Setup,
     update: Option<&'a UpdateLine>,
+    /// The start screen's folders opened last, each with whether it is there.
+    recent: &'a [(PathBuf, bool)],
 }
 
-/// The start screen: the help content with the "Open folder" button, centred in `rect`; a
-/// line names what is still missing and where to get it.
-pub fn welcome(ui: &mut Ui, rect: Rect, t: &Texts, setup: Setup) -> HelpOutput {
+/// The start screen: the "Open folder" button, the folders opened last (`recent`, each with
+/// whether it is there) and the first keys, centred in `rect`; a line names what is still
+/// missing and where to get it.
+pub fn welcome(
+    ui: &mut Ui,
+    rect: Rect,
+    t: &Texts,
+    setup: Setup,
+    recent: &[(PathBuf, bool)],
+) -> HelpOutput {
     let extra = Extra {
         setup,
         update: None,
+        recent,
     };
     card_with_content(ui, rect, true, Page::Keys, t, extra)
 }
@@ -310,46 +333,59 @@ fn content(
 
     if welcome {
         y = intro(y, t.welcome_intro);
-        let button = Rect::from_center_size(
-            pos2(left + width / 2.0, y + theme::CONTROL / 2.0),
-            vec2(200.0, theme::CONTROL),
-        );
+        // The button, the way without it beside – or under it, where the language is wordier.
+        let button = Rect::from_min_size(pos2(left, y), vec2(200.0, theme::CONTROL));
         out.open_folder = ui
             .put(button, theme::primary_button(t.open_folder))
             .clicked();
-        y += theme::CONTROL + 8.0;
-        painter.text(
-            pos2(left + width / 2.0, y),
-            Align2::CENTER_TOP,
-            t.help_drop,
-            FontId::proportional(text::BODY),
+        let hint = painter.layout_no_wrap(
+            t.help_drop.to_owned(),
+            FontId::proportional(text::SMALL),
             tokens::MUTED,
         );
-        y += 34.0;
-        // Only the keys to begin with; H shows the rest.
-        y = section(&painter, left, y, width, "", &t.welcome_keys, true) + 10.0;
-        painter.text(
-            pos2(left + width / 2.0, y),
-            Align2::CENTER_TOP,
-            t.welcome_more,
-            FontId::proportional(text::BODY),
-            tokens::MUTED,
-        );
-        y += 24.0;
+        let hint_height = hint.size().y;
+        y = if button.right() + 14.0 + hint.size().x <= right {
+            let at = pos2(button.right() + 14.0, button.center().y - hint_height / 2.0);
+            painter.galley(at, hint, tokens::MUTED);
+            button.bottom() + 22.0
+        } else {
+            painter.galley(pos2(left, button.bottom() + 8.0), hint, tokens::MUTED);
+            button.bottom() + 8.0 + hint_height + 18.0
+        };
+        if !extra.recent.is_empty() {
+            let galley = painter.layout_job(theme::overline_job(t.welcome_recent, tokens::MUTED));
+            painter.galley(pos2(left, y), galley, tokens::MUTED);
+            y += 22.0;
+            for (at, (path, there)) in extra.recent.iter().enumerate() {
+                let row = Rect::from_min_size(pos2(left - 8.0, y), vec2(width + 16.0, RECENT_ROW));
+                if recent_row(ui, &painter, row, at, path, *there, t) {
+                    out.open_recent = Some(at);
+                }
+                y += RECENT_ROW + 2.0;
+            }
+            y += 8.0;
+            painter.hline(left..=right, y, Stroke::new(1.0, tokens::LINE));
+            y += 14.0;
+        }
+        // Only the keys to begin with, in one line; `H` shows the rest.
+        y = key_strip(&painter, left, y, width, &t.welcome_keys) + 14.0;
         if setup != Setup::READY {
             let line = painter.layout(
                 i18n::keep_together(&(t.setup_line)(setup.exiftool, setup.aesthetics)),
                 FontId::proportional(text::SMALL),
                 tokens::MUTED,
-                width,
+                width - 22.0,
             );
             let height = line.size().y;
-            painter.galley(
-                pos2(left + (width - line.size().x) / 2.0, y + 6.0),
-                line,
-                tokens::MUTED,
+            icons::glyph(
+                &painter,
+                pos2(left + 7.0, y + 8.0),
+                ALERT,
+                icons::INLINE,
+                tokens::STATUS_WARN,
             );
-            y += height + 10.0;
+            painter.galley(pos2(left + 22.0, y + 1.0), line, tokens::MUTED);
+            y += height + 8.0;
         }
         ui.allocate_space(vec2(width, y - top.y));
         return (out, y - top.y);
@@ -617,6 +653,145 @@ fn even_columns(heights: &[f32], columns: usize) -> Vec<std::ops::Range<usize>> 
 }
 
 /// Section title and its rows; returns the bottom. `draw: false` only measures.
+/// One folder of the start screen's list: icon, name over path, its key at the right end. A
+/// folder that is gone is greyed out and says why; returns whether it was clicked.
+fn recent_row(
+    ui: &Ui,
+    painter: &Painter,
+    row: Rect,
+    at: usize,
+    path: &Path,
+    there: bool,
+    t: &Texts,
+) -> bool {
+    let sense = if there {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(row, Id::unique(("recent-folder", at)), sense);
+    if there && response.hovered() {
+        painter.rect_filled(row, radius::MD, tokens::HOVER);
+    }
+    let (strong, muted) = if there {
+        (tokens::TEXT, tokens::MUTED)
+    } else {
+        (tokens::DISABLED, tokens::DISABLED)
+    };
+    let centre = row.center().y;
+    icons::glyph(
+        painter,
+        pos2(row.left() + 18.0, centre),
+        FOLDER_OPEN,
+        icons::BAR,
+        muted,
+    );
+    let cap = painter.layout_no_wrap(
+        (at + 1).to_string(),
+        FontId::proportional(text::SMALL),
+        muted,
+    );
+    let cap_rect = Rect::from_min_size(
+        pos2(
+            row.right() - 8.0 - cap.size().x - 14.0,
+            centre - (cap.size().y + 6.0) / 2.0,
+        ),
+        cap.size() + vec2(14.0, 6.0),
+    );
+    painter.rect_filled(cap_rect, radius::SM, tokens::SURFACE_MUTED);
+    painter.rect_stroke(
+        cap_rect,
+        radius::SM,
+        Stroke::new(1.0, tokens::LINE),
+        StrokeKind::Inside,
+    );
+    painter.galley(cap_rect.min + vec2(7.0, 3.0), cap, muted);
+    let x = row.left() + 38.0;
+    let room = cap_rect.left() - 12.0 - x;
+    let name = one_line(
+        painter,
+        crate::recent::name_of(path),
+        theme::strong(text::BODY),
+        strong,
+        room,
+    );
+    let where_ = one_line(
+        painter,
+        path.to_string_lossy().into_owned(),
+        FontId::proportional(text::SMALL),
+        muted,
+        room,
+    );
+    let height = name.size().y + 1.0 + where_.size().y;
+    let name_y = centre - height / 2.0;
+    let path_y = name_y + name.size().y + 1.0;
+    painter.galley(pos2(x, name_y), name, strong);
+    painter.galley(pos2(x, path_y), where_, muted);
+    if there {
+        response.on_hover_cursor(CursorIcon::PointingHand).clicked()
+    } else {
+        response.on_hover_text(t.welcome_recent_missing);
+        false
+    }
+}
+
+/// `text` in one line of at most `width`, cut with "…" where it is longer.
+fn one_line(
+    painter: &Painter,
+    text: String,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text, font, color);
+    job.wrap = TextWrapping {
+        max_width: width.max(20.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    painter.layout_job(job)
+}
+
+/// The start screen's keys in one line – one key cap (`← →` side by side) and a word each –,
+/// wrapping where the language is wordier; returns the bottom.
+fn key_strip(painter: &Painter, left: f32, top: f32, width: f32, rows: &[HelpRow]) -> f32 {
+    let (mut x, mut y) = (left, top);
+    let mut line: f32 = 0.0;
+    for (keys, what) in rows {
+        let cap = painter.layout_no_wrap(
+            keys.replace(", ", " "),
+            FontId::proportional(text::SMALL),
+            tokens::TEXT,
+        );
+        let label = painter.layout_no_wrap(
+            (*what).to_owned(),
+            FontId::proportional(text::SMALL),
+            tokens::MUTED,
+        );
+        let cap_size = cap.size() + vec2(14.0, 6.0);
+        let label_width = label.size().x;
+        if x > left && x + cap_size.x + 6.0 + label_width > left + width {
+            x = left;
+            y += line + 8.0;
+        }
+        let rect = Rect::from_min_size(pos2(x, y), cap_size);
+        painter.rect_filled(rect, radius::SM, tokens::SURFACE_MUTED);
+        painter.rect_stroke(
+            rect,
+            radius::SM,
+            Stroke::new(1.0, tokens::LINE),
+            StrokeKind::Inside,
+        );
+        painter.galley(rect.min + vec2(7.0, 3.0), cap, tokens::TEXT);
+        line = line.max(rect.height());
+        let label_y = y + (rect.height() - label.size().y) / 2.0;
+        painter.galley(pos2(rect.right() + 6.0, label_y), label, tokens::MUTED);
+        x = rect.right() + 6.0 + label_width + 14.0;
+    }
+    y + line
+}
+
 fn section(
     painter: &Painter,
     x: f32,
@@ -718,6 +893,15 @@ mod tests {
     #[test]
     fn start_screen_fits_a_small_window() {
         let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
+        // A full list of folders opened lately, one of them gone.
+        let recent: Vec<(PathBuf, bool)> = (0..crate::recent::MAX)
+            .map(|i| {
+                (
+                    PathBuf::from(format!("/Bilder/2026/Ordner mit einem langen Namen {i}")),
+                    i != 3,
+                )
+            })
+            .collect();
         for lang in i18n::Lang::ALL {
             let ctx = crate::theme::test_context();
             // The card takes the content height of the previous frame.
@@ -732,7 +916,7 @@ mod tests {
                             exiftool: false,
                             aesthetics: false,
                         };
-                        welcome(ui, window, lang.texts(), setup);
+                        welcome(ui, window, lang.texts(), setup, &recent);
                     },
                 );
                 output.textures_delta.clear();

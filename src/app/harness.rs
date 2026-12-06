@@ -1222,4 +1222,58 @@ mod tests {
         assert!(!h.app.folder.collection);
         assert_eq!(h.app.view.len(), 3);
     }
+
+    /// `Alt+V` opens the pinned photos of every folder and closes them again; `Ctrl+Shift+V`
+    /// asks before unpinning them all – with nothing pinned it only says so (CER-81).
+    #[test]
+    fn alt_v_and_ctrl_shift_v_reach_every_pin() {
+        let mut h = Harness::new(3);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        h.press(Key::V, ctrl_shift);
+        assert_eq!(h.layer(), "none", "nothing pinned: no question");
+        h.press(Key::V, NONE);
+        h.press(Key::V, Modifiers::ALT);
+        assert!(h.app.folder.collection);
+        assert_eq!(h.app.view.len(), 1);
+        h.press(Key::V, Modifiers::ALT);
+        assert!(!h.app.folder.collection);
+        assert_eq!(h.app.view.len(), 3);
+        h.press(Key::V, ctrl_shift);
+        assert_eq!(h.layer(), "confirm");
+        assert_eq!(h.app.pins.len(), 1, "asked first");
+    }
+
+    /// On the start screen `1`–`8` open the folders opened last – a gone one opens nothing,
+    /// and the digits mark nothing there; the folder opened comes first in the list (CER-76).
+    #[test]
+    fn digits_on_the_start_screen_open_the_folders_opened_last() {
+        let mut h = Harness::new(0);
+        let gone = h.dir.join("gone");
+        let other = h.dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::copy("tests/fixtures/tiny.jpg", other.join("IMG_7.jpg")).unwrap();
+        h.app.folder.recent = vec![gone.clone(), other.clone()];
+        h.app.folder.recent_there = Some(vec![false, true]);
+        h.app.folder.recent_look = None;
+        h.settle();
+        h.press(Key::Num1, NONE);
+        assert!(h.app.folder.all.is_empty(), "a gone folder opens nothing");
+        h.press(Key::Num3, NONE);
+        assert!(h.app.folder.all.is_empty(), "no third folder");
+        h.press(Key::Num2, NONE);
+        assert_eq!(h.app.folder.all.len(), 1);
+        assert_eq!(h.app.folder.recent.first(), h.app.folder.dir.as_ref());
+        assert_eq!(h.app.folder.recent.len(), 2);
+        assert_eq!(
+            h.app.folder.recent_folders()[1],
+            (gone, false),
+            "still greyed out"
+        );
+        assert_eq!(
+            h.app.db.setting(crate::recent::SETTING),
+            Some(crate::recent::format(&h.app.folder.recent))
+        );
+    }
 }

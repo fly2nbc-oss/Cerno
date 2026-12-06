@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **The folders opened last on the start screen** – up to eight, newest first, each with its name over its path; a click or `1`–`8` opens one. A folder that is gone – an unplugged drive, a renamed folder – stays in the list greyed out and says why. Cerno looks at them in the background, so a missing network drive never holds up the start.
+- **Keys for the pins of every folder** – `Alt+V` shows the pinned photos of every folder (and goes back), `Ctrl+Shift+V` unpins them all after a question. The menu rows show the keys; the pin box's tooltip names them.
+
+### Changed
+
+- **A calmer start screen** – "Open folder" with the way without it beside it, the folders opened last, and the keys to begin with in one line (`H` shows them all). What is still to set up shows as a warning line.
+- **Pin moves up in *This photo*** – right behind Reject, with the other marks.
+
 ## [1.16.0] – 2026-11-22
 
 Rename photos with `F2`, iPhone Live Photos as one photo, pins kept in Cerno with a collection across folders, crop and straighten in one tool – and a reviewed key layout: views on `F5`–`F8`, every filter key on `F`.

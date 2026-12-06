@@ -106,10 +106,12 @@ pub(super) enum Command {
     SetLabel(Option<Label>, Advance),
     /// `V` / `Shift+V`: mark in Cerno alone (CER-74).
     Pin(Advance),
-    /// *Visible photos ▸ Unpin all (n)*: asks first.
+    /// *Visible photos ▸ Unpin all (n)* or `Ctrl+Shift+V`: asks first.
     ClearPins,
-    /// *Visible photos ▸ Pinned photos of every folder (n)*.
+    /// *Visible photos ▸ Pinned photos of every folder (n)* or `Alt+V`.
     OpenPins,
+    /// The start screen: a folder opened lately, by its place (a click or `1`–`8`, CER-76).
+    OpenRecent(usize),
     AutoAdvance,
 
     // This photo.
@@ -368,6 +370,7 @@ impl CernoApp {
             }
             Command::ClearPins => self.ask_clear_pins(),
             Command::OpenPins => self.open_pins(ctx),
+            Command::OpenRecent(at) => self.open_recent(ctx, at),
             Command::ToggleLabel(label, advance) => {
                 self.toggle_label(ctx, label, self.advance(advance));
             }

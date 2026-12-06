@@ -478,6 +478,13 @@ impl CernoApp {
                     .toggle(rating == Rating::Rejected)
                     .disabled(mark),
             ),
+            // Pinning is a mark too: right behind the others (CER-81).
+            Item::Row(
+                Row::new(Command::Pin(Advance::No), t.cmd_pin, key("V"))
+                    .hint(t.pin_filter_hint)
+                    .toggle(current.is_some_and(|path| self.is_pinned(path)))
+                    .disabled(self.menu_block(Change::Pin, current)),
+            ),
             Item::Row(
                 Row::new(Command::Compare, t.cmd_compare, key("C"))
                     .toggle(self.viewer.pinned.is_some()),
@@ -494,12 +501,6 @@ impl CernoApp {
             Item::List(
                 Row::new(Command::EditList, t.menu_external, key("E"))
                     .disabled(self.menu_block(Change::External, current)),
-            ),
-            Item::Row(
-                Row::new(Command::Pin(Advance::No), t.cmd_pin, key("V"))
-                    .hint(t.pin_filter_hint)
-                    .toggle(current.is_some_and(|path| self.is_pinned(path)))
-                    .disabled(self.menu_block(Change::Pin, current)),
             ),
             Item::Row(
                 Row::new(Command::Rename { all: false }, t.cmd_rename, key("F2"))
@@ -531,10 +532,14 @@ impl CernoApp {
         let t = i18n::t();
         let mut items = vec![
             Item::Row(
-                Row::new(Command::OpenPins, (t.cmd_open_pins)(self.pins.len()), None)
-                    .hint(t.pins_hint)
-                    .toggle(self.folder.collection)
-                    .disabled(self.pins.is_empty().then_some(t.pins_none)),
+                Row::new(
+                    Command::OpenPins,
+                    (t.cmd_open_pins)(self.pins.len()),
+                    Some("Alt+V".to_owned()),
+                )
+                .hint(t.pins_hint)
+                .toggle(self.folder.collection)
+                .disabled(self.pins.is_empty().then_some(t.pins_none)),
             ),
             Item::Row(Row::new(Command::NameList, t.menu_name_list, None).hint(t.name_list_intro)),
             Item::Row(Row::new(Command::Keywords, t.menu_keywords, None).hint(t.keywords_intro)),
@@ -806,7 +811,7 @@ impl CernoApp {
             Row::new(
                 Command::ClearPins,
                 (t.cmd_clear_pins)(self.pins.len()),
-                None,
+                Some(i18n::with_ctrl(&i18n::with_shift("V"))),
             )
             .hint(t.pin_filter_hint)
             .disabled(self.pins.is_empty().then_some(t.pins_none)),

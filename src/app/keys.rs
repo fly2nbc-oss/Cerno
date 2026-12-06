@@ -34,6 +34,18 @@ const LABEL_KEYS: [(Key, Label); 4] = [
     (Key::Num9, Label::Blue),
 ];
 
+/// `1`–`8` on the start screen: the folders opened last (`recent::MAX`).
+const RECENT_KEYS: [(Key, usize); crate::recent::MAX] = [
+    (Key::Num1, 0),
+    (Key::Num2, 1),
+    (Key::Num3, 2),
+    (Key::Num4, 3),
+    (Key::Num5, 4),
+    (Key::Num6, 5),
+    (Key::Num7, 6),
+    (Key::Num8, 7),
+];
+
 /// What the keys of one frame ask for.
 #[cfg_attr(test, derive(Debug, Default, PartialEq))]
 struct KeyInput {
@@ -56,6 +68,11 @@ struct KeyInput {
     /// `V` marks in Cerno alone (toggles), `Shift+V` marks and moves on.
     pin: bool,
     pin_and_next: bool,
+    /// `Alt+V`: the pinned photos of every folder, or back (CER-81).
+    open_pins: bool,
+    /// `Ctrl+Shift+V`: unpin all – asks first. (`Ctrl+V` alone never arrives: egui-winit makes
+    /// it a paste.)
+    clear_pins: bool,
     label: Option<Label>,
     /// `Shift+6…9`: set the colour and move on.
     label_and_next: Option<Label>,
@@ -234,6 +251,12 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         reject_and_next: i.modifiers.shift_only() && i.key_pressed(Key::X),
         pin: plain && i.key_pressed(Key::V),
         pin_and_next: i.modifiers.shift_only() && i.key_pressed(Key::V),
+        // `Alt` alone, like `Alt+C`: `AltGr` is `Ctrl+Alt`.
+        open_pins: i.modifiers == egui::Modifiers::ALT && i.key_pressed(Key::V),
+        clear_pins: i.modifiers.command
+            && i.modifiers.shift
+            && !i.modifiers.alt
+            && i.key_pressed(Key::V),
         label,
         label_and_next: shifted_label(&i.events),
         delete: plain && i.key_pressed(Key::Delete),
@@ -426,6 +449,8 @@ impl KeyInput {
         );
         push(self.pin, Command::Pin(Advance::Setting));
         push(self.pin_and_next, Command::Pin(Advance::Yes));
+        push(self.open_pins, Command::OpenPins);
+        push(self.clear_pins, Command::ClearPins);
         if let Some(label) = self.label {
             push(true, Command::ToggleLabel(label, Advance::Setting));
         }
@@ -577,6 +602,14 @@ impl CernoApp {
         if self.filter_mode.is_on() {
             let actions = ctx.input(read_filter_keys);
             self.handle_filter_keys(ctx, &actions);
+            return;
+        }
+        // The start screen: `1`–`8` open the folders opened last (CER-76) – there is no photo
+        // to mark.
+        if self.folder.all.is_empty()
+            && let Some(at) = ctx.input(|i| digit_key(&i.events, &RECENT_KEYS, false))
+        {
+            self.execute_all(ctx, &[Command::OpenRecent(at)], Source::Keys, frames);
             return;
         }
         self.execute_all(ctx, &keys.commands(&tabs), Source::Keys, frames);
@@ -777,14 +810,19 @@ mod tests {
     /// `F5 – F8` – as every key in it, `Shift+…` (every digit and `X` with Shift). The mouse gives none, and neither does `Tab` – it is taken in
     /// `raw_input_hook`, before `read_keys`.
     fn presses(cap: &str) -> Vec<(Key, Modifiers)> {
-        let (modifiers, name) = [
+        // Modifiers in any number: `Ctrl+Shift+V`.
+        let (mut modifiers, mut name) = (Modifiers::NONE, cap);
+        while let Some((prefix, with)) = [
             ("Ctrl+", Modifiers::COMMAND),
             ("Shift+", Modifiers::SHIFT),
             ("Alt+", Modifiers::ALT),
         ]
         .into_iter()
-        .find_map(|(prefix, modifiers)| cap.strip_prefix(prefix).map(|rest| (modifiers, rest)))
-        .unwrap_or((Modifiers::NONE, cap));
+        .find(|(prefix, _)| name.starts_with(prefix) && name.len() > prefix.len())
+        {
+            name = &name[prefix.len()..];
+            modifiers |= with;
+        }
         let digits = |from: u8, to: u8| -> Vec<Key> {
             (from..=to)
                 .filter_map(|digit| Key::from_name(&digit.to_string()))
@@ -884,6 +922,8 @@ mod tests {
             (Key::F2, shift, Command::Rename { all: true }),
             (Key::V, plain, Command::Pin(Advance::Setting)),
             (Key::V, shift, Command::Pin(Advance::Yes)),
+            (Key::V, alt, Command::OpenPins),
+            (Key::V, ctrl | shift, Command::ClearPins),
         ];
         for (pressed, modifiers, command) in cases {
             // The video's keys go along every frame (`Command::Video`, empty here).

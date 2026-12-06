@@ -192,8 +192,13 @@ impl CernoApp {
         self.pins = load(&self.db);
     }
 
-    /// *Visible photos ▸ Clear marks (n)*: asks first.
+    /// *Visible photos ▸ Unpin all (n)* or `Ctrl+Shift+V`: asks first.
     pub(super) fn ask_clear_pins(&mut self) {
+        // `Ctrl+Shift+V` with nothing pinned: the menu row would be greyed out with this reason.
+        if self.pins.is_empty() {
+            self.notice = Some(Notice::hint(i18n::t().pins_none));
+            return;
+        }
         self.ask(ConfirmAction::ClearPins, false);
     }
 

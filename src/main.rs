@@ -36,6 +36,7 @@ mod process;
 mod quicktime;
 mod rating;
 mod raw;
+mod recent;
 mod rename;
 mod sidecar;
 mod sync;

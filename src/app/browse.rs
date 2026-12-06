@@ -63,11 +63,23 @@ pub(super) struct Folder {
     pub(super) pairs: crate::pairs::Pairs,
     /// What the pairs' RAW sidecars say, for the note where they differ.
     pub(super) raw_marks: super::pairs::RawMarks,
+    /// The folders opened last, newest first (CER-76).
+    pub(super) recent: Vec<PathBuf>,
+    /// Whether each of them is still there – `None` until the look at them answered.
+    pub(super) recent_there: Option<Vec<bool>>,
+    /// That look, on a thread of its own (`recent::look`).
+    pub(super) recent_look: Option<std::sync::mpsc::Receiver<Vec<bool>>>,
 }
 
 impl Folder {
     /// No folder yet; the saved switches.
     pub(super) fn restore(db: &crate::db::Db) -> Self {
+        let recent = db
+            .setting(crate::recent::SETTING)
+            .map(|text| crate::recent::parse(&text))
+            .unwrap_or_default();
+        // Not on this thread: a network drive that is gone answers only after seconds.
+        let recent_look = (!recent.is_empty()).then(|| crate::recent::look(recent.clone()));
         Self {
             dir: None,
             collection: false,
@@ -80,7 +92,57 @@ impl Folder {
             live_mode: db.setting(super::pairs::LIVE_SETTING).as_deref() != Some("0"),
             pairs: crate::pairs::Pairs::default(),
             raw_marks: super::pairs::RawMarks::default(),
+            recent,
+            recent_there: None,
+            recent_look,
         }
+    }
+
+    /// The folders opened last, with whether each is there (`true` until the look answered).
+    pub(super) fn recent_folders(&mut self) -> Vec<(PathBuf, bool)> {
+        if let Some(look) = &self.recent_look
+            && let Ok(there) = look.try_recv()
+        {
+            self.recent_there = Some(there);
+            self.recent_look = None;
+        }
+        self.recent
+            .iter()
+            .enumerate()
+            .map(|(i, path)| {
+                let there = self
+                    .recent_there
+                    .as_ref()
+                    .and_then(|there| there.get(i).copied())
+                    .unwrap_or(true);
+                (path.clone(), there)
+            })
+            .collect()
+    }
+
+    /// `dir` was opened: first in the list, which is saved at once.
+    fn remember(&mut self, db: &crate::db::Db, dir: &Path) {
+        let list = crate::recent::remember(&self.recent, dir);
+        if list == self.recent {
+            return;
+        }
+        // Each kept folder keeps what the look found; the one just opened is there.
+        let there = self.recent_there.as_ref().map(|there| {
+            list.iter()
+                .map(|path| {
+                    path.as_path() == dir
+                        || self
+                            .recent
+                            .iter()
+                            .position(|old| old == path)
+                            .and_then(|at| there.get(at).copied())
+                            .unwrap_or(true)
+                })
+                .collect()
+        });
+        self.recent_there = there;
+        db.put_setting(crate::recent::SETTING, &crate::recent::format(&list));
+        self.recent = list;
     }
 }
 
@@ -139,6 +201,17 @@ pub(super) fn index_of(paths: &[PathBuf]) -> HashMap<PathBuf, usize> {
 }
 
 impl CernoApp {
+    /// The start screen's folder at `at` (a click or `1`–`8`); one that is gone stays greyed
+    /// out and opens nothing.
+    pub(super) fn open_recent(&mut self, ctx: &egui::Context, at: usize) {
+        let Some((path, there)) = self.folder.recent_folders().get(at).cloned() else {
+            return;
+        };
+        if there {
+            self.open(ctx, &path);
+        }
+    }
+
     pub(super) fn open(&mut self, ctx: &egui::Context, path: &Path) {
         // Everything here runs on the UI thread: the log says how long a folder froze it
         // (CER-71 measures before anything moves to a worker).
@@ -173,6 +246,7 @@ impl CernoApp {
             paths: scanned,
             stamps,
         } = library;
+        self.folder.remember(&self.db, &dir);
         self.take_library(
             ctx,
             Taken {

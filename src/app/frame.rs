@@ -103,12 +103,16 @@ impl CernoApp {
                 ),
                 aesthetics: self.analyzer.status().missing().is_empty(),
             };
-            let out = help::welcome(ui, area, i18n::t(), setup);
+            let recent = self.folder.recent_folders();
+            let out = help::welcome(ui, area, i18n::t(), setup, &recent);
             if out.language {
                 self.click(&ctx, Command::NextLanguage);
             }
             if out.open_folder {
                 self.click(&ctx, Command::Open);
+            }
+            if let Some(at) = out.open_recent {
+                self.click(&ctx, Command::OpenRecent(at));
             }
         } else if self.view.is_empty() {
             overlays::centred_message(ui, area, i18n::t().no_match, tokens::MUTED);
