@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **Real pixels beyond 100 %** – zoomed in further than 100 %, every pixel of the photo shows as a hard square instead of a soft blend, so you judge sharpness on what the file holds. Up to 100 % nothing changes.
+
 ## [1.17.0] – 2026-12-06
 
 A start screen that opens the folders you used last, and keys for the pins of every folder.
