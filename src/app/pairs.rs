@@ -240,14 +240,13 @@ impl CernoApp {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     /// CER-83: an online-only clip is not read – reading its box headers would fetch it – so
     /// it stays a video of its own; the same clip on the disk pairs. `attrib +O` stands in for
     /// a cloud placeholder.
-    #[cfg(windows)]
     #[test]
     fn an_online_only_clip_is_not_read_for_pairing() {
         let dir = std::env::temp_dir().join(format!("cerno-live-cloud-{}", std::process::id()));

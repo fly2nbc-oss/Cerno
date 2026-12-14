@@ -20,16 +20,20 @@ use crate::sync::lock;
 /// `FILE_ATTRIBUTE_OFFLINE` (0x1000): "the data of a file is not available immediately" –
 /// hierarchical storage, older sync clients; `attrib +O` sets it. Win32 *File Attribute
 /// Constants*; the value is the `windows` crate's (`Win32::Storage::FileSystem`).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
 /// `FILE_ATTRIBUTE_RECALL_ON_OPEN` (0x40000): the file has no local copy, opening it fetches
 /// it (Win32 *File Attribute Constants*).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x0004_0000;
 /// `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` (0x400000): not fully present locally, reading it
 /// fetches it – what the Cloud Files API (OneDrive, Dropbox, iCloud) sets on a placeholder
 /// (Win32 *File Attribute Constants*).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
 
 /// Whether a file with these attributes is kept online only: reading it would fetch it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn online_only(attributes: u32) -> bool {
     attributes
         & (FILE_ATTRIBUTE_OFFLINE
