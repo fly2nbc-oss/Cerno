@@ -4,7 +4,7 @@
 //! nothing is kept or used for it. The positions are kept with the switch off too; it only
 //! decides whether they are used.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::i18n;
 use crate::resume::{self, Position};
@@ -14,27 +14,34 @@ use super::CernoApp;
 use super::notice::Notice;
 
 impl CernoApp {
-    /// The open folder is left: its current photo is kept as where it was left. Nothing for a
-    /// collection, an empty view or a deleted photo shown through 🗑 (the row before stays).
+    /// The open folder is left: its current photo is kept as where it was left.
     pub(super) fn leave_folder(&self) {
-        if self.folder.collection {
-            return;
+        if let Some((dir, at)) = self.left_here() {
+            self.keep_position(&dir, &at);
         }
-        let Some(dir) = &self.folder.dir else {
-            return;
-        };
-        let Some(path) = self
+    }
+
+    /// The open folder and its current photo. Nothing for a collection, an empty view or a
+    /// deleted photo shown through 🗑 (the row before stays).
+    pub(super) fn left_here(&self) -> Option<(PathBuf, Position)> {
+        if self.folder.collection {
+            return None;
+        }
+        let dir = self.folder.dir.clone()?;
+        let path = self
             .view
             .get(self.current)
-            .filter(|path| !self.is_deleted(path))
-        else {
-            return;
-        };
+            .filter(|path| !self.is_deleted(path))?;
         let at = Position {
             path: path.clone(),
-            taken_ms: self.facts(path).and_then(|facts| facts.taken_ms),
+            taken_ms: self.taken_ms(path),
         };
-        if let Err(err) = self.db.put_folder_position(&dir.to_string_lossy(), &at) {
+        Some((dir, at))
+    }
+
+    /// One row: `at` as where `dir` was left.
+    pub(super) fn keep_position(&self, dir: &Path, at: &Position) {
+        if let Err(err) = self.db.put_folder_position(&dir.to_string_lossy(), at) {
             log::warn!("cannot keep where the folder was left: {err:#}");
         }
     }
@@ -60,9 +67,7 @@ impl CernoApp {
             .primary_of(&left.path)
             .map_or(left.path.clone(), Path::to_path_buf);
         let left = Position { path, ..left };
-        resume::start_index(&view.paths, dir, &left, |path| {
-            self.facts(path).and_then(|facts| facts.taken_ms)
-        })
+        resume::start_index(&view.paths, dir, &left, |path| self.taken_ms(path))
     }
 
     /// *Settings ▸ Continue at the last photo* on or off; the open folder stays as it is.

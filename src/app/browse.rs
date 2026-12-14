@@ -766,6 +766,13 @@ impl CernoApp {
 
     /// What sorting, filtering and the UI know about a photo. A deleted photo the analysis
     /// hasn't reached yet is known to be deleted, which is all the 🗑 box needs.
+    /// A photo's capture time only, with its camera's clock set right – what `facts` gives as
+    /// `taken_ms`, without the prediction and similarity it also works out.
+    pub(super) fn taken_ms(&self, path: &Path) -> Option<i64> {
+        let known = self.board.get(path)?;
+        self.camera_time.corrected(known.taken_ms, known.camera)
+    }
+
     pub(super) fn facts(&self, path: &Path) -> Option<Facts> {
         let deleted = self.is_deleted(path);
         let listed = self.is_listed(path);

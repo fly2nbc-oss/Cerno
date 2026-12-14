@@ -700,24 +700,14 @@ fn picture(
     Ok((meta, decoded, true, facts))
 }
 
-/// Textures that hold a photo's own pixels one to one. Beyond 100 % each pixel shows as a hard
-/// square instead of a bilinear blend, so sharpness is judged on what the file holds; shrunk
-/// they stay linear (egui-wgpu builds no mipmaps, see the display decode).
+/// The full-resolution tiles: a photo's own pixels one to one. Beyond 100 % each pixel shows as
+/// a hard square instead of a bilinear blend, so sharpness is judged on what the file holds;
+/// shrunk they stay linear. Display images stay linear: one is a scaled copy standing in until
+/// the tiles are there, and crop and straighten draw it turned (`viewer::needs_full`).
 const PIXELS: TextureOptions = TextureOptions {
     magnification: egui::TextureFilter::Nearest,
     ..TextureOptions::LINEAR
 };
-
-/// A display image is drawn pixel for pixel or, zoomed in, stands in until the full resolution
-/// is there: then it is a scaled copy and stays linear. Only a display image that already is
-/// the whole photo (a small photo) is the photo's own pixels.
-fn display_options(decoded: &decode::DecodedImage) -> TextureOptions {
-    if [decoded.width, decoded.height] == decoded.original_size {
-        PIXELS
-    } else {
-        TextureOptions::LINEAR
-    }
-}
 
 /// The display image and, when the job asks for it, its overlay.
 fn load_display(shared: &Shared, job: &Job) -> Result<(LoadedImage, Option<TextureHandle>)> {
@@ -740,7 +730,7 @@ fn load_display(shared: &Shared, job: &Job) -> Result<(LoadedImage, Option<Textu
     let texture = shared.ctx.load_texture(
         library::file_name_lossy(&job.path),
         image,
-        display_options(&decoded),
+        TextureOptions::LINEAR,
     );
     let overlay = display_overlay(shared, job, &decoded);
     let focus = (library::format_of(&job.path) != Some(library::Format::Video))
@@ -782,8 +772,7 @@ fn display_overlay(
     let threshold = overlay::threshold(job.overlay, &decoded.rgb, w, h);
     let image = overlay::render(&decoded.rgb, w, h, [0, 0, w, h], job.overlay, threshold)?;
     let name = format!("overlay:{}", job.path.display());
-    let options = display_options(decoded);
-    Some(shared.ctx.load_texture(name, image, options))
+    Some(shared.ctx.load_texture(name, image, TextureOptions::LINEAR))
 }
 
 /// The overlay of a photo already cached: its display image once more, for the pixels.
@@ -1247,23 +1236,11 @@ mod tests {
         );
     }
 
-    /// Zoomed past 100 % the photo's own pixels show as hard squares; a display image that is a
-    /// scaled copy stays soft, and nothing changes when shrinking.
+    /// Zoomed past 100 % the tiles show the photo's own pixels as hard squares; nothing
+    /// changes when shrinking.
     #[test]
     fn own_pixels_magnify_without_blending() {
-        let decoded = |size: [u32; 2], original_size: [u32; 2]| decode::DecodedImage {
-            width: size[0],
-            height: size[1],
-            rgb: Vec::new(),
-            original_size,
-        };
-        let nearest = egui::TextureFilter::Nearest;
-        let linear = egui::TextureFilter::Linear;
-        assert_eq!(PIXELS.magnification, nearest);
-        assert_eq!(PIXELS.minification, linear);
-        let small = display_options(&decoded([800, 600], [800, 600]));
-        assert_eq!(small.magnification, nearest);
-        let scaled = display_options(&decoded([2560, 1707], [6000, 4000]));
-        assert_eq!(scaled.magnification, linear);
+        assert_eq!(PIXELS.magnification, egui::TextureFilter::Nearest);
+        assert_eq!(PIXELS.minification, egui::TextureFilter::Linear);
     }
 }

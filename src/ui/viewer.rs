@@ -81,12 +81,12 @@ pub fn decode_size(areas: &[Rect], pixels_per_point: f32, max_side: u32) -> Opti
 
 /// Whether more detail than the display image holds is needed: zoomed in beyond it, as at
 /// 100 % of a photo larger than the area. No tolerance – stretched by 4.4 %, the display image
-/// kept less than half of the finest detail.
+/// kept less than half of the finest detail. A photo smaller than the area is its own display
+/// image, but beyond 100 % its tiles show the pixels as hard squares (`loader::PIXELS`) while
+/// the display texture stays linear – it is also drawn turned, in crop and straighten.
 pub fn needs_full(frame: &Frame, zoom: &Zoom) -> bool {
     let shown = zoom.effective_scale(frame) * frame.image_size[0] as f32;
-    zoom.is_zoomed()
-        && frame.display_size[0] < frame.image_size[0]
-        && shown > frame.display_size[0] as f32 + 0.5
+    zoom.is_zoomed() && shown > frame.display_size[0] as f32 + 0.5
 }
 
 impl Zoom {
@@ -436,15 +436,23 @@ mod tests {
         zoom.toggle(&frame, None);
         assert_eq!(zoom.scale, Some(1.0));
         assert!(needs_full(&frame, &zoom));
-        // A photo smaller than the area is its own display image: nothing more to load.
+        // A photo smaller than the area is its own display image: enough up to 100 %, beyond
+        // it the tiles show its pixels unblended.
         let small = Frame {
             image_size: [800, 600],
             display_size: [800, 600],
             ..frame
         };
-        let mut zoom = Zoom::default();
-        zoom.toggle(&small, None);
+        let zoom = Zoom {
+            scale: Some(1.0),
+            ..Zoom::default()
+        };
         assert!(!needs_full(&small, &zoom));
+        let zoom = Zoom {
+            scale: Some(2.0),
+            ..zoom
+        };
+        assert!(needs_full(&small, &zoom));
     }
 
     #[test]

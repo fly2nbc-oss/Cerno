@@ -496,8 +496,8 @@ impl eframe::App for CernoApp {
     /// window still answered); those still not written are only logged now.
     fn on_exit(&mut self) {
         let started = Instant::now();
-        // One row: where the folder was left (CER-84).
-        self.leave_folder();
+        // Where the folder was left (CER-84), kept below once a rename still running is through.
+        let mut left = self.left_here();
         // A running ExifTool download stops; its `.part` waits for the next attempt.
         self.exiftool.cancel();
         // A rating given right before closing must still reach the file, and a deletion that
@@ -514,6 +514,17 @@ impl eframe::App for CernoApp {
         self.writer.shutdown();
         for outcome in self.transfers.finish_now() {
             self.retarget_moved(&outcome);
+            // The current photo renamed right before closing is kept by its new name.
+            if outcome.mode == crate::transfer::Mode::Rename
+                && let Some((_, at)) = &mut left
+                && let Some((_, dest)) = outcome.done.iter().find(|(src, _)| *src == at.path)
+            {
+                at.path = dest.clone();
+            }
+        }
+        // One row (CER-84); the flush above and the deletion below keep their order.
+        if let Some((dir, at)) = &left {
+            self.keep_position(dir, at);
         }
         // Photos that were really set aside teach For you, as during the session.
         for (path, aside) in self.deletions.finish_now().deleted {

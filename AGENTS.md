@@ -249,7 +249,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 - Display images are decoded at the photo area's physical size with **Lanczos3** (`decode::decode_for_screen`) and drawn **pixel for pixel** – egui-wgpu builds no mipmaps, so never let the GPU shrink a texture. Analysis and thumbnails keep `decode_for_display` (CatmullRom): the 256 px thumbnail feeds the fingerprint.
 - A new area is taken after `TARGET_SETTLE` (200 ms); stale decodes stay on screen meanwhile (`loader::stale`).
 - Full resolution only for the current photo when zoomed beyond the display image (`viewer::needs_full`, no tolerance), in tiles ≤ 4096 px.
-- Textures holding a photo's own pixels – full-resolution tiles, a display image that is the whole photo – magnify with **Nearest** (`loader::PIXELS`, `display_options`; CER-85): beyond 100 % pixels are hard squares. A scaled display image stays linear (it stands in while the tiles load).
+- Full-resolution tiles magnify with **Nearest** (`loader::PIXELS`, CER-85): beyond 100 % pixels are hard squares. Display textures stay linear (a stand-in while tiles load; crop and straighten draw them turned), so a photo smaller than the area loads its tiles beyond 100 % too (`viewer::needs_full`).
 - Workers upload textures themselves and make filmstrip thumbnails. `set_library` carries cached images over by path; a generation counter discards stale results.
 
 ### Analysis
