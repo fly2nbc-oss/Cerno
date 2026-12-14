@@ -118,6 +118,7 @@ pub mod icon {
     pub const CHEVRON_LEFT: char = '\u{E072}';
     pub const CHEVRON_RIGHT: char = '\u{E073}';
     pub const CIRCLE_HELP: char = '\u{E082}';
+    pub const CLOUD: char = '\u{E08C}';
     pub const COPY: char = '\u{E0A2}';
     pub const COPY_CHECK: char = '\u{E400}';
     pub const EYE: char = '\u{E0BE}';
@@ -148,12 +149,13 @@ pub mod icon {
 
     /// Every icon above, for the test that checks the subset holds them.
     #[cfg(test)]
-    pub const ALL: [char; 32] = [
+    pub const ALL: [char; 33] = [
         CHECK,
         CHEVRON_DOWN,
         CHEVRON_LEFT,
         CHEVRON_RIGHT,
         CIRCLE_HELP,
+        CLOUD,
         COPY,
         COPY_CHECK,
         EYE,

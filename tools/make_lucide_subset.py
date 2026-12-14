@@ -35,6 +35,7 @@ ICONS = [
     "chevron-left",
     "chevron-right",
     "circle-help",
+    "cloud",
     "copy",
     "copy-check",
     "eye",
