@@ -250,6 +250,10 @@ pub struct Texts {
     pub pin_filter_hint: &'static str,
     pub pin_set: &'static str,
     pub pin_cleared: &'static str,
+    /// An online-only photo (CER-83): the cell's tooltip.
+    pub cloud_only: &'static str,
+    /// The hint while an online-only photo is fetched to be shown.
+    pub cloud_loading: &'static str,
     pub pins_cleared: &'static str,
     pub pin_fact: &'static str,
     pub cmd_pin: &'static str,

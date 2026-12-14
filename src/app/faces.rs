@@ -213,6 +213,11 @@ impl CernoApp {
             Some(0) => return State::None,
             Some(_) => {}
         }
+        // Online only (CER-83): the loader fetches it for the faces grid; the faces are cut
+        // out once it is local.
+        if self.cloud.contains(&path) {
+            return State::Loading;
+        }
         if self.viewer.faces.path.as_ref() != Some(&path) {
             self.viewer.faces.path = Some(path.clone());
             self.viewer.faces.found = None;

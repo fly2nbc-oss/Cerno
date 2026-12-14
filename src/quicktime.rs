@@ -221,7 +221,7 @@ fn data_text(item: &[u8]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
@@ -233,7 +233,7 @@ mod tests {
 
     /// A QuickTime file the way an iPhone writes a Live Photo's clip: `mvhd` with 3 s,
     /// `meta` with Apple's keys – after the `mdat`, as in most files.
-    fn live_clip(seconds: u32, with_id: bool) -> Vec<u8> {
+    pub(crate) fn live_clip(seconds: u32, with_id: bool) -> Vec<u8> {
         let mut mvhd = vec![0; 20];
         mvhd[12..16].copy_from_slice(&600u32.to_be_bytes());
         mvhd[16..20].copy_from_slice(&(600 * seconds).to_be_bytes());

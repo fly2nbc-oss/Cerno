@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result};
 use eframe::egui;
 
+use crate::cloud::Cloud;
 use crate::db::{Db, FileStamp, ImageRecord, Scores};
 use crate::filelock::FileLocks;
 use crate::metadata::{Label, Rating};
@@ -275,6 +276,8 @@ struct Shared {
     board: Arc<ScoreBoard>,
     thumbs: Arc<thumbs::Thumbs>,
     files: Arc<FileLocks>,
+    /// Online-only photos: not read here (CER-83); the UI calls `revisit` once one is local.
+    cloud: Arc<Cloud>,
     last_navigation: Mutex<Instant>,
     clip: Mutex<Slot<AestheticModel>>,
     clip_state: Mutex<ModelState>,
@@ -342,8 +345,9 @@ fn is_complete(image: &ImageRecord, caps: Capabilities, jpeg: bool) -> bool {
 fn put_known(path: &Path, record: &crate::db::FileRecord, board: &ScoreBoard) {
     let (mut rating, mut label) = (record.rating, record.label);
     let mut keywords = record.keywords.clone();
+    // An online-only sidecar is not fetched for this: the index has the marks last written.
     if crate::sidecar::applies(path)
-        && let Some(bytes) = crate::sidecar::read(path)
+        && let Some(bytes) = crate::sidecar::read_local(path)
     {
         let side = metadata::read(&bytes);
         (rating, label) = (side.rating.value, side.label.known());
@@ -376,6 +380,7 @@ impl Analyzer {
         board: Arc<ScoreBoard>,
         thumbs: Arc<thumbs::Thumbs>,
         files: Arc<FileLocks>,
+        cloud: Arc<Cloud>,
     ) -> Self {
         let models = paths::models_dir().ok();
         let present =
@@ -396,6 +401,7 @@ impl Analyzer {
             board,
             thumbs,
             files,
+            cloud,
             last_navigation: Mutex::new(Instant::now() + START_PAUSE),
             clip: Mutex::new(Slot::NotLoaded),
             clip_state: Mutex::new(present(manifest::Pack::Clip)),
@@ -753,7 +759,10 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
     // Nothing to measure in a video; its marks (sidecar) still go on the board, for the
     // filters, the filmstrip and "Delete rejected photos". No index row.
     if library::format_of(path) == Some(library::Format::Video) {
-        let meta = metadata::read_sidecar(path);
+        // An online-only sidecar would be fetched: left for when the video is opened.
+        let Some(meta) = metadata::read_sidecar_local(path) else {
+            return Ok(Outcome::Done);
+        };
         shared.board.set(
             path,
             Known {
@@ -777,6 +786,10 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
         faces: lock(&shared.faces_state).usable(),
     };
 
+    // Online only: reading would fetch it (CER-83). What the index knows still shows; the
+    // UI calls `revisit` once the photo was opened and is local.
+    let online_only = shared.cloud.contains(path);
+
     // Fast path: nothing to compute.
     if let Some(record) = shared.db.lookup(&key, stamp)? {
         remember_embedding(shared, path, record.image.embedding.as_deref());
@@ -784,6 +797,10 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
         // whose pixels another file's re-read already brought up to date (`files` is per path,
         // `metadata_version` per fingerprint).
         if is_complete(&record.image, caps, jpeg) && record.keywords.is_some() {
+            put_known(path, &record, &shared.board);
+            return Ok(Outcome::Done);
+        }
+        if online_only {
             put_known(path, &record, &shared.board);
             return Ok(Outcome::Done);
         }
@@ -846,6 +863,9 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
         stage = Instant::now();
     };
 
+    if online_only {
+        return Ok(Outcome::Done);
+    }
     if stopping(shared) {
         return Ok(Outcome::Retry);
     }
@@ -1199,6 +1219,7 @@ mod tests {
             db,
             board: Arc::new(ScoreBoard::default()),
             files: Arc::new(FileLocks::default()),
+            cloud: Arc::default(),
             last_navigation: Mutex::new(Instant::now()),
             clip: Mutex::new(Slot::NotLoaded),
             clip_state: Mutex::new(ModelState::Missing),
@@ -1250,6 +1271,39 @@ mod tests {
             shared.board.keywords(&path).as_deref(),
             Some(&["Familie".to_owned()][..])
         );
+    }
+
+    /// CER-83: an online-only photo is not read – no index row, nothing on the board – while
+    /// the same photo on the disk is analysed; once its flag went (`revisit`), it is.
+    #[test]
+    fn online_only_photos_are_not_analysed() {
+        let dir = std::env::temp_dir().join(format!("cerno-analysis-cloud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (local, online) = (dir.join("a.jpg"), dir.join("b.jpg"));
+        // The index keys files by path: the same pixels in both are no matter.
+        std::fs::copy("tests/fixtures/tiny.jpg", &local).unwrap();
+        std::fs::copy("tests/fixtures/tiny.jpg", &online).unwrap();
+
+        let shared = shared_without_threads();
+        shared.cloud.replace(HashSet::from([online.clone()]));
+        let row = |path: &Path| {
+            shared
+                .db
+                .lookup(&path.to_string_lossy(), FileStamp::of(path).unwrap())
+                .unwrap()
+        };
+        assert_eq!(analyze(&shared, &local).unwrap(), Outcome::Done);
+        assert_eq!(analyze(&shared, &online).unwrap(), Outcome::Done);
+        assert!(row(&local).is_some(), "analysed");
+        assert!(row(&online).is_none(), "not read");
+        assert!(shared.board.get(&online).is_none());
+
+        // Local now: the flag went, the next visit reads it.
+        assert!(shared.cloud.recheck(&online));
+        analyze(&shared, &online).unwrap();
+        assert!(row(&online).is_some());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     fn complete_record() -> ImageRecord {

@@ -32,6 +32,8 @@ pub static TEXTS: Texts = Texts {
     pin_filter_hint: "Solo se guarda en Cerno, no en el archivo",
     pin_set: "Fijada – solo en Cerno, no en el archivo",
     pin_cleared: "Ya no está fijada",
+    cloud_only: "Solo en línea – se carga al abrirla",
+    cloud_loading: "Cargando desde la nube …",
     pins_cleared: "Ninguna foto fijada ya",
     pin_fact: "Fijada",
     cmd_pin: "Fijar",

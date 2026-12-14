@@ -32,6 +32,8 @@ pub static TEXTS: Texts = Texts {
     pin_filter_hint: "Nur in Cerno gespeichert, nicht in der Datei",
     pin_set: "Vorgemerkt – nur in Cerno, nicht in der Datei",
     pin_cleared: "Vormerkung aufgehoben",
+    cloud_only: "Nur online – wird beim Öffnen geladen",
+    cloud_loading: "Wird aus der Cloud geladen …",
     pins_cleared: "Alle Vormerkungen aufgehoben",
     pin_fact: "Vorgemerkt",
     cmd_pin: "Vormerken",

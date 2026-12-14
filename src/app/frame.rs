@@ -169,6 +169,7 @@ impl CernoApp {
             deleted: self.is_deleted(path),
             pair: self.pair_note(path),
             marked: self.is_pinned(path),
+            cloud: self.cloud.contains(path),
         }
     }
 

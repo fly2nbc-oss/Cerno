@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 ### Added
 
 - **Folders reopen where you stopped** – a big folder culled over several sessions opens again at the photo shown when you left it (for another folder, the pinned photos or at exit), not at the first. If that photo is gone or the filter hides it, Cerno starts at the next one by capture time. A short hint names the photo and its place; `Home` goes to the first. A photo opened directly still wins. The place is kept in Cerno's index, never in the photos; *Settings ▸ Continue at the last photo* switches it off.
+- **Cull folders kept online only** – in a folder that OneDrive, Dropbox or iCloud keeps in the cloud (Windows), Cerno no longer downloads every photo on opening. A photo kept online only shows a cloud instead of its thumbnail (or its thumbnail from the index, with a small cloud) and is skipped by the analysis; it is loaded only when you open it – the photo in the single view, beside it in compare mode, or zoomed – with a short "Loading from the cloud …". Once it is on the disk, the analysis takes it up. Browsing never fetches the neighbours ahead, and a Live Photo clip kept online only stays a video of its own until it is on the disk. Stars and labels are written as before (which downloads that photo).
 
 ### Changed
 

@@ -32,6 +32,8 @@ pub static TEXTS: Texts = Texts {
     pin_filter_hint: "Gardé dans Cerno seulement, pas dans le fichier",
     pin_set: "Épinglée – dans Cerno seulement, pas dans le fichier",
     pin_cleared: "Désépinglée",
+    cloud_only: "En ligne uniquement – chargée à l'ouverture",
+    cloud_loading: "Chargement depuis le cloud …",
     pins_cleared: "Toutes les photos désépinglées",
     pin_fact: "Épinglée",
     cmd_pin: "Épingler",

@@ -14,6 +14,10 @@
 //! also get it, computed from the same decode – or from a new one, since a texture can't be
 //! read back. Every photo's display decode also finds where it is sharpest (sampled, a few
 //! milliseconds): where the split view's 100 % side looks.
+//!
+//! An online-only photo (`cloud`) is read only when it is opened – the current photo, or one
+//! shown beside it, while no grid shows ([`may_read`]); the prefetch passes it over, so
+//! browsing a cloud folder does not fetch the neighbours.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,6 +28,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
+use crate::cloud::Cloud;
 use crate::filelock::FileLocks;
 use crate::histogram::{self, RgbHistogram};
 use crate::metadata::{self, CameraInfo, Description, LabelInfo, RatingInfo};
@@ -126,6 +131,11 @@ struct State {
     /// Overlays of the full-resolution images, tile for tile like `full`.
     full_overlays: HashMap<usize, Option<Arc<Vec<Tile>>>>,
     full_overlay_in_flight: HashSet<usize>,
+    /// The online-only photos: read only when opened ([`may_read`]).
+    cloud: Arc<Cloud>,
+    /// The photos on screen are opened: off while the grid or the scene view shows, where the
+    /// current photo is only the cursor.
+    opened: bool,
     shutdown: bool,
 }
 
@@ -261,6 +271,7 @@ impl Loader {
         target: [u32; 2],
         thumbs: Arc<Thumbs>,
         files: Arc<FileLocks>,
+        cloud: Arc<Cloud>,
     ) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
@@ -281,6 +292,8 @@ impl Loader {
                 overlay_in_flight: HashSet::new(),
                 full_overlays: HashMap::new(),
                 full_overlay_in_flight: HashSet::new(),
+                cloud,
+                opened: true,
                 shutdown: false,
             }),
             wake: Condvar::new(),
@@ -400,6 +413,17 @@ impl Loader {
         let mut state = self.shared.lock();
         if state.prefetch != on {
             state.prefetch = on;
+            drop(state);
+            self.shared.wake.notify_all();
+        }
+    }
+
+    /// Whether the photos on screen are opened (see `State::opened`): off while the grid or
+    /// the scene view shows, so its cursor fetches no online-only photo.
+    pub fn set_opened(&self, opened: bool) {
+        let mut state = self.shared.lock();
+        if state.opened != opened {
+            state.opened = opened;
             drop(state);
             self.shared.wake.notify_all();
         }
@@ -561,10 +585,20 @@ fn job(state: &State, kind: Kind, index: usize) -> Job {
     }
 }
 
+/// Whether the file of `index` may be read: an online-only photo only while it is opened –
+/// on screen outside the grid. Reading it fetches it from the cloud.
+fn may_read(state: &State, index: usize) -> bool {
+    let Some(path) = state.paths.get(index) else {
+        return false;
+    };
+    (state.opened && state.on_screen(index)) || !state.cloud.contains(path)
+}
+
 /// A photo not decoded yet, or decoded for another size (see [`stale`]).
 fn display_job(state: &mut State, index: usize) -> Option<Job> {
     let target = state.target;
     if index >= state.paths.len()
+        || !may_read(state, index)
         || state
             .cache
             .get(&index)
@@ -578,6 +612,7 @@ fn display_job(state: &mut State, index: usize) -> Option<Job> {
 
 fn full_job(state: &mut State, index: usize) -> Option<Job> {
     if !state.want_full.contains(&index)
+        || !may_read(state, index)
         || state.full.contains_key(&index)
         || !state.full_in_flight.insert(index)
     {
@@ -899,6 +934,8 @@ mod tests {
             overlay_in_flight: HashSet::new(),
             full_overlays: HashMap::new(),
             full_overlay_in_flight: HashSet::new(),
+            cloud: Arc::default(),
+            opened: true,
             shutdown: false,
         }
     }
@@ -1169,6 +1206,47 @@ mod tests {
             matches!(s.cache.get(&10), Some(Slot::Ready(_))),
             "the old picture stays until the new one is there"
         );
+    }
+
+    /// CER-83: online-only photos are read when opened only – the current one, the left one
+    /// of compare mode – never as a neighbour, and not as the grid's cursor.
+    #[test]
+    fn online_only_photos_are_read_only_when_opened() {
+        let mut s = state(20, 10, Some(2));
+        s.cloud.replace(
+            [2, 10, 11, 9, 13]
+                .map(|i| PathBuf::from(format!("{i}.jpg")))
+                .into(),
+        );
+        s.want_full.extend([10, 2]);
+        assert_eq!(
+            order(&mut s),
+            [
+                (10, false),
+                (10, true),
+                (2, false),
+                (2, true),
+                (12, false),
+                (8, false),
+                (7, false),
+            ]
+        );
+        // The grid: the cursor is no opened photo, the others aren't read either way.
+        let mut grid = state(20, 10, None);
+        grid.cloud
+            .replace([PathBuf::from("10.jpg"), PathBuf::from("11.jpg")].into());
+        grid.prefetch = false;
+        grid.opened = false;
+        assert_eq!(order(&mut grid), []);
+        // Opened from the grid: read at once.
+        grid.opened = true;
+        assert_eq!(order(&mut grid), [(10, false)]);
+        // Once local (the flag gone), it is read as a neighbour like any photo.
+        let mut s = state(20, 10, None);
+        s.cloud.replace([PathBuf::from("11.jpg")].into());
+        assert!(!order(&mut s).contains(&(11, false)));
+        let mut s = state(20, 10, None);
+        assert!(order(&mut s).contains(&(11, false)));
     }
 
     #[test]

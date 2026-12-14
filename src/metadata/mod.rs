@@ -357,20 +357,38 @@ pub fn read_sidecar(path: &std::path::Path) -> FileMetadata {
     meta
 }
 
+/// `read_sidecar` for showing marks: `None` when the sidecar is kept online only (`cloud`) –
+/// reading it would fetch it.
+pub fn read_sidecar_local(path: &std::path::Path) -> Option<FileMetadata> {
+    let side = crate::sidecar::path_of(path);
+    if crate::cloud::at(&side) {
+        return None;
+    }
+    let mut meta = read(&[]);
+    if let Ok(bytes) = std::fs::read(&side) {
+        apply_sidecar(&mut meta, &bytes);
+    }
+    Some(meta)
+}
+
 /// The sidecar's rating, label, comment and keywords replace the file's. It holds no Windows
 /// rating tags.
 fn with_sidecar(meta: &mut FileMetadata, path: &std::path::Path) {
     if let Some(bytes) = crate::sidecar::read(path) {
-        let side = read(&bytes);
-        meta.rating = RatingInfo {
-            value: side.rating.value,
-            has_exif_rating: false,
-            has_ms_photo_rating: false,
-        };
-        meta.label = side.label;
-        meta.description = side.description;
-        meta.hierarchy = side.hierarchy;
+        apply_sidecar(meta, &bytes);
     }
+}
+
+fn apply_sidecar(meta: &mut FileMetadata, bytes: &[u8]) {
+    let side = read(bytes);
+    meta.rating = RatingInfo {
+        value: side.rating.value,
+        has_exif_rating: false,
+        has_ms_photo_rating: false,
+    };
+    meta.label = side.label;
+    meta.description = side.description;
+    meta.hierarchy = side.hierarchy;
 }
 
 pub fn read(bytes: &[u8]) -> FileMetadata {

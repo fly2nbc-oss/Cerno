@@ -32,6 +32,8 @@ pub static TEXTS: Texts = Texts {
     pin_filter_hint: "Kept in Cerno only, not in the file",
     pin_set: "Pinned – in Cerno only, not in the file",
     pin_cleared: "Unpinned",
+    cloud_only: "Online only – loads when opened",
+    cloud_loading: "Loading from the cloud …",
     pins_cleared: "Every photo unpinned",
     pin_fact: "Pinned",
     cmd_pin: "Pin",
