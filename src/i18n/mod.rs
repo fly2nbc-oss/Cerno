@@ -357,6 +357,13 @@ pub struct Texts {
     pub live_pairs_hint: &'static str,
     pub live_on: &'static str,
     pub live_off: &'static str,
+    /// Settings: a folder reopens at the photo shown when it was left (CER-84).
+    pub cmd_resume: &'static str,
+    pub resume_setting_hint: &'static str,
+    pub resume_on: &'static str,
+    pub resume_off: &'static str,
+    /// The hint when a folder reopens at the photo where it was left: name, position, count.
+    pub resume_notice: fn(&str, usize, usize) -> String,
     /// The cell's badge of a Live Photo.
     pub live_badge: &'static str,
     pub live_note: &'static str,
@@ -956,6 +963,13 @@ mod tests {
             assert!((t.sort)("X").contains('X'), "{name}");
             assert!((t.filter_stars)(1).contains('1'), "{name}");
             assert!((t.filter_stars)(3).contains('3'), "{name}");
+            let resume = (t.resume_notice)("IMG_0412.jpg", 412, 1500);
+            assert!(
+                resume.contains("IMG_0412.jpg")
+                    && resume.contains("412")
+                    && resume.contains("1500"),
+                "{name}"
+            );
             let progress = (t.analyzing_progress)(4, 9);
             assert!(progress.contains('4') && progress.contains('9'), "{name}");
             assert!((t.downloading_model)(42.0).contains("42"), "{name}");

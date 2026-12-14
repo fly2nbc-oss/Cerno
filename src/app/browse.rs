@@ -32,6 +32,9 @@ pub(super) struct Taken {
     pub(super) pairs: crate::pairs::Pairs,
     /// The photo to start at.
     pub(super) start: Option<PathBuf>,
+    /// Without `start`: the folder starts where it was left, if *Continue at the last photo*
+    /// is on (CER-84).
+    pub(super) resume: bool,
     /// Its index in `scanned`, for the analysis.
     pub(super) index: usize,
     pub(super) started: Instant,
@@ -59,6 +62,9 @@ pub(super) struct Folder {
     /// A Live Photo's picture and clip are one photo (*Live Photos as one photo*, on by
     /// default).
     pub(super) live_mode: bool,
+    /// A folder reopens at the photo where it was left (*Continue at the last photo*, on by
+    /// default, CER-84).
+    pub(super) resume: bool,
     /// The RAWs and Live Photo clips riding along with the open folder's photos.
     pub(super) pairs: crate::pairs::Pairs,
     /// What the pairs' RAW sidecars say, for the note where they differ.
@@ -90,6 +96,7 @@ impl Folder {
             subfolders: db.setting("subfolders").as_deref() == Some("1"),
             pair_mode: db.setting(super::pairs::SETTING).as_deref() != Some("0"),
             live_mode: db.setting(super::pairs::LIVE_SETTING).as_deref() != Some("0"),
+            resume: db.setting(crate::resume::SETTING).as_deref() != Some("0"),
             pairs: crate::pairs::Pairs::default(),
             raw_marks: super::pairs::RawMarks::default(),
             recent,
@@ -212,7 +219,18 @@ impl CernoApp {
         }
     }
 
+    /// Opens a folder – at the photo where it was left (CER-84) – or a photo in its folder.
     pub(super) fn open(&mut self, ctx: &egui::Context, path: &Path) {
+        self.open_at(ctx, path, true);
+    }
+
+    /// The open folder again (subfolders or pairs switched, the pinned photos' way back): at
+    /// the top as before, not where it was left – that would also hide the switch's own hint.
+    pub(super) fn reopen(&mut self, ctx: &egui::Context, path: &Path) {
+        self.open_at(ctx, path, false);
+    }
+
+    fn open_at(&mut self, ctx: &egui::Context, path: &Path, resume: bool) {
         // Everything here runs on the UI thread: the log says how long a folder froze it
         // (CER-71 measures before anything moves to a worker).
         let started = Instant::now();
@@ -236,7 +254,7 @@ impl CernoApp {
             (library.paths.to_vec(), crate::pairs::Pairs::default())
         };
         // A photo that was opened directly stays selected (a RAW by its JPEG); a folder starts
-        // at the top of the (possibly sorted) view.
+        // where it was left (`take_library`), else at the top of the (possibly sorted) view.
         let start = path
             .is_file()
             .then(|| library.paths.get(index).cloned())
@@ -256,6 +274,7 @@ impl CernoApp {
                 stamps,
                 paths,
                 pairs,
+                resume: resume && start.is_none(),
                 start,
                 index,
                 started,
@@ -273,9 +292,15 @@ impl CernoApp {
             paths,
             pairs,
             start,
+            resume,
             index,
             started,
         } = taken;
+        // Before anything of the folder being left changes: where it was left.
+        self.leave_folder();
+        let left = resume
+            .then(|| self.left_at(dir.as_deref().filter(|_| !collection)?))
+            .flatten();
         // Marks that could not be written are tried again with every folder.
         if !self.writer.status().unsaved.is_empty() {
             self.writer.retry(None);
@@ -360,7 +385,19 @@ impl CernoApp {
             .set_library(Arc::clone(&self.folder.all), index);
         self.view = View::default();
         let building = Instant::now();
-        self.rebuild_view(ctx, start);
+        // Built once, then started at the right photo: the loader decodes that one first.
+        let view = self.build_view();
+        let resumed = left.and_then(|left| self.resume_index(&view, left));
+        let keep = start.or_else(|| resumed.and_then(|at| view.get(at).cloned()));
+        self.set_view(ctx, view, keep);
+        if let Some(at) = resumed.filter(|&at| at > 0 && at == self.current)
+            && self.notice.is_none()
+        {
+            let name = self.view.get(at).map(|path| self.photo_name(path));
+            self.notice = name.map(|name| {
+                Notice::hint((i18n::t().resume_notice)(&name, at + 1, self.view.len()))
+            });
+        }
         log::info!(
             "open: {} files (subfolders {}), scan {} ms, index {} ms, view {} ms, {} ms in all",
             self.folder.all.len(),
@@ -381,7 +418,7 @@ impl CernoApp {
         self.folder.subfolders = !self.folder.subfolders;
         self.db.put_flag("subfolders", self.folder.subfolders);
         if let Some(dir) = self.folder.dir.clone() {
-            self.open(ctx, &dir);
+            self.reopen(ctx, &dir);
         }
         // An error or "no photos here" from opening says more.
         if self.notice.is_none() {

@@ -624,6 +624,11 @@ impl CernoApp {
                     .hint(t.live_pairs_hint),
             ),
             Item::Row(
+                Row::new(Command::Resume, t.cmd_resume, None)
+                    .toggle(self.folder.resume)
+                    .hint(t.resume_setting_hint),
+            ),
+            Item::Row(
                 Row::new(Command::UpdateCheck, t.cmd_update_check, None)
                     .toggle(self.updates.enabled)
                     .hint(t.update_check_hint),

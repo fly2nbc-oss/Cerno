@@ -69,6 +69,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **File dates must never change**: ExifTool with `-P -overwrite_original_in_place`, and `filetimes.rs` snapshots and restores mtime/creation time around every write.
 - **Renaming** (`F2` the current photo, `Shift+F2` every photo shown; the user's decisions of 2026-11-22): a card offers four patterns – *Standard* `2026_08_23__191546` (the author's own, ≈ 54 000 files), *Dropbox / OneDrive* `2026-08-23 19.15.46`, *Android / Samsung* `20260823_191546`, *Date, text, counter* `2026-08-23_Roadtrip_001` (text = folder name to start with, counter in capture order) – chosen with `↑`/`↓` or `F1`–`F4` (function keys type nothing into the name field); one photo's name can be typed over (`rename::check`: Windows' forbidden characters, reserved names, a dot or space at the end), several show *old → new*, the new name in `ACCENT_STRONG`. The time is the corrected capture time (`Facts::taken_ms`, camera offsets added), for a photo the analysis hasn't reached yet read from the file itself (`capture_time_of`: EXIF, a video's QuickTime date) – the file's modification date (local time, `metadata::local_millis`) only when the file states no capture time; no time: the date patterns are greyed out, a batch leaves the photo as it is. A taken name gets `_1`, `_2` … (as in the author's archive), the extension stays, a RAW riding along takes the same new name, sidecars go along. Pure planning in `rename.rs` (`plan`, `rename_one`, `order` – a chain from its free end, a ring through a hidden `.cerno-rename-…` name); the files are renamed by the transfer worker (`transfer::Mode::Rename`, `run_renames`), gated by `Change::Rename` (`Blocked::Renaming` while it runs). `finish_rename` re-keys what knows a photo by path (marks, pairs, `ScoreBoard::rename`, `folder.all` sorted again, pinned, journal) after `retarget_moved`; `Ctrl+Z` gives every photo of the last rename its old name back (`undo::Entry::Rename`, not recorded again).
 - **Start screen** (`ui::help::welcome`, CER-76, the user's choice of 2026-12-06 – draft A "folders first", without photo count or date): one sentence, *Open folder* with the way without it beside it, *Recently opened* (≤ `recent::MAX` = 8, newest first, name over path, `1`–`8` or a click – `Command::OpenRecent`; the digits mark nothing there), the starter keys in one line (`welcome_keys`, `H` for all), missing setup as a warning line. The list is one setting in the index (`recent::SETTING`), written by `open` (`Folder::remember`) – a collection is no folder; whether each is there is looked at on a thread (`recent::look`), a gone one is greyed out with its reason, never removed.
+- **Folders reopen where the user stopped** (*Settings ▸ Continue at the last photo*, on by default, `resume::SETTING`; CER-84): the photo shown is kept per folder in the index (table `folder_positions`: path + corrected capture time, newest `resume::MAX` = 500 folders) only when the folder is left (`take_library` → `leave_folder`) and first in `on_exit` – never per step, never in a photo; kept with the switch off too. `open` passes `Taken::resume`, and `take_library` builds the view once and starts there (`resume::start_index`: the photo, else the next shown by capture time, without times by name, past the end the last), so the first decode is the right photo. A photo opened directly wins; `reopen` (`Ctrl+U`, *RAW+JPG* / *Live Photos* switched, the collection's way back) starts at the top as before; a collection keeps and uses nothing; a deleted photo shown through 🗑 is never kept. A hint names the photo and `Home` unless it is the first.
 - **Subfolders stay off** until the user turns them on (`Ctrl+U`); hidden dirs skipped, dir symlinks not followed, `.originals` never opened as a folder.
 - **No system dialogs** except the folder pickers and Edit elsewhere's program picker / "Open with". Confirmations are in-app cards (`ui/confirm.rs`); bulk rows name their count instead of asking; deleting uses the 5 s countdown. Hints fade, errors stay until `Esc`/click.
 - **Version**: `Cargo.toml` is the only source (help, About, start screen show `CARGO_PKG_VERSION`).
@@ -159,6 +160,7 @@ app/filter_aside.rs  `Shift+F`
 app/camera_filter.rs camera box entries, Details' camera button
 app/unsaved.rs       marks not written: count, card, `retry_before`, `exit_step`
 app/pins.rs          marks in Cerno alone (`V`): toggle, undo, reload, clear
+app/resume.rs        where a folder was left (CER-84): `leave_folder`, `left_at`, `resume_index`, the switch
 app/rename.rs        renaming (`F2`, `Shift+F2`): the card's data, the job for the worker, `finish_rename`
 app/update.rs        update check from the app's side
 app/video.rs         the playing video: start / pause, keys, bar, volume
@@ -196,6 +198,7 @@ pairs.rs             RAW ↔ JPEG and Live Photo picture ↔ clip pairing (pure)
 camera_time.rs       offsets `±h:mm:ss`, compare alignment (pure)
 name_list.rs         `match_list` (pure)
 rename.rs            rename patterns, name check, `plan`, `rename_one`, `order` (pure)
+resume.rs            `Position`, `start_index` – where a reopened folder starts (pure)
 recent.rs            the folders opened last: parse, remember, look on a thread (pure but the look)
 keywords.rs          fold, `Vocabulary`, `Pick` (pure)
 library.rs           folder scan, `Format`, natural order, stamps
@@ -222,7 +225,7 @@ update.rs            update check (one GET, version parse, `due`)
 transfer.rs          copy / move / rename worker with `Progress`
 deletion.rs          delayed deletion queue
 dlls.rs              delay-loaded DLLs checked before first call
-db/                  SQLite index (files, images, backups, set_aside, faces, camera_offsets, taste, settings, pins); additive `migrate`
+db/                  SQLite index (files, images, backups, set_aside, faces, camera_offsets, taste, settings, pins, folder_positions); additive `migrate`
 rating/              debounced mark writer, edits, restores, unsaved marks; one stay-open ExifTool
 exiftool.rs          stay-open protocol, `locate`, version check
 download.rs          HTTPS download with size / SHA-256, resume, stall timeout

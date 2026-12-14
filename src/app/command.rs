@@ -217,6 +217,8 @@ pub(super) enum Command {
     Pairs,
     /// *Live Photos as one photo* on or off.
     LivePairs,
+    /// *Continue at the last photo* on or off (CER-84).
+    Resume,
     /// *Language*: the list of languages beside the row.
     LanguageList,
     Language(Lang),
@@ -466,6 +468,7 @@ impl CernoApp {
             Command::Subfolders => self.toggle_subfolders(ctx),
             Command::Pairs => self.toggle_pairs(ctx),
             Command::LivePairs => self.toggle_live_pairs(ctx),
+            Command::Resume => self.toggle_resume(),
             Command::Language(lang) => self.set_language(ctx, lang),
             Command::NextLanguage => self.switch_language(ctx),
             Command::UpdateCheck => self.toggle_update_check(),

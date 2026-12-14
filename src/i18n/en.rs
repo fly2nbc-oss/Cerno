@@ -160,6 +160,13 @@ pub static TEXTS: Texts = Texts {
     live_pairs_hint: "An iPhone picture and the short MOV of its name are one photo: marks go into the picture, copy, move and delete take both, Space plays the motion",
     live_on: "Live Photos as one photo",
     live_off: "A Live Photo's picture and clip apart",
+    cmd_resume: "Continue at the last photo",
+    resume_setting_hint: "A folder opens again at the photo shown last; nothing is written into the photos",
+    resume_on: "Folders open at the last photo",
+    resume_off: "Folders open at the first photo",
+    resume_notice: |name, at, total| {
+        format!("Continuing at {name} ({at} of {total}) – Home for the start")
+    },
     live_badge: "LIVE",
     live_note: "Live Photo – Space plays the motion",
     pair_edit_jpeg_only: "Changes the JPG only – the RAW stays untouched.",
@@ -774,6 +781,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "The mouse wheel over the filmstrip steps through the photos; over the photo it zooms.",
                 "Drop a folder onto the window to open it. Hold → to run through the photos.",
+                "A folder opens again at the photo where you stopped; Home goes to the first. Settings › “Continue at the last photo” switches it off.",
                 "Shift with 0–9, X, V, A or D marks and moves on; with C, Tab or F it does more: four photos, every bar, all photos.",
                 "In the grid (F6) ↑ ↓ move a row, + − change the size, Enter opens the photo.",
                 "In the scenes (F7) every scene starts a new row; PgUp PgDn jump from scene to scene.",

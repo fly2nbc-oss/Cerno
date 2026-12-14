@@ -200,7 +200,7 @@ impl CernoApp {
             .cloned()
             .or_else(|| self.folder.dir.clone());
         if let Some(at) = at {
-            self.open(ctx, &at);
+            self.reopen(ctx, &at);
         }
         if self.notice.is_none() {
             let t = i18n::t();
@@ -224,7 +224,7 @@ impl CernoApp {
             .cloned()
             .or_else(|| self.folder.dir.clone());
         if let Some(at) = at {
-            self.open(ctx, &at);
+            self.reopen(ctx, &at);
         }
         // An error or "no photos here" from opening says more.
         if self.notice.is_none() {

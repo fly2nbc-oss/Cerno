@@ -166,6 +166,13 @@ pub static TEXTS: Texts = Texts {
     live_pairs_hint: "Une image d'iPhone et le court MOV du même nom sont une photo : marques dans l'image, copier, déplacer et supprimer prennent les deux, Espace lit le mouvement",
     live_on: "Live Photos comme une photo",
     live_off: "Image et clip d'une Live Photo séparés",
+    cmd_resume: "Reprendre à la dernière photo",
+    resume_setting_hint: "Un dossier se rouvre sur la dernière photo affichée ; rien n'est écrit dans les photos",
+    resume_on: "Les dossiers s'ouvrent sur la dernière photo",
+    resume_off: "Les dossiers s'ouvrent sur la première photo",
+    resume_notice: |name, at, total| {
+        format!("Reprise à {name} ({at} sur {total}) – Début pour revenir au début")
+    },
     live_badge: "LIVE",
     live_note: "Live Photo – Espace lit le mouvement",
     pair_edit_jpeg_only: "Ne modifie que le JPG – le RAW reste intact.",
@@ -808,6 +815,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "La molette sur la pellicule fait défiler les photos ; sur la photo, elle zoome.",
                 "Déposez un dossier sur la fenêtre pour l'ouvrir. Maintenez → pour faire défiler les photos.",
+                "Un dossier se rouvre sur la photo où vous vous étiez arrêté ; Début revient à la première. Réglages › « Reprendre à la dernière photo » le désactive.",
                 "Maj avec 0–9, X, V, A ou D marque et passe à la suivante ; avec C, Tab ou F elle en fait plus : quatre photos, toutes les barres, toutes les photos.",
                 "Dans la grille (F6), ↑ ↓ changent de ligne, + − la taille, Entrée ouvre la photo.",
                 "Dans les scènes (F7), chaque scène commence une ligne ; Pg préc et Pg suiv sautent de scène en scène.",

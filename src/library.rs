@@ -193,7 +193,7 @@ pub fn display_name(root: &Path, path: &Path) -> String {
     }
 }
 
-fn relative_key(root: &Path, path: &Path) -> String {
+pub fn relative_key(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .map(|rel| {
             rel.components()

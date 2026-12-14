@@ -160,6 +160,13 @@ pub static TEXTS: Texts = Texts {
     live_pairs_hint: "Una imagen del iPhone y el MOV corto del mismo nombre son una foto: las marcas van a la imagen, copiar, mover y eliminar llevan ambos, Espacio reproduce el movimiento",
     live_on: "Live Photos como una foto",
     live_off: "Imagen y clip de una Live Photo por separado",
+    cmd_resume: "Seguir en la última foto",
+    resume_setting_hint: "Una carpeta se abre de nuevo en la última foto mostrada; no se escribe nada en las fotos",
+    resume_on: "Las carpetas se abren en la última foto",
+    resume_off: "Las carpetas se abren en la primera foto",
+    resume_notice: |name, at, total| {
+        format!("Sigue en {name} ({at} de {total}) – Inicio para volver al principio")
+    },
     live_badge: "LIVE",
     live_note: "Live Photo – Espacio reproduce el movimiento",
     pair_edit_jpeg_only: "Solo cambia el JPG: el RAW queda intacto.",
@@ -783,6 +790,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "La rueda del ratón sobre la tira de miniaturas recorre las fotos; sobre la foto, acerca y aleja.",
                 "Arrastra una carpeta a la ventana para abrirla. Mantén pulsado → para avanzar sin parar.",
+                "Una carpeta se abre de nuevo en la foto donde lo dejaste; Inicio vuelve a la primera. Configuración › «Seguir en la última foto» lo desactiva.",
                 "Mayús con 0–9, X, V, A o D marca y pasa a la siguiente; con C, Tab o F hace más: cuatro fotos, todas las barras, todas las fotos.",
                 "En la cuadrícula (F6), ↑ ↓ cambian de fila, + − el tamaño, Intro abre la foto.",
                 "En las escenas (F7), cada escena empieza una fila; Re Pág y Av Pág saltan de escena en escena.",

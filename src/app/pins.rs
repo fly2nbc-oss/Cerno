@@ -110,7 +110,7 @@ impl CernoApp {
     pub(super) fn open_pins(&mut self, ctx: &egui::Context) {
         if self.folder.collection {
             if let Some(back) = self.folder.before_pins.take() {
-                self.open(ctx, &back);
+                self.reopen(ctx, &back);
             }
             return;
         }
@@ -181,6 +181,7 @@ impl CernoApp {
                 paths,
                 pairs,
                 start,
+                resume: false,
                 index,
                 started,
             },

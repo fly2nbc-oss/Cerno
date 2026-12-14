@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Folders reopen where you stopped** – a big folder culled over several sessions opens again at the photo shown when you left it (for another folder, the pinned photos or at exit), not at the first. If that photo is gone or the filter hides it, Cerno starts at the next one by capture time. A short hint names the photo and its place; `Home` goes to the first. A photo opened directly still wins. The place is kept in Cerno's index, never in the photos; *Settings ▸ Continue at the last photo* switches it off.
+
 ### Changed
 
 - **Real pixels beyond 100 %** – zoomed in further than 100 %, every pixel of the photo shows as a hard square instead of a soft blend, so you judge sharpness on what the file holds. Up to 100 % nothing changes.

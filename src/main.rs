@@ -38,6 +38,7 @@ mod rating;
 mod raw;
 mod recent;
 mod rename;
+mod resume;
 mod sidecar;
 mod sync;
 mod system;
