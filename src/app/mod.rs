@@ -46,6 +46,7 @@ mod panels;
 mod photos;
 mod pins;
 mod rename;
+mod resume;
 mod scenes;
 mod target;
 mod undo;
@@ -495,6 +496,8 @@ impl eframe::App for CernoApp {
     /// window still answered); those still not written are only logged now.
     fn on_exit(&mut self) {
         let started = Instant::now();
+        // One row: where the folder was left (CER-84).
+        self.leave_folder();
         // A running ExifTool download stops; its `.part` waits for the next attempt.
         self.exiftool.cancel();
         // A rating given right before closing must still reach the file, and a deletion that

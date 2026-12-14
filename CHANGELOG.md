@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Folders reopen where you stopped** – a big folder culled over several sessions opens again at the photo shown when you left it (for another folder, the pinned photos or at exit), not at the first. If that photo is gone or the filter hides it, Cerno starts at the next one by capture time. A short hint names the photo and its place; `Home` goes to the first. A photo opened directly still wins. The place is kept in Cerno's index, never in the photos; *Settings ▸ Continue at the last photo* switches it off.
+
 ## [1.17.0] – 2026-12-06
 
 A start screen that opens the folders you used last, and keys for the pins of every folder.

@@ -144,6 +144,13 @@ pub static TEXTS: Texts = Texts {
     live_pairs_hint: "Un'immagine dell'iPhone e il breve MOV con lo stesso nome sono una foto: i segni vanno nell'immagine, copia, sposta ed elimina prendono entrambi, Spazio riproduce il movimento",
     live_on: "Live Photo come una foto",
     live_off: "Immagine e clip di una Live Photo separate",
+    cmd_resume: "Riprendere dall'ultima foto",
+    resume_setting_hint: "Una cartella si riapre sull'ultima foto mostrata; nelle foto non viene scritto nulla",
+    resume_on: "Le cartelle si aprono sull'ultima foto",
+    resume_off: "Le cartelle si aprono sulla prima foto",
+    resume_notice: |name, at, total| {
+        format!("Si riprende da {name} ({at} di {total}) – Home per tornare all'inizio")
+    },
     live_badge: "LIVE",
     live_note: "Live Photo – Spazio riproduce il movimento",
     pair_edit_jpeg_only: "Modifica solo il JPG: il RAW resta intatto.",
@@ -755,6 +762,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "La rotellina sopra la striscia di miniature scorre le foto; sopra la foto ingrandisce e riduce.",
                 "Trascina una cartella sulla finestra per aprirla. Tieni premuto → per scorrere le foto.",
+                "Una cartella si riapre sulla foto dove ti eri fermato; Home torna alla prima. Impostazioni › «Riprendere dall'ultima foto» lo disattiva.",
                 "Maiusc con 0–9, X, V, A o D segna e passa alla successiva; con C, Tab o F fa di più: quattro foto, tutte le barre, tutte le foto.",
                 "Nella griglia (F6) ↑ ↓ cambiano riga, + − la dimensione, Invio apre la foto.",
                 "Nelle scene (F7) ogni scena inizia una riga; Pag su e Pag giù saltano da una scena all'altra.",

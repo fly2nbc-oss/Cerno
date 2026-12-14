@@ -160,6 +160,13 @@ pub static TEXTS: Texts = Texts {
     live_pairs_hint: "Bild und kurzes MOV gleichen Namens vom iPhone sind ein Foto: Markierungen ins Bild, Kopieren, Verschieben und Löschen nehmen beide, Leertaste spielt die Bewegung",
     live_on: "Live Photos als ein Foto",
     live_off: "Bild und Clip eines Live Photos getrennt",
+    cmd_resume: "Beim letzten Foto weitermachen",
+    resume_setting_hint: "Ein Ordner öffnet sich wieder beim Foto, das zuletzt zu sehen war; nichts wird in die Fotos geschrieben",
+    resume_on: "Ordner öffnen sich beim letzten Foto",
+    resume_off: "Ordner öffnen sich beim ersten Foto",
+    resume_notice: |name, at, total| {
+        format!("Weiter bei {name} ({at} von {total}) – Pos1 zum Anfang")
+    },
     live_badge: "LIVE",
     live_note: "Live Photo – Leertaste spielt die Bewegung",
     pair_edit_jpeg_only: "Ändert nur das JPG – das RAW bleibt unberührt.",
@@ -783,6 +790,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Das Mausrad über dem Filmstreifen blättert durch die Fotos, über dem Foto zoomt es.",
                 "Einen Ordner aufs Fenster ziehen öffnet ihn. → gedrückt halten läuft durch die Fotos.",
+                "Ein Ordner öffnet sich wieder beim Foto, bei dem du aufgehört hast; Pos1 springt zum ersten. Einstellungen › „Beim letzten Foto weitermachen“ schaltet das ab.",
                 "Umschalt mit 0–9, X, V, A oder D markiert und geht weiter; mit C, Tab oder F macht es mehr: vier Fotos, alle Leisten, alle Fotos.",
                 "Im Raster (F6) rücken ↑ ↓ eine Reihe, + − ändern die Größe, Enter öffnet das Foto.",
                 "In den Szenen (F7) beginnt jede Szene eine neue Reihe; Bild↑ Bild↓ springen von Szene zu Szene.",

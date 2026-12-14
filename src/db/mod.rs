@@ -20,6 +20,7 @@ mod camera_offsets;
 mod files;
 mod images;
 mod pins;
+mod positions;
 mod settings;
 mod taste;
 
@@ -96,6 +97,14 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS pins (
         path  TEXT PRIMARY KEY,
         at_ms INTEGER NOT NULL
+    );
+    -- The photo shown when a folder was left, per folder (since 1.18, CER-84): it reopens
+    -- there. `taken_ms` is its capture time with camera offsets added, NULL when unknown.
+    CREATE TABLE IF NOT EXISTS folder_positions (
+        dir      TEXT PRIMARY KEY,
+        path     TEXT NOT NULL,
+        taken_ms INTEGER,
+        at_ms    INTEGER NOT NULL
     );
 ";
 
