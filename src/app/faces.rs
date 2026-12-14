@@ -214,8 +214,8 @@ impl CernoApp {
             Some(_) => {}
         }
         // Online only (CER-83): the loader fetches it for the faces grid; the faces are cut
-        // out once it is local.
-        if self.cloud.contains(&path) {
+        // out once it was read.
+        if !self.fetched(&path) {
             return State::Loading;
         }
         if self.viewer.faces.path.as_ref() != Some(&path) {

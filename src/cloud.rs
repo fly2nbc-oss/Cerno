@@ -76,6 +76,25 @@ pub fn at(path: &Path) -> bool {
     }
 }
 
+/// Whether `path` is there and on the disk: one attribute call, no open. `false` for a missing
+/// file too, so a sidecar that isn't there costs no second call. Off Windows always `true`:
+/// nothing is kept online only there, and the read itself finds a missing file.
+pub fn local(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Storage::FileSystem::{GetFileAttributesW, INVALID_FILE_ATTRIBUTES};
+        use windows::core::HSTRING;
+        // SAFETY: a nul-terminated wide string that lives across the call.
+        let attributes = unsafe { GetFileAttributesW(&HSTRING::from(path.as_os_str())) };
+        attributes != INVALID_FILE_ATTRIBUTES && !online_only(attributes)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
 /// The online-only photos of the folder shown, shared by the UI, the loader, the thumbnails
 /// and the analysis. Holds only the flagged paths, so an ordinary folder costs one atomic load
 /// per question.

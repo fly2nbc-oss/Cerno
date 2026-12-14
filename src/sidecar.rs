@@ -91,8 +91,9 @@ pub fn read(photo: &Path) -> Option<Vec<u8>> {
 /// The same for showing marks – `None` too when the sidecar is kept online only (`cloud`):
 /// reading would fetch it. The writer reads it with `read`.
 pub fn read_local(photo: &Path) -> Option<Vec<u8>> {
+    // One attribute call instead of the read's open for the usual missing sidecar.
     let path = path_of(photo);
-    if crate::cloud::at(&path) {
+    if !crate::cloud::local(&path) {
         return None;
     }
     std::fs::read(path).ok()

@@ -160,8 +160,8 @@ impl CernoApp {
     /// first time (a few hundred milliseconds), then kept until another video is asked for.
     /// `None` while it is read, or when it can't be.
     pub(super) fn media_info(&mut self, ctx: &egui::Context, path: &Path) -> Option<MediaInfo> {
-        // Online only (CER-83): GStreamer would fetch it; read once it is local.
-        if self.cloud.contains(path) {
+        // Online only (CER-83): GStreamer would fetch it; read once the loader read it.
+        if !self.fetched(path) {
             return None;
         }
         if self
