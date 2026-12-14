@@ -130,12 +130,21 @@ impl CernoApp {
             return;
         };
         let (db, subfolders) = (Arc::clone(&self.db), self.folder.subfolders);
+        let cloud = Arc::clone(&self.cloud);
         let (tx, rx) = mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("cerno-deleted".into())
             .spawn(move || {
                 let started = std::time::Instant::now();
                 let found = originals::deleted_in(&db, &library::folders(&dir, subfolders));
+                // Shown through the 🗑 box like the folder's photos: online-only ones are read
+                // only when opened (CER-83).
+                cloud.extend(
+                    found
+                        .iter()
+                        .filter(|deleted| crate::cloud::at(&deleted.aside))
+                        .map(|deleted| deleted.aside.clone()),
+                );
                 log::info!(
                     "deleted photos: {} in {} ms",
                     found.len(),
@@ -315,6 +324,7 @@ impl CernoApp {
         let mut all = self.folder.all.to_vec();
         let mut renamed = 0;
         for (aside, original, to) in &restored.done {
+            self.cloud.rename(aside, to);
             if let Err(err) = self.db.record_restore(
                 &aside.to_string_lossy(),
                 &to.to_string_lossy(),

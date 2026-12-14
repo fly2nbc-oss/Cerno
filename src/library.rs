@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -82,6 +83,9 @@ pub struct Library {
     /// everywhere but on Windows (`collect`). A list, not a map: hashing 100 000 paths cost
     /// the scan more than it saved.
     pub stamps: Vec<Option<FileStamp>>,
+    /// The photos kept online only (`cloud`), told by the listing's attributes – no call of
+    /// its own per file. Empty everywhere but on Windows.
+    pub cloud: HashSet<PathBuf>,
 }
 
 impl Library {
@@ -109,7 +113,8 @@ impl Library {
         };
 
         let mut found = Vec::new();
-        collect(&dir, subfolders, &mut found)?;
+        let mut cloud = HashSet::new();
+        collect(&dir, subfolders, &mut found, &mut cloud)?;
         let (paths, stamps) = sorted(&dir, found).into_iter().unzip();
         let paths: Vec<PathBuf> = paths;
 
@@ -121,6 +126,7 @@ impl Library {
                 dir,
                 paths: Arc::new(paths),
                 stamps,
+                cloud,
             },
             index,
         ))
@@ -224,11 +230,13 @@ fn is_hidden(path: &Path) -> bool {
 }
 
 /// Walks `start` with an explicit stack. A failure on the folder the user opened is reported;
-/// a failure deeper down is skipped. Directory symlinks are not followed.
+/// a failure deeper down is skipped. Directory symlinks are not followed. Online-only photos
+/// go into `cloud` as well.
 fn collect(
     start: &Path,
     subfolders: bool,
     out: &mut Vec<(PathBuf, Option<FileStamp>)>,
+    cloud: &mut HashSet<PathBuf>,
 ) -> io::Result<()> {
     let mut stack = vec![(start.to_path_buf(), true)];
     while let Some((dir, is_root)) = stack.pop() {
@@ -260,11 +268,14 @@ fn collect(
                 // Windows lists size and time with the name; elsewhere `metadata` is one more
                 // call per file (a round trip on a network share) whether the preload needs it
                 // or not – there the preload asks for itself, as before CER-71.
+                // The same metadata carries the attributes that tell an online-only file.
                 let stamp = if cfg!(windows) {
-                    entry
-                        .metadata()
-                        .ok()
-                        .and_then(|meta| FileStamp::from_metadata(&meta).ok())
+                    entry.metadata().ok().and_then(|meta| {
+                        if crate::cloud::of_metadata(&meta) {
+                            cloud.insert(path.clone());
+                        }
+                        FileStamp::from_metadata(&meta).ok()
+                    })
                 } else {
                     None
                 };
@@ -367,6 +378,28 @@ mod tests {
             };
             assert_eq!(*stamp, expected, "{}", path.display());
         }
+    }
+
+    /// CER-83: the listing tells online-only photos by their attributes; `attrib +O` stands in
+    /// for a cloud placeholder (the file stays readable – only the attribute is looked at).
+    #[cfg(windows)]
+    #[test]
+    fn the_listing_flags_online_only_photos() {
+        let root = std::env::temp_dir().join(format!("cerno-lib-cloud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for name in ["IMG_1.jpg", "IMG_2.jpg"] {
+            std::fs::copy("tests/fixtures/tiny.jpg", root.join(name)).unwrap();
+        }
+        let offline = root.join("IMG_2.jpg");
+        crate::cloud::test_support::set_offline(&offline, true).unwrap();
+        let (library, _) = Library::open(&root, false).unwrap();
+        assert_eq!(library.paths.len(), 2);
+        assert_eq!(library.cloud, HashSet::from([offline.clone()]));
+        crate::cloud::test_support::set_offline(&offline, false).unwrap();
+        let (library, _) = Library::open(&root, false).unwrap();
+        assert!(library.cloud.is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

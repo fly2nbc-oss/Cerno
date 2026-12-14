@@ -88,6 +88,16 @@ pub fn read(photo: &Path) -> Option<Vec<u8>> {
     std::fs::read(path_of(photo)).ok()
 }
 
+/// The same for showing marks – `None` too when the sidecar is kept online only (`cloud`):
+/// reading would fetch it. The writer reads it with `read`.
+pub fn read_local(photo: &Path) -> Option<Vec<u8>> {
+    let path = path_of(photo);
+    if crate::cloud::at(&path) {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
 /// An empty XMP packet ExifTool can write into; it does not create a missing `.xmp` itself.
 const EMPTY: &str = "<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>\n\
 <x:xmpmeta xmlns:x='adobe:ns:meta/' x:xmptk='Cerno'>\n\

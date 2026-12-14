@@ -4,12 +4,13 @@
 //! neighbourhood), the analysis pass (every image, also stored in the database), the
 //! database for folders analysed before (loaded here on request), and for videos – which have
 //! no index row – a frame GStreamer takes on request (`video::thumbnail`), kept in memory
-//! only.
+//! only. An online-only video (`cloud`) gets no frame – it would be fetched for it; a
+//! photo's thumbnail comes from the index alone and needs no file.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,7 @@ use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
+use crate::cloud::Cloud;
 use crate::db::{Db, FileStamp};
 use crate::library::{self, Format};
 use crate::sync::lock;
@@ -43,6 +45,8 @@ const STALE_PASSES: u64 = 2;
 pub struct Thumbs {
     inner: Arc<Inner>,
     workers: Vec<JoinHandle<()>>,
+    /// The online-only files (`set_cloud`); none until then.
+    cloud: OnceLock<Arc<Cloud>>,
 }
 
 struct Inner {
@@ -182,7 +186,16 @@ impl Thumbs {
             spawn("cerno-thumbs", worker),
             spawn("cerno-video-thumbs", video_worker),
         ];
-        Self { inner, workers }
+        Self {
+            inner,
+            workers,
+            cloud: OnceLock::new(),
+        }
+    }
+
+    /// The online-only files: no video frame is taken of them.
+    pub fn set_cloud(&self, cloud: Arc<Cloud>) {
+        let _ = self.cloud.set(cloud);
     }
 
     /// The texture, or `None` after queueing a database lookup – or, for a video, a frame.
@@ -191,6 +204,11 @@ impl Thumbs {
     pub fn get_or_request(&self, path: &Path) -> Option<TextureHandle> {
         if let Some(texture) = lock(&self.inner.textures).get(path) {
             return Some(texture);
+        }
+        if library::format_of(path) == Some(Format::Video)
+            && self.cloud.get().is_some_and(|cloud| cloud.contains(path))
+        {
+            return None;
         }
         let pass = self.inner.ctx.cumulative_pass_nr();
         let mut queue = lock(&self.inner.queue);

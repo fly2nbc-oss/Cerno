@@ -57,9 +57,12 @@ fn invalid_text(invalid: Invalid) -> String {
 impl CernoApp {
     /// The capture time a file states itself – EXIF `DateTimeOriginal` of a photo, set right
     /// by its camera's offset, or a video's creation date – for a photo not in the index yet.
-    /// Only a file that states none falls back on its modification date (local time).
+    /// Only a file that states none falls back on its modification date (local time) – and an
+    /// online-only file, which is not fetched for this (CER-83).
     fn capture_time_of(&self, path: &Path) -> Option<i64> {
-        let stated = if library::format_of(path) == Some(library::Format::Video) {
+        let stated = if self.cloud.contains(path) {
+            None
+        } else if library::format_of(path) == Some(library::Format::Video) {
             quicktime::read(path)
                 .ok()
                 .and_then(|movie| movie.wall_clock())
@@ -364,6 +367,7 @@ impl CernoApp {
         }
         for (from, to) in outcome.done.iter().chain(&outcome.riders) {
             self.board.rename(from, to);
+            self.cloud.rename(from, to);
         }
         self.viewer.pinned = self.viewer.pinned.as_ref().map(follow);
         let mut all: Vec<PathBuf> = self.folder.all.iter().map(follow).collect();

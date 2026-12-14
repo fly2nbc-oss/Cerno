@@ -340,6 +340,8 @@ impl CernoApp {
         self.viewer.scenes = false;
         self.viewer.grid_shown = None;
         self.loader.set_prefetch(!on);
+        // Its cursor is no opened photo: an online-only one is not fetched for it.
+        self.loader.set_opened(!on);
         if !on {
             self.thumbs.set_visible(0);
         }

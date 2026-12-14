@@ -477,6 +477,59 @@ mod tests {
         panic!("the photo was not decoded");
     }
 
+    /// CER-83: browsing passes an online-only photo over, the grid's cursor on it fetches
+    /// nothing; opened, it loads with the hint, and once it is local its flag goes. `attrib +O`
+    /// stands in for a cloud placeholder.
+    #[cfg(windows)]
+    #[test]
+    fn online_only_photos_load_only_when_opened() {
+        use crate::loader::Lookup;
+        let mut h = Harness::new(3);
+        let paths = h.app.view.paths.clone();
+        let online = paths[1].clone();
+        crate::cloud::test_support::set_offline(&online, true).unwrap();
+        h.app
+            .cloud
+            .replace(std::collections::HashSet::from([online.clone()]));
+        // The neighbour after it is prefetched, it is not.
+        for _ in 0..500 {
+            h.frame(Vec::new());
+            if matches!(h.app.loader.get(2), Lookup::Ready(_)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(matches!(h.app.loader.get(2), Lookup::Ready(_)));
+        assert!(matches!(h.app.loader.get(1), Lookup::Pending));
+
+        h.press(Key::F6, NONE);
+        h.press(Key::ArrowRight, NONE);
+        assert_eq!(h.app.current, 1);
+        for _ in 0..20 {
+            h.frame(Vec::new());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(matches!(h.app.loader.get(1), Lookup::Pending), "not opened");
+        assert_eq!(h.app.cloud_watch.hinted, None);
+
+        // Opened: while it is read (held here, so the frame sees it loading) the hint shows.
+        // The provider then keeps it on the disk.
+        crate::cloud::test_support::set_offline(&online, false).unwrap();
+        let files = Arc::clone(&h.app.files);
+        let held = files.hold(&online);
+        h.press(Key::F5, NONE);
+        assert_eq!(h.app.cloud_watch.hinted.as_ref(), Some(&online));
+        assert!(
+            h.app
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.text == crate::i18n::t().cloud_loading)
+        );
+        drop(held);
+        wait_for_photo(&mut h);
+        assert!(!h.app.cloud.contains(&online), "local now");
+    }
+
     /// `Alt+C` shows the photo whole and at 100 %: both sides follow the arrows, marks act on
     /// the one photo, the 100 % side is aimed at each new photo and keeps its scale. `Esc`
     /// ends it before the zoom, and the single photo is whole again (CER-49).

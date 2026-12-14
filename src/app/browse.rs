@@ -27,6 +27,8 @@ pub(super) struct Taken {
     /// Every file found, riders too, as the listing had them.
     pub(super) scanned: Arc<Vec<PathBuf>>,
     pub(super) stamps: Vec<Option<crate::db::FileStamp>>,
+    /// The files kept online only (`crate::cloud`), riders too.
+    pub(super) cloud: HashSet<PathBuf>,
     /// The photos to show, riders taken out.
     pub(super) paths: Vec<PathBuf>,
     pub(super) pairs: crate::pairs::Pairs,
@@ -245,6 +247,7 @@ impl CernoApp {
             dir,
             paths: scanned,
             stamps,
+            cloud,
         } = library;
         self.folder.remember(&self.db, &dir);
         self.take_library(
@@ -254,6 +257,7 @@ impl CernoApp {
                 collection: false,
                 scanned,
                 stamps,
+                cloud,
                 paths,
                 pairs,
                 start,
@@ -270,12 +274,16 @@ impl CernoApp {
             collection,
             scanned,
             stamps,
+            cloud,
             paths,
             pairs,
             start,
             index,
             started,
         } = taken;
+        // Before the loader and the analysis hear of the new photos.
+        self.cloud.replace(cloud);
+        self.cloud_watch.forget();
         // Marks that could not be written are tried again with every folder.
         if !self.writer.status().unsaved.is_empty() {
             self.writer.retry(None);

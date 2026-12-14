@@ -177,6 +177,11 @@ pub fn pin(painter: &Painter, center: Pos2, size: f32, color: Color32) {
     glyph(painter, center, icon::PIN, (INLINE + 1.0) * size, color);
 }
 
+/// An online-only photo (CER-83). `size` is the glyph's height in points.
+pub fn cloud(painter: &Painter, center: Pos2, size: f32, color: Color32) {
+    glyph(painter, center, icon::CLOUD, size, color);
+}
+
 pub fn trash(painter: &Painter, center: Pos2, size: f32, color: Color32) {
     glyph(painter, center, icon::TRASH, (INLINE + 1.0) * size, color);
 }

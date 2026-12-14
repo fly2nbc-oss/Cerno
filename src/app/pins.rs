@@ -171,6 +171,12 @@ impl CernoApp {
             .and_then(|start| candidates.iter().position(|p| p == start))
             .unwrap_or(0);
         let stamps = vec![None; candidates.len()];
+        // No listing here: each file's attributes are asked (a handful of pins).
+        let cloud = candidates
+            .iter()
+            .filter(|path| crate::cloud::at(path))
+            .cloned()
+            .collect();
         self.take_library(
             ctx,
             Taken {
@@ -178,6 +184,7 @@ impl CernoApp {
                 collection: true,
                 scanned: Arc::new(candidates),
                 stamps,
+                cloud,
                 paths,
                 pairs,
                 start,

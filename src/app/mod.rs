@@ -22,6 +22,7 @@
 mod browse;
 mod camera_filter;
 mod camera_time;
+mod cloud;
 mod command;
 mod deleted;
 mod describe;
@@ -89,6 +90,11 @@ pub struct CernoApp {
     files: Arc<FileLocks>,
     thumbs: Arc<Thumbs>,
     board: Arc<ScoreBoard>,
+    /// The folder's online-only photos (`crate::cloud`), shared with loader, thumbnails and
+    /// analysis.
+    cloud: Arc<crate::cloud::Cloud>,
+    /// The hint while one is fetched, and its flag going once it was read.
+    cloud_watch: cloud::CloudWatch,
     loader: Loader,
     analyzer: Analyzer,
     writer: RatingWriter,
@@ -234,6 +240,8 @@ impl CernoApp {
         let pins = pins::load(&db);
         let files = Arc::new(FileLocks::default());
         let thumbs = Arc::new(Thumbs::new(ctx.clone(), Arc::clone(&db)));
+        let cloud = Arc::new(crate::cloud::Cloud::default());
+        thumbs.set_cloud(Arc::clone(&cloud));
         let board = Arc::new(ScoreBoard::default());
 
         let filter = db
@@ -271,6 +279,7 @@ impl CernoApp {
                 target.start,
                 Arc::clone(&thumbs),
                 Arc::clone(&files),
+                Arc::clone(&cloud),
             ),
             analyzer: Analyzer::new(
                 ctx.clone(),
@@ -278,6 +287,7 @@ impl CernoApp {
                 Arc::clone(&board),
                 Arc::clone(&thumbs),
                 Arc::clone(&files),
+                Arc::clone(&cloud),
             ),
             writer: writer(ctx.clone(), Arc::clone(&db), Arc::clone(&files)),
             deletions: DeleteQueue::new(remover),
@@ -286,6 +296,8 @@ impl CernoApp {
             files,
             thumbs,
             board,
+            cloud,
+            cloud_watch: cloud::CloudWatch::default(),
             folder,
             deleted: deleted::Deleted::default(),
             name_list: name_list::NameList::default(),
@@ -351,6 +363,7 @@ impl CernoApp {
         self.poll_editors(ctx);
         self.poll_updates(ctx);
         self.poll_unsaved(ctx);
+        self.watch_cloud();
         if !self.writer_stopped_told && self.writer.stopped() {
             self.writer_stopped_told = true;
             self.notice = Some(Notice::error(i18n::t().writer_stopped));
@@ -411,6 +424,8 @@ impl CernoApp {
         self.guarded(&ctx, "key", |app| app.handle_keys(&ctx, &frames));
         self.sync_scene_order(&ctx);
         self.update_video(&ctx);
+        // A key may have opened an online-only photo: its hint in this frame.
+        self.watch_cloud();
         // Again: a key can empty the view (a mark took the last photo the filter showed), and
         // the bars of the old layout would then draw cells of photos that are gone.
         let layout = self.layout(window);

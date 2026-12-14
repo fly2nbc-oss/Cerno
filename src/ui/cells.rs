@@ -47,6 +47,9 @@ pub struct CellInfo {
     pub pair: Option<(&'static str, String, bool)>,
     /// Marked in Cerno alone (`V`): a pin in the top left corner.
     pub marked: bool,
+    /// Kept online only (CER-83): a cloud instead of the thumbnail, or – with one from the
+    /// index, or over a video's play button – small in the bottom left corner.
+    pub cloud: bool,
 }
 
 /// What an empty cell (no thumbnail yet) says about its photo.
@@ -89,6 +92,13 @@ pub fn paint(
             );
         }
         None if info.video => {}
+        // The thumbnail would mean fetching the file: the cloud says why there is none.
+        None if info.cloud => icons::cloud(
+            painter,
+            cell.center(),
+            (cell.width().min(cell.height()) * 0.3).clamp(text::BODY, 40.0),
+            tokens::MUTED,
+        ),
         None => {
             if let Some(name) = empty.name {
                 painter.with_clip_rect(cell.shrink(4.0)).text(
@@ -196,6 +206,19 @@ pub fn paint(
         painter.rect_filled(badge, radius::SM, tokens::SURFACE_RAISED);
         icons::trash(painter, badge.center(), 0.9, tokens::TEXT);
         tooltip.push(i18n::t().deleted_mark.to_owned());
+    }
+    if info.cloud {
+        if texture.is_some() || info.video {
+            // Right of the bin when there is one.
+            let left = if info.deleted { 28.0 } else { 4.0 };
+            let badge = Rect::from_min_size(
+                pos2(cell.left() + left, cell.bottom() - 24.0),
+                vec2(20.0, 20.0),
+            );
+            painter.rect_filled(badge, radius::SM, tokens::SURFACE_RAISED);
+            icons::cloud(painter, badge.center(), icons::INLINE + 1.0, tokens::TEXT);
+        }
+        tooltip.push(i18n::t().cloud_only.to_owned());
     }
     if info.rating == Rating::Rejected {
         tooltip.push(i18n::t().rejected.to_owned());

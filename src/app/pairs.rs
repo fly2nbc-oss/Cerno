@@ -33,9 +33,11 @@ pub(super) struct Modes {
 }
 
 /// A `.MOV` beside a picture of its name is a Live Photo's clip – Apple's identifier, or a few
-/// seconds long; a few box headers are read, never the video.
+/// seconds long; a few box headers are read, never the video. An online-only clip is not read
+/// (reading its headers would fetch it, CER-83): it stays a video of its own until it is local
+/// and the folder opens again.
 fn live_clip(path: &Path) -> bool {
-    quicktime::read(path).is_ok_and(|movie| movie.is_live_clip())
+    !crate::cloud::at(path) && quicktime::read(path).is_ok_and(|movie| movie.is_live_clip())
 }
 
 impl Modes {
@@ -87,7 +89,7 @@ impl CernoApp {
                 let found = raws
                     .into_iter()
                     .filter_map(|raw| {
-                        let meta = metadata::read(&sidecar::read(&raw)?);
+                        let meta = metadata::read(&sidecar::read_local(&raw)?);
                         Some((raw, (meta.rating.value, meta.label.known())))
                     })
                     .collect();
@@ -235,5 +237,51 @@ impl CernoApp {
                 t.pairs_off
             }));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CER-83: an online-only clip is not read – reading its box headers would fetch it – so
+    /// it stays a video of its own; the same clip on the disk pairs. `attrib +O` stands in for
+    /// a cloud placeholder.
+    #[cfg(windows)]
+    #[test]
+    fn an_online_only_clip_is_not_read_for_pairing() {
+        let dir = std::env::temp_dir().join(format!("cerno-live-cloud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let picture = dir.join("IMG_1.jpg");
+        let clip = dir.join("IMG_1.MOV");
+        std::fs::copy("tests/fixtures/tiny.jpg", &picture).unwrap();
+        std::fs::write(&clip, crate::quicktime::tests::live_clip(3, true)).unwrap();
+        let modes = Modes {
+            raw: false,
+            live: true,
+        };
+        let pair = || {
+            crate::pairs::pair_up(
+                vec![picture.clone(), clip.clone()],
+                Path::to_path_buf,
+                &modes.rules(),
+            )
+        };
+        let (shown, pairs) = pair();
+        assert_eq!(shown, std::slice::from_ref(&picture));
+        assert_eq!(pairs.motion(&picture), Some(clip.as_path()));
+
+        crate::cloud::test_support::set_offline(&clip, true).unwrap();
+        let (shown, pairs) = pair();
+        assert_eq!(
+            shown,
+            [picture.clone(), clip.clone()],
+            "the clip shows alone"
+        );
+        assert_eq!(pairs.motion(&picture), None);
+
+        crate::cloud::test_support::set_offline(&clip, false).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
