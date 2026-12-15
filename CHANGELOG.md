@@ -21,6 +21,10 @@ Folders reopen where you stopped, folders kept online only by OneDrive or Dropbo
 - **Real pixels beyond 100 %** – zoomed in further than 100 %, every pixel of the photo shows as a hard square instead of a soft blend, so you judge sharpness on what the file holds. Up to 100 % nothing changes.
 - `serde` 1.0.230 and `owned_ttf_parser` 0.25.3 replace yanked versions.
 
+### Fixed
+
+- **The right key for the filter bar** – while a filter hides photos and the filter bar is off, the tooltip on the photo count named `T`, which does nothing since 1.16; it now names `F`.
+
 ## [1.17.0] – 2026-12-06
 
 A start screen that opens the folders you used last, and keys for the pins of every folder.

@@ -288,7 +288,7 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         // Ctrl+O opens a folder.
         overlay: plain && i.key_pressed(Key::O),
         similar: plain && i.key_pressed(Key::M),
-        // F11 full screen; T (`toggle_toolbar`) is the filter bar.
+        // F11 full screen; F (`toggle_toolbar`) is the filter bar.
         toggle_fullscreen: i.key_pressed(Key::F11),
         escape: i.key_pressed(Key::Escape),
         toggle_toolbar: (plain && i.key_pressed(Key::F)) || alt_digit(&i.events, Key::Num3),

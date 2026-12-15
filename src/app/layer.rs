@@ -13,7 +13,7 @@ use super::{camera_time, name_list, rename};
 pub(super) enum Layer {
     #[default]
     None,
-    /// The help page (`H`, `F1`, `?`) on one of its tabs (`←`/`→`).
+    /// The help page (`H`, `F1`) on one of its tabs (`←`/`→`).
     Help(Page),
     /// The list beside a row of the menu bar: *Edit elsewhere*'s programs or the languages.
     List(RowList),

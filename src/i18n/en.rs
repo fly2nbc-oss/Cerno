@@ -254,7 +254,7 @@ pub static TEXTS: Texts = Texts {
     filtered_position: |pos, shown, total| format!("{pos} / {shown} of {total}"),
     filtered_hint: |key| {
         format!(
-            "A filter hides photos. Click or press T to show the filter bar, {key} to switch it off for a moment."
+            "A filter hides photos. Click or press F to show the filter bar, {key} to switch it off for a moment."
         )
     },
     filter_aside_set: |key| format!("Filter off – every photo shows. {key} brings it back."),

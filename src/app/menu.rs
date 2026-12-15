@@ -203,7 +203,7 @@ impl CernoApp {
         }
     }
 
-    /// The help page, always on its shortcuts (`H`, `F1`, `?`, the button, the menu).
+    /// The help page, always on its shortcuts (`H`, `F1`, the button, the menu).
     pub(super) fn open_help(&mut self) {
         self.layer = Layer::Help(help::Page::Keys);
     }

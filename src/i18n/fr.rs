@@ -272,7 +272,7 @@ pub static TEXTS: Texts = Texts {
     filtered_position: |pos, shown, total| format!("{pos} / {shown} sur {total}"),
     filtered_hint: |key| {
         format!(
-            "Un filtre masque des photos. Cliquez ou appuyez sur T pour afficher la barre de filtres, sur {key} pour le désactiver un instant."
+            "Un filtre masque des photos. Cliquez ou appuyez sur F pour afficher la barre de filtres, sur {key} pour le désactiver un instant."
         )
     },
     filter_aside_set: |key| {

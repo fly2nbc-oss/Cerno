@@ -1080,6 +1080,10 @@ mod tests {
             ] {
                 assert!(aside("Shift+F").contains("Shift+F"), "{name}");
             }
+            // The filter bar's own key stands in the sentence itself (`F`; `T` until 1.16, CER-86).
+            let hint = (t.filtered_hint)("…");
+            let names = |key: &str| hint.split(|c: char| !c.is_alphanumeric()).any(|w| w == key);
+            assert!(names("F") && !names("T"), "{name}: {hint}");
             assert!((t.deleting)(3).contains(".originals"), "{name}");
             let series = (t.series_position)(3, 7);
             assert!(series.contains('3') && series.contains('7'), "{name}");

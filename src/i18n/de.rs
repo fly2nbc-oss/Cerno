@@ -253,7 +253,7 @@ pub static TEXTS: Texts = Texts {
     filtered_position: |pos, shown, total| format!("{pos} / {shown} von {total}"),
     filtered_hint: |key| {
         format!(
-            "Ein Filter blendet Fotos aus. Ein Klick oder T zeigt die Filterleiste, {key} schaltet ihn kurz aus."
+            "Ein Filter blendet Fotos aus. Ein Klick oder F zeigt die Filterleiste, {key} schaltet ihn kurz aus."
         )
     },
     filter_aside_set: |key| format!("Filter aus – alle Fotos. {key} holt ihn zurück."),
