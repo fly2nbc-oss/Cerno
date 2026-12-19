@@ -801,6 +801,10 @@ pub struct Texts {
     pub folders_all: &'static str,
     /// A folder of the tree that can't be read (its tooltip).
     pub folders_unreadable: &'static str,
+    /// The grid's folder bar (CER-88): the button one level up (its tooltip).
+    pub folders_up: &'static str,
+    /// The grid's folder bar: subfolders that don't fit (opens the folder tab).
+    pub folders_more: fn(usize) -> String,
     /// The menu's row that shows the folder tab (`F9`).
     pub cmd_folders: &'static str,
     pub section_comment: &'static str,

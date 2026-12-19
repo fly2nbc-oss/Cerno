@@ -25,8 +25,8 @@ pub(super) const SETTING: &str = "side_bar_tab";
 /// around it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Spot {
-    /// A recently opened folder, by its place in the list.
-    Recent(usize),
+    /// A recently opened folder (the list's row, not the tree's).
+    Recent(PathBuf),
     Folder(PathBuf),
 }
 
@@ -68,6 +68,18 @@ pub(super) struct FolderTab {
     scroll: bool,
     /// The folder a click, `Enter` or `Alt+↑` asked for: `Command::OpenFolder` opens it.
     pending: Option<PathBuf>,
+    /// *Recently opened* as it shows: held while the pointer is over the tab or the folder
+    /// mode is on, so opening a folder moves no row under the pointer (R1); it catches up
+    /// once the pointer leaves.
+    recent: Vec<(PathBuf, bool)>,
+    /// The pointer was over the tab in the last frame.
+    hovered: bool,
+    /// The bottom of the grid's folder bar in this frame: hints and the filter mode's pill
+    /// stand below it.
+    pub(super) bar_bottom: Option<f32>,
+    /// The tab scrolls to the open folder's line once it is there: after a folder opened and
+    /// when the tab shows.
+    reveal: bool,
 }
 
 impl FolderTab {
@@ -91,7 +103,7 @@ impl FolderTab {
 /// The row `spot` stands on: the recent folders first, then the tree's lines.
 pub(super) fn row_of(spot: &Spot, recent: &[(PathBuf, bool)], lines: &[Line]) -> Option<usize> {
     match spot {
-        Spot::Recent(at) => (*at < recent.len()).then_some(*at),
+        Spot::Recent(path) => recent.iter().position(|(p, _)| folders::same(p, path)),
         Spot::Folder(path) => lines
             .iter()
             .position(|line| folders::same(&line.path, path))
@@ -102,7 +114,7 @@ pub(super) fn row_of(spot: &Spot, recent: &[(PathBuf, bool)], lines: &[Line]) ->
 /// What row `row` shows.
 pub(super) fn spot_at(row: usize, recent: &[(PathBuf, bool)], lines: &[Line]) -> Option<Spot> {
     if row < recent.len() {
-        Some(Spot::Recent(row))
+        Some(Spot::Recent(recent[row].0.clone()))
     } else {
         lines
             .get(row - recent.len())
@@ -137,6 +149,7 @@ impl CernoApp {
         }
         self.tree().reveal(&dir);
         self.folder_tab.revealed = Some(dir);
+        self.folder_tab.reveal = true;
     }
 
     /// The folder tab shows.
@@ -151,8 +164,8 @@ impl CernoApp {
             self.bars.side_bar = false;
             self.folder_tab.end();
         } else {
-            self.bars.side_bar = true;
             self.set_left_tab(tab);
+            self.bars.side_bar = true;
         }
         self.save_panels();
     }
@@ -161,6 +174,9 @@ impl CernoApp {
     pub(super) fn set_left_tab(&mut self, tab: Tab) {
         if tab == Tab::Menu {
             self.folder_tab.end();
+        }
+        if tab == Tab::Folders && !self.folders_shown() {
+            self.folder_tab.reveal = true;
         }
         if self.bars.left_tab != tab {
             self.bars.left_tab = tab;
@@ -185,7 +201,13 @@ impl CernoApp {
             .last
             .clone()
             .or_else(|| self.open_dir().map(Spot::Folder))
-            .unwrap_or(Spot::Recent(0));
+            .or_else(|| {
+                self.folder
+                    .recent
+                    .first()
+                    .map(|path| Spot::Recent(path.clone()))
+            })
+            .unwrap_or_else(|| Spot::Folder(PathBuf::new()));
         self.folder_tab.frame = Some(start);
         self.folder_tab.scroll = true;
     }
@@ -197,7 +219,19 @@ impl CernoApp {
         let tree = self.tree();
         tree.poll();
         let lines = tree.lines();
-        (self.folder.recent_folders(), lines)
+        let live = self.folder.recent_folders();
+        let tab = &mut self.folder_tab;
+        if tab.hovered || tab.frame.is_some() {
+            // Held: only whether each is there follows.
+            for (path, there) in &mut tab.recent {
+                if let Some((_, now)) = live.iter().find(|(p, _)| folders::same(p, path)) {
+                    *there = *now;
+                }
+            }
+        } else {
+            tab.recent = live;
+        }
+        (tab.recent.clone(), lines)
     }
 
     /// The left bar: its tabs, then the menu or the folders.
@@ -230,7 +264,16 @@ impl CernoApp {
             .as_ref()
             .map(|spot| row_of(spot, &recent, &lines).unwrap_or(0));
         let current = self.open_dir();
+        // Once the open folder's line is there (its parents may still be read).
+        let reveal = self.folder_tab.reveal
+            && current
+                .as_deref()
+                .is_some_and(|dir| lines.iter().any(|line| folders::same(&line.path, dir)));
+        if reveal {
+            self.folder_tab.reveal = false;
+        }
         let shown = tab_ui::Shown {
+            reveal,
             recent: &recent,
             lines: &lines,
             current: current.as_deref(),
@@ -238,6 +281,9 @@ impl CernoApp {
             scroll: std::mem::take(&mut self.folder_tab.scroll),
         };
         let out = tab_ui::draw(ui, rect, &shown);
+        self.folder_tab.hovered = ctx
+            .pointer_latest_pos()
+            .is_some_and(|pos| rect.contains(pos));
         if let Some(row) = out.row
             && self.folder_tab.is_on()
         {
@@ -246,13 +292,51 @@ impl CernoApp {
         if let Some(path) = out.toggle {
             self.tree().toggle(&path);
         }
-        if let Some(at) = out.open_recent {
-            self.click(&ctx, Command::OpenRecent(at));
-        }
-        if let Some(path) = out.open {
+        if let Some(path) = out
+            .open_recent
+            .and_then(|at| recent.get(at).map(|(path, _)| path.clone()))
+            .or(out.open)
+        {
             self.folder_tab.pending = Some(path);
             self.click(&ctx, Command::OpenFolder);
         }
+    }
+
+    /// The folder bar over the grid (CER-88): one level up and the open folder's subfolders.
+    /// Returns what is left of `rect` for the photos; no open folder (the pinned photos of
+    /// every folder), no bar.
+    pub(super) fn draw_grid_folders(&mut self, ui: &mut egui::Ui, rect: Rect) -> Rect {
+        let Some(dir) = self.open_dir() else {
+            return rect;
+        };
+        self.follow_open_folder();
+        let tree = self.tree();
+        tree.poll();
+        let children = tree.children(&dir).map(<[PathBuf]>::to_vec);
+        if tree.reading() {
+            ui.ctx().request_repaint_after(Duration::from_millis(50));
+        }
+        let parent = dir.parent();
+        if parent.is_none() && children.as_ref().is_some_and(Vec::is_empty) {
+            return rect;
+        }
+        let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + tab_ui::BAR);
+        self.folder_tab.bar_bottom = Some(bar.bottom());
+        let click = tab_ui::grid_bar(ui, bar, parent, children.as_deref().unwrap_or_default());
+        let covered = self.layer.is_help() || self.layer.is_list();
+        match click {
+            _ if covered => {}
+            Some(tab_ui::BarClick::Open(path)) => {
+                let ctx = ui.ctx().clone();
+                self.folder_tab.pending = Some(path);
+                self.click(&ctx, Command::OpenFolder);
+            }
+            Some(tab_ui::BarClick::More) if !self.folders_shown() => {
+                self.show_left_tab(Tab::Folders);
+            }
+            Some(tab_ui::BarClick::More) | None => {}
+        }
+        rest
     }
 
     /// `Command::OpenFolder`: the folder the tab asked for – not again when it is open already.
@@ -260,6 +344,13 @@ impl CernoApp {
         let Some(path) = self.folder_tab.pending.take() else {
             return;
         };
+        // Straighten or crop is open: `Enter` or `Esc` first (the same reason as elsewhere).
+        if self.edits.session.is_some() {
+            self.notice = Some(super::notice::Notice::hint(
+                super::gate::Blocked::Editing.hint(),
+            ));
+            return;
+        }
         if self
             .open_dir()
             .is_some_and(|open| folders::same(&open, &path))
@@ -329,11 +420,13 @@ impl CernoApp {
                             self.click(ctx, Command::OpenFolder);
                         }
                         Some(_) => {}
-                        None if recent.get(at).is_some_and(|(_, there)| *there) => {
-                            self.folder_tab.end();
-                            self.click(ctx, Command::OpenRecent(at));
+                        None => {
+                            if let Some((path, true)) = recent.get(at) {
+                                self.folder_tab.end();
+                                self.folder_tab.pending = Some(path.clone());
+                                self.click(ctx, Command::OpenFolder);
+                            }
                         }
-                        None => {}
                     }
                     return;
                 }
@@ -369,13 +462,7 @@ impl CernoApp {
     /// The pill's caption while the folder mode is on: the folder its frame stands on.
     pub(super) fn folder_mode_caption(&self) -> Option<String> {
         Some(match self.folder_tab.frame.as_ref()? {
-            Spot::Recent(at) => self
-                .folder
-                .recent
-                .get(*at)
-                .map(|path| crate::recent::name_of(path))
-                .unwrap_or_default(),
-            Spot::Folder(path) => crate::recent::name_of(path),
+            Spot::Recent(path) | Spot::Folder(path) => crate::recent::name_of(path),
         })
     }
 }
@@ -384,6 +471,99 @@ impl CernoApp {
 mod tests {
     use super::*;
     use crate::folders::Kind;
+    use crate::metadata::Rating;
+    use eframe::egui::{Key, Modifiers};
+
+    use super::super::harness::Harness;
+
+    /// The harness's folder with two subfolders, `A` (empty) and `B` (one photo), as the
+    /// tree's only root.
+    fn harness() -> (Harness, PathBuf, PathBuf) {
+        let mut h = Harness::new(3);
+        let (a, b) = (h.dir.join("A"), h.dir.join("B"));
+        std::fs::create_dir_all(&a).expect("A");
+        std::fs::create_dir_all(&b).expect("B");
+        std::fs::copy("tests/fixtures/tiny.jpg", b.join("IMG_9.jpg")).expect("photo in B");
+        let tree = Tree::with(
+            vec![(h.dir.clone(), Kind::Drive)],
+            crate::folders::subfolders,
+            false,
+        );
+        h.app.folder_tab.use_tree(tree);
+        h.settle();
+        (h, a, b)
+    }
+
+    /// While the pointer is over the tab, *Recently opened* holds still – a folder opened
+    /// from it doesn't push the rows down under the pointer –, then catches up.
+    #[test]
+    fn the_recent_list_holds_still_under_the_pointer() {
+        let (mut h, _, b) = harness();
+        h.press(Key::F9, Modifiers::NONE);
+        h.settle();
+        let before = h.app.folder_tab.recent.clone();
+        h.app.folder_tab.hovered = true;
+        h.app.folder_tab.pending = Some(b.clone());
+        let ctx = h.ctx.clone();
+        h.app.open_pending_folder(&ctx);
+        assert!(h.app.folder.recent.iter().any(|p| folders::same(p, &b)));
+        h.frame(Vec::new());
+        assert_eq!(h.app.folder_tab.recent, before, "held");
+        // No pointer over it any more (the frame found none): it catches up.
+        h.frame(Vec::new());
+        assert!(folders::same(&h.app.folder_tab.recent[0].0, &b));
+    }
+
+    /// A folder opened from the tab while a deletion counts down: as with *Open folder* the
+    /// countdown goes on and the photo is set aside at its end.
+    #[test]
+    fn a_folder_opens_while_a_deletion_counts_down() {
+        let (mut h, _, b) = harness();
+        let ctx = h.ctx.clone();
+        let first = h.app.view.paths[0].clone();
+        h.press(Key::Delete, Modifiers::NONE);
+        assert!(
+            h.app
+                .deletions
+                .countdown(std::time::Instant::now())
+                .is_some()
+        );
+        h.app.folder_tab.pending = Some(b.clone());
+        h.app.open_pending_folder(&ctx);
+        h.settle();
+        assert!(
+            h.app
+                .folder
+                .dir
+                .as_deref()
+                .is_some_and(|dir| folders::same(dir, &b))
+        );
+        assert_eq!(
+            h.app
+                .deletions
+                .countdown(std::time::Instant::now())
+                .map(|(n, _)| n),
+            Some(1),
+            "the countdown goes on"
+        );
+        assert!(first.exists(), "nothing set aside yet");
+    }
+
+    /// The grid has the folder bar on top, the photos below it; the single view has none.
+    #[test]
+    fn the_grid_shows_the_folder_bar() {
+        let (mut h, _, _) = harness();
+        h.press(Key::F6, Modifiers::NONE);
+        h.settle();
+        let bottom = h.app.folder_tab.bar_bottom.expect("the bar shows");
+        assert_eq!(bottom, h.app.layout(h.window()).area.top() + tab_ui::BAR);
+        // Marks still work in the grid.
+        h.press(Key::X, Modifiers::NONE);
+        assert_eq!(h.rating_of(0), Some(Rating::Rejected));
+        h.press(Key::F6, Modifiers::NONE);
+        h.settle();
+        assert_eq!(h.app.folder_tab.bar_bottom, None);
+    }
 
     fn line(path: &str, depth: usize) -> Line {
         Line {
@@ -399,13 +579,13 @@ mod tests {
     fn a_spot_stays_on_its_folder() {
         let recent = vec![(PathBuf::from("/r"), true)];
         let lines = vec![line("/d", 0), line("/d/a", 1)];
-        assert_eq!(row_of(&Spot::Recent(0), &recent, &lines), Some(0));
-        assert_eq!(row_of(&Spot::Recent(3), &recent, &lines), None);
+        assert_eq!(row_of(&Spot::Recent("/r".into()), &recent, &lines), Some(0));
+        assert_eq!(row_of(&Spot::Recent("/gone".into()), &recent, &lines), None);
         assert_eq!(
             row_of(&Spot::Folder("/d/a".into()), &recent, &lines),
             Some(2)
         );
-        assert_eq!(spot_at(0, &recent, &lines), Some(Spot::Recent(0)));
+        assert_eq!(spot_at(0, &recent, &lines), Some(Spot::Recent("/r".into())));
         assert_eq!(spot_at(1, &recent, &lines), Some(Spot::Folder("/d".into())));
         assert_eq!(spot_at(3, &recent, &lines), None);
         // A line more above it: the spot moves along with its folder.

@@ -549,6 +549,8 @@ pub static TEXTS: Texts = Texts {
     tab_folders: "Dossiers",
     folders_all: "Tous les dossiers",
     folders_unreadable: "Illisible",
+    folders_up: "Un niveau plus haut",
+    folders_more: |n| format!("+{n} autres"),
     cmd_folders: "Afficher les dossiers",
     section_comment: "Commentaire",
     section_keywords: "Mots-clés",

@@ -125,6 +125,7 @@ pub mod icon {
     pub const FILE_WARNING: char = '\u{E330}';
     pub const FILTER: char = '\u{E0D5}';
     pub const FOLDER: char = '\u{E0DC}';
+    pub const FOLDER_UP: char = '\u{E341}';
     pub const FOLDER_OPEN: char = '\u{E247}';
     pub const HARD_DRIVE: char = '\u{E0F0}';
     pub const HISTORY: char = '\u{E1F5}';
@@ -153,7 +154,7 @@ pub mod icon {
 
     /// Every icon above, for the test that checks the subset holds them.
     #[cfg(test)]
-    pub const ALL: [char; 37] = [
+    pub const ALL: [char; 38] = [
         CHECK,
         CHEVRON_DOWN,
         CHEVRON_LEFT,
@@ -166,6 +167,7 @@ pub mod icon {
         FILE_WARNING,
         FILTER,
         FOLDER,
+        FOLDER_UP,
         FOLDER_OPEN,
         HARD_DRIVE,
         HISTORY,

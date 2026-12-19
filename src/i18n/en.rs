@@ -519,6 +519,8 @@ pub static TEXTS: Texts = Texts {
     tab_folders: "Folders",
     folders_all: "All folders",
     folders_unreadable: "Can't be read",
+    folders_up: "One level up",
+    folders_more: |n| format!("+{n} more"),
     cmd_folders: "Show folders",
     section_comment: "Comment",
     section_keywords: "Keywords",

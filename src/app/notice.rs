@@ -158,7 +158,11 @@ impl CernoApp {
     /// The deletion countdown and the copy progress – stacked above a video's play button –,
     /// the filter mode's pill at the top, then the notice below it. Marks that could not be
     /// written show in the info bar (`app::unsaved`).
-    pub(super) fn draw_messages(&mut self, ui: &egui::Ui, area: Rect) {
+    pub(super) fn draw_messages(&mut self, ui: &egui::Ui, mut area: Rect) {
+        // Below the grid's folder bar.
+        if let Some(bottom) = self.folder_tab.bar_bottom {
+            area.min.y = area.min.y.max(bottom);
+        }
         let mut slot = usize::from(self.video_on_screen(area));
         if let Some((count, left)) = self.deletions.countdown(Instant::now()) {
             overlays::delete_countdown(ui, overlays::bottom_slot(area, slot), count, left);

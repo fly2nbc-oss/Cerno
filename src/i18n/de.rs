@@ -524,6 +524,8 @@ pub static TEXTS: Texts = Texts {
     tab_folders: "Ordner",
     folders_all: "Alle Ordner",
     folders_unreadable: "Kann nicht gelesen werden",
+    folders_up: "Eine Ebene höher",
+    folders_more: |n| format!("+{n} weitere"),
     cmd_folders: "Ordner anzeigen",
     section_comment: "Kommentar",
     section_keywords: "Stichwörter",

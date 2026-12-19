@@ -42,6 +42,7 @@ ICONS = [
     "file-warning",
     "filter",
     "folder",
+    "folder-up",
     "folder-open",
     "hard-drive",
     "history",

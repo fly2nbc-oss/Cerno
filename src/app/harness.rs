@@ -26,7 +26,7 @@ const SCREEN: [f32; 2] = [1280.0, 860.0];
 pub(super) struct Harness {
     pub(super) app: CernoApp,
     pub(super) ctx: egui::Context,
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
     time: f64,
 }
 
@@ -143,6 +143,11 @@ impl Harness {
             .remove(&egui::ViewportId::ROOT)
             .map(|viewport| viewport.commands)
             .unwrap_or_default()
+    }
+
+    /// The whole window.
+    pub(super) fn window(&self) -> Rect {
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(SCREEN[0], SCREEN[1]))
     }
 
     /// Two frames: an `Area` shows from its second one (egui measures it first).

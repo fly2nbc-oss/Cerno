@@ -66,6 +66,9 @@ pub struct Tree {
     listings: HashMap<String, Listing>,
     /// The unfolded folders, by [`key`].
     open: HashSet<String>,
+    /// The way to the folders revealed, by the parent's [`key`]: shown below it even when the
+    /// listing leaves it out (a hidden folder such as `AppData` on the way).
+    kept: HashMap<String, PathBuf>,
     read: Reader,
     /// Reading on threads (the app); tests read at once.
     threads: bool,
@@ -85,6 +88,7 @@ impl Tree {
             roots,
             listings: HashMap::new(),
             open: HashSet::new(),
+            kept: HashMap::new(),
             read,
             threads,
             send,
@@ -146,6 +150,11 @@ impl Tree {
         }
     }
 
+    /// `dir`'s subfolders as last read: `None` while it was never read or can't be.
+    pub fn children(&self, dir: &Path) -> Option<&[PathBuf]> {
+        self.listings.get(&key(dir))?.children.as_deref()
+    }
+
     pub fn is_open(&self, dir: &Path) -> bool {
         self.open.contains(&key(dir))
     }
@@ -194,6 +203,9 @@ impl Tree {
         for path in chain[..=from].iter().rev() {
             self.unfold(path);
         }
+        for pair in chain[..=from].windows(2) {
+            self.kept.insert(key(pair[1]), pair[0].to_path_buf());
+        }
     }
 
     /// The tree's lines, root after root, each unfolded folder's subfolders below it.
@@ -225,7 +237,19 @@ impl Tree {
             fold,
         });
         if open && let Some(children) = children {
-            for child in children {
+            let mut children = children.clone();
+            if let Some(kept) = self.kept.get(&k)
+                && !children.iter().any(|child| same(child, kept))
+            {
+                children.push(kept.clone());
+                children.sort_by(|a, b| {
+                    crate::library::natural_cmp(
+                        &crate::library::file_name_lossy(a),
+                        &crate::library::file_name_lossy(b),
+                    )
+                });
+            }
+            for child in &children {
                 self.push(child, Kind::Folder, depth + 1, out);
             }
         }
@@ -432,6 +456,15 @@ mod tests {
                 (1, "Musik".to_owned(), Fold::Closed),
                 (0, "/locked".to_owned(), Fold::Closed),
             ]
+        );
+        // A hidden folder on the way shows all the same (the disk lists no `/d/.privat`).
+        let mut hidden = self::tree();
+        hidden.reveal(Path::new("/d/.privat/x"));
+        assert!(
+            hidden
+                .lines()
+                .iter()
+                .any(|line| same(&line.path, Path::new("/d/.privat/x")))
         );
         // A folder under no root brings its own.
         tree.reveal(Path::new("/elsewhere/x"));

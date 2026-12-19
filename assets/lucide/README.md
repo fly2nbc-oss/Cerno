@@ -1,6 +1,6 @@
 # Lucide subset
 
-`lucide-subset.ttf` holds the 37 [Lucide](https://lucide.dev) icons Cerno draws, cut
+`lucide-subset.ttf` holds the 38 [Lucide](https://lucide.dev) icons Cerno draws, cut
 out of `lucide-static@0.460.0/font/lucide.ttf` (npm, SHA-1 `3d6b70c74cc5e180ac773f684494eef770d95731`) by
 `tools/make_lucide_subset.py`. Licence: ISC, see [LICENSE](LICENSE).
 
@@ -18,6 +18,7 @@ out of `lucide-static@0.460.0/font/lucide.ttf` (npm, SHA-1 `3d6b70c74cc5e180ac77
 | `file-warning` | `U+E330` |
 | `filter` | `U+E0D5` |
 | `folder` | `U+E0DC` |
+| `folder-up` | `U+E341` |
 | `folder-open` | `U+E247` |
 | `hard-drive` | `U+E0F0` |
 | `history` | `U+E1F5` |

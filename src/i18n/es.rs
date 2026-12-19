@@ -524,6 +524,8 @@ pub static TEXTS: Texts = Texts {
     tab_folders: "Carpetas",
     folders_all: "Todas las carpetas",
     folders_unreadable: "No se puede leer",
+    folders_up: "Un nivel más arriba",
+    folders_more: |n| format!("+{n} más"),
     cmd_folders: "Mostrar carpetas",
     section_comment: "Comentario",
     section_keywords: "Palabras clave",

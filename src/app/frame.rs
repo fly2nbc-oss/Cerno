@@ -89,6 +89,7 @@ impl CernoApp {
     /// The start screen, "nothing matches the filter", or the photo(s).
     pub(super) fn draw_centre(&mut self, ui: &mut egui::Ui, area: Rect) {
         let ctx = ui.ctx().clone();
+        self.folder_tab.bar_bottom = None;
         // A step not drawn yet when another view opened is not timed (`go_to`).
         if !self.single_photo_shows() {
             self.startup.step = None;
@@ -217,6 +218,7 @@ impl CernoApp {
     /// double click opens it, Ctrl + wheel changes the size.
     fn draw_grid(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let ctx = ui.ctx().clone();
+        let rect = self.draw_grid_folders(ui, rect);
         let paths = Arc::clone(&self.view.paths);
         let grouped = self.view.grouped;
         let follow = self.viewer.grid_shown != Some(self.current);
