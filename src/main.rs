@@ -19,6 +19,7 @@ mod exiftool;
 mod external;
 mod filelock;
 mod filetimes;
+mod folders;
 mod frames;
 mod histogram;
 mod i18n;

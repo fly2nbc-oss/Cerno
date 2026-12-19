@@ -7,6 +7,7 @@ use eframe::egui::{self, Id, LayerId, Order, Rect};
 use crate::db::Db;
 use crate::i18n::{self, Lang};
 use crate::ui::details::{DetailsMode, DetailsTab};
+use crate::ui::folders::Tab;
 use crate::ui::icons::Panel;
 use crate::ui::overlays;
 
@@ -22,7 +23,9 @@ const LANGUAGE_FADE: Duration = Duration::from_millis(450);
 pub(super) struct Bars {
     /// The menu bar on the left is switched on (the menu button, saved as `side_bar`).
     pub(super) side_bar: bool,
-    /// Filter bar (`F`), filmstrip (`F9`) and details panel (`Tab`).
+    /// Which tab the left bar shows: the menu or the folders (CER-88, saved).
+    pub(super) left_tab: Tab,
+    /// Filter bar (`F`), filmstrip (`F4`) and details panel (`Tab`).
     pub(super) toolbar: bool,
     pub(super) filmstrip: bool,
     pub(super) details: DetailsMode,
@@ -47,6 +50,10 @@ impl Bars {
         Self {
             // Off until the menu button switches it on (the user's decision F3 of 2026-10-10).
             side_bar: db.setting("side_bar").as_deref() == Some("1"),
+            left_tab: db
+                .setting(super::folders::SETTING)
+                .and_then(|id| Tab::from_id(&id))
+                .unwrap_or(Tab::Menu),
             toolbar: db.setting("top_bar").as_deref() == Some("1"),
             filmstrip: db.setting("filmstrip").as_deref() != Some("0"),
             details,
@@ -103,7 +110,7 @@ impl CernoApp {
         }
     }
 
-    /// Buttons and `F10` / `F` / `Tab` / `F9`. The details panel comes back at the stage it
+    /// Buttons and `F` / `Tab` / `F4`. The details panel comes back at the stage it
     /// had.
     pub(super) fn toggle_panel(&mut self, panel: Panel) {
         match panel {

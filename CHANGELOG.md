@@ -7,8 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Folders in the left bar** – the left bar has a second tab, *Folders*, beside the menu: the folders opened last on top, below them every folder of the computer as a tree, the open folder unfolded and marked. A click opens a folder, the arrow beside it only unfolds it. `F9` shows the tab (again hides it), *View ▸ Show folders* too; `Ctrl+F9` chooses a folder with the keyboard – the arrows move and unfold, `Enter` opens, `Alt+↑` opens the folder above, `Esc` ends.
+
 ### Changed
 
+- **The filmstrip moved from `F9` to `F4`** (`Alt+4` stays), so `F9` can show the folders.
 - **The mouse wheel moves the grid and the scene view by whole rows** – one notch is one row of thumbnails (in the scene view a scene's first row comes with its header), so a long folder goes by much faster and every stop shows whole rows. A touchpad still scrolls smoothly; `Ctrl` + wheel still changes the size.
 
 ## [1.18.0] – 2026-12-15

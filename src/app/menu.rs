@@ -591,6 +591,11 @@ impl CernoApp {
                     .toggle(self.viewer.split),
             ),
             Item::Segments(overlay),
+            Item::Row(Row::new(
+                Command::LeftTab(crate::ui::folders::Tab::Folders),
+                t.cmd_folders,
+                key("F9"),
+            )),
             Item::Row(Row::new(Command::Fullscreen, t.cmd_fullscreen, key("F11"))),
         ]
     }

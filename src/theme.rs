@@ -124,7 +124,11 @@ pub mod icon {
     pub const EYE: char = '\u{E0BE}';
     pub const FILE_WARNING: char = '\u{E330}';
     pub const FILTER: char = '\u{E0D5}';
+    pub const FOLDER: char = '\u{E0DC}';
     pub const FOLDER_OPEN: char = '\u{E247}';
+    pub const HARD_DRIVE: char = '\u{E0F0}';
+    pub const HISTORY: char = '\u{E1F5}';
+    pub const HOUSE: char = '\u{E0F8}';
     pub const IMAGE: char = '\u{E0F9}';
     pub const LAYOUT_GRID: char = '\u{E105}';
     pub const LAYOUT_PANEL_TOP: char = '\u{E476}';
@@ -149,7 +153,7 @@ pub mod icon {
 
     /// Every icon above, for the test that checks the subset holds them.
     #[cfg(test)]
-    pub const ALL: [char; 33] = [
+    pub const ALL: [char; 37] = [
         CHECK,
         CHEVRON_DOWN,
         CHEVRON_LEFT,
@@ -161,7 +165,11 @@ pub mod icon {
         EYE,
         FILE_WARNING,
         FILTER,
+        FOLDER,
         FOLDER_OPEN,
+        HARD_DRIVE,
+        HISTORY,
+        HOUSE,
         IMAGE,
         LAYOUT_GRID,
         LAYOUT_PANEL_TOP,

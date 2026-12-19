@@ -90,10 +90,11 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **Check overlay** (`O`: sharp edges → clipping → off), computed in the loader from the decode (`overlay.rs`), never saved; thresholds `overlay::PEAK_SHARE` / `PEAK_MIN`, exposure uses `exposure::HIGHLIGHT` / `SHADOW`.
 
 ### Views and navigation
-- **Keyboard-first, Cerno's own key layout – not a Lightroom clone.** Keys and features are never named after or justified by Lightroom; user-facing texts don't say "Lightroom-style". Lightroom is named only for compatibility. The full key list is the help page (`Texts::help_keys`) and `app/keys.rs`. Notable (reviewed with the user for 1.16): views `F5`–`F8` in switcher order (photo, grid, scenes, faces), bars `F10`/`Alt+1` menu, `Tab`/`Alt+2` details, `F`/`Alt+3` filter, `Ctrl+F` filter mode, `Shift+F` filter aside (every filter key on F), `F9`/`Alt+4` filmstrip, `Shift+Tab`/`Alt+0` all; full screen `F11` only; `0`–`5` stars, `6`–`9` labels, `X` reject; `V` pin, `Alt+V` every folder's pins, `Ctrl+Shift+V` unpin all; **Shift has two meanings**, both kept and named in the help's tips: with a marking key (`0`–`9`, `X`, `V`, `A`, `D`, `Space`) "and move on", with a view or action key (`C`, `Tab`, `F`) "more / all"; `Del` only ever deletes; free: `S`, `T`, `G`, `F3`, `F4`, `F12`; `C` compare, `Shift+C` four-up, `Alt+C` split view; `M` similar ("more like this"); `R` crop and straighten (`S` free); help `F1`/`H` (no `?`); `Ctrl+L` language. `Alt` digits only with `Alt` alone (`AltGr` = `Ctrl+Alt`). Auto-advance is a menu switch, not Caps Lock.
+- **Keyboard-first, Cerno's own key layout – not a Lightroom clone.** Keys and features are never named after or justified by Lightroom; user-facing texts don't say "Lightroom-style". Lightroom is named only for compatibility. The full key list is the help page (`Texts::help_keys`) and `app/keys.rs`. Notable (reviewed with the user for 1.16): views `F5`–`F8` in switcher order (photo, grid, scenes, faces), bars `F10`/`Alt+1` menu, `Tab`/`Alt+2` details, `F`/`Alt+3` filter, `Ctrl+F` filter mode, `Shift+F` filter aside (every filter key on F), `F4`/`Alt+4` filmstrip (`F9` until CER-88), `F9` the folder tab, `Ctrl+F9` folder mode, `Shift+Tab`/`Alt+0` all; full screen `F11` only; `0`–`5` stars, `6`–`9` labels, `X` reject; `V` pin, `Alt+V` every folder's pins, `Ctrl+Shift+V` unpin all; **Shift has two meanings**, both kept and named in the help's tips: with a marking key (`0`–`9`, `X`, `V`, `A`, `D`, `Space`) "and move on", with a view or action key (`C`, `Tab`, `F`) "more / all"; `Del` only ever deletes; free: `S`, `T`, `G`, `F3`, `F12`; `C` compare, `Shift+C` four-up, `Alt+C` split view; `M` similar ("more like this"); `R` crop and straighten (`S` free); help `F1`/`H` (no `?`); `Ctrl+L` language. `Alt` digits only with `Alt` alone (`AltGr` = `Ctrl+Alt`). Auto-advance is a menu switch, not Caps Lock.
 - **The info bar always shows**; menu bar, filter bar, details panel, filmstrip are optional and saved (`top_bar`, `details_mode`, `filmstrip`, `side_bar`). The filter bar also shows when a filter hides every photo.
 - **The info bar's block** (right end, `info_bar::block`): view switcher (photo · grid · scenes · faces) │ four bar buttons in window-edge order │ help. A part never vanishes – greyed out with the reason. The faces part shows the faces grid's count (`face_button`, `app::faces::judged`).
 - **Menu bar on the left** (`ui/side_bar.rs`): only what has no other home (open folder; *This photo*, *Visible photos*, *View*, *Settings*), folding groups, fixed width. **Mouse only, takes no key**; rows sense `Sense::CLICK`, never egui focus. Rows are greyed out, never missing. `E` without a remembered program opens the program list over the photo.
+- **Folder tab** (CER-88, the user's decisions of 2026-12-19): the left bar has two tabs, *Menu | Folders* (`ui::folders::Tab`, saved as `side_bar_tab`). The folder tab shows *Recently opened* (the start screen's list, gone ones greyed out) over the full tree of the computer's folders (`folders::Tree`: Windows drives, Linux home + `/`; hidden folders, `.originals` and links left out; subfolders read on a thread when unfolded), the open folder's path unfolded once per folder (`follow_open_folder`). A click opens a folder, its chevron only unfolds it. No photo counts, no file management, no info-bar button (`F9` and *View ▸ Show folders*). `F9` / `F10` show the bar on that tab, again hide it; the info bar's button stays a plain switch. **Folder mode** (`Ctrl+F9`, `app/folders.rs`): like the filter mode – a painted frame on one row (`Spot`, kept by folder while the tree changes), `↑`/`↓`/`Home`/`End`, `→`/`←` unfold/fold or step in/out, `Enter` opens and ends, `Alt+↑` opens the parent and stays, `Esc` (a deletion countdown first) / `Ctrl+F9` end; the photo's keys rest; it and the filter mode end each other; the pill names the folder.
 - **Edit elsewhere** (`E`): programs the system registers (`external.rs`: Windows shell COM, Linux `.desktop`), choice remembered; goes through `allowed(Change::External)`, keeps the first original before starting; the photo is watched and reloaded after the program saves, restoring marks the program dropped (`app/external.rs`).
 - **Browse arrows** over the single photo while the pointer moves (`overlays::browse_arrows`), fading; single view only.
 - **Navigator** while zoomed in the single view (`ui/navigator.rs`): press/drag centres the view (`Zoom::centre_on`, clamped by `Zoom::reachable`).
@@ -145,6 +146,7 @@ app/gate.rs          one action at a time (`blocked`, `allowed`, `menu_block`)
 app/exiftool.rs      ExifTool found / download / Models & data row / install command
 app/keys.rs          `read_keys` (pure), `KeyInput::commands`, `read_filter_keys`, `handle_keys`, the `Esc` chain
 app/filter_mode.rs   the filter mode (`Ctrl+F`)
+app/folders.rs       the left bar's tabs, the folder tab's tree and the folder mode (`Ctrl+F9`)
 app/command.rs       `Command` from keys, menu rows, clicks; `execute_all`, guarded `run` / `click`
 app/layer.rs         `Layer`: help, a list, or a card – at most one
 app/target.rs        decode size (`Target::settle`, `update_target`)
@@ -183,6 +185,7 @@ ui/description.rs    description tab: comment, keyword chips, suggestions, IIM l
 ui/help.rs           help (shortcuts | tips | About) and start screen
 ui/palette.rs        list beside a menu row, over the photo or below a filter box; `bar_row`
 ui/side_bar.rs       menu bar (clicks only)
+ui/folders.rs        the left bar's tab strip and the folder tab (recent folders, tree)
 ui/modal.rs          card over the dimmed window
 ui/navigator.rs      navigator while zoomed
 ui/confirm.rs        confirmation card
@@ -201,6 +204,7 @@ camera_time.rs       offsets `±h:mm:ss`, compare alignment (pure)
 name_list.rs         `match_list` (pure)
 rename.rs            rename patterns, name check, `plan`, `rename_one`, `order` (pure)
 resume.rs            `Position`, `start_index` – where a reopened folder starts (pure)
+folders.rs           the folder tree: roots, subfolders read on threads, lines, `reveal`
 recent.rs            the folders opened last: parse, remember, look on a thread (pure but the look)
 keywords.rs          fold, `Vocabulary`, `Pick` (pure)
 library.rs           folder scan, `Format`, natural order, stamps, online-only flags

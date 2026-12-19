@@ -33,6 +33,7 @@ mod faces;
 mod files;
 mod filter_aside;
 mod filter_mode;
+mod folders;
 mod frame;
 mod gate;
 mod keys;
@@ -140,6 +141,8 @@ pub struct CernoApp {
     bars: panels::Bars,
     /// The filter bar from the keyboard (`Ctrl+F`): its frame, while the mode is on.
     filter_mode: filter_mode::FilterMode,
+    /// The left bar's folder tab and its mode (`Ctrl+F9`, CER-88).
+    folder_tab: folders::FolderTab,
     /// What lies over the window: the help page, the list beside a menu bar row or a card.
     layer: layer::Layer,
     /// The menu bar's groups, its keyboard and its counts.
@@ -317,6 +320,7 @@ impl CernoApp {
             viewer: photos::Viewer::default(),
             bars,
             filter_mode: filter_mode::FilterMode::default(),
+            folder_tab: folders::FolderTab::default(),
             layer: layer::Layer::None,
             menu_bar,
             pressed: keys::Pressed::default(),
@@ -445,7 +449,7 @@ impl CernoApp {
             self.draw_toolbar(ui, rect);
         }
         if let Some(rect) = layout.side_bar {
-            self.draw_side_bar(ui, rect, &frames);
+            self.draw_left_bar(ui, rect, &frames);
         }
         self.draw_messages(ui, layout.area);
         self.draw_overlays(&ctx, window, &frames);

@@ -5,6 +5,7 @@
 use eframe::egui::{self, Key};
 
 use crate::metadata::{Label, Rating};
+use crate::ui::folders::Tab;
 use crate::ui::icons::Panel;
 use crate::ui::info_bar::View;
 use crate::ui::viewer;
@@ -12,6 +13,7 @@ use crate::ui::viewer;
 use super::CernoApp;
 use super::command::{Advance, Command, Source, ZoomKeys};
 use super::filter_mode::Action;
+use super::folders::Action as FolderAction;
 use super::layer::Layer;
 use crate::ui::filter_bar::Step;
 use crate::view::FilterKind;
@@ -109,8 +111,12 @@ struct KeyInput {
     toggle_toolbar: bool,
     /// `Shift+F`: the whole filter aside – every photo – or back.
     filter_aside: bool,
-    /// `F9` or `Alt+4`: the filmstrip.
+    /// `F4` or `Alt+4`: the filmstrip (on `F9` until CER-88).
     toggle_filmstrip: bool,
+    /// `F9`: the left bar's folder tab (CER-88).
+    toggle_folders: bool,
+    /// `Ctrl+F9`: the folder mode.
+    folder_mode: bool,
     /// `F5`: the single photo, from the grid, the scene view or the faces grid.
     show_photo: bool,
     /// `F6`: the grid, or back to the photo.
@@ -119,7 +125,7 @@ struct KeyInput {
     toggle_scenes: bool,
     help: bool,
     language: bool,
-    /// `F10` or `Alt+1`: the menu bar.
+    /// `F10` or `Alt+1`: the left bar's menu tab.
     toggle_side_bar: bool,
     /// `Alt+2`: the details panel (`Tab` is taken in `raw_input_hook`).
     toggle_details: bool,
@@ -293,7 +299,11 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         escape: i.key_pressed(Key::Escape),
         toggle_toolbar: (plain && i.key_pressed(Key::F)) || alt_digit(&i.events, Key::Num3),
         filter_aside: i.modifiers.shift_only() && i.key_pressed(Key::F),
-        toggle_filmstrip: i.key_pressed(Key::F9) || alt_digit(&i.events, Key::Num4),
+        // Not with `Alt`: `Alt+F4` closes the window.
+        toggle_filmstrip: (!i.modifiers.alt && !i.modifiers.command && i.key_pressed(Key::F4))
+            || alt_digit(&i.events, Key::Num4),
+        toggle_folders: !i.modifiers.alt && !i.modifiers.command && i.key_pressed(Key::F9),
+        folder_mode: i.modifiers.command_only() && i.key_pressed(Key::F9),
         // The views in the order of the info bar's switcher: photo, grid, scenes, faces (`F8`,
         // with `face_grid`). Without modifiers, like every view key.
         show_photo: plain && i.key_pressed(Key::F5),
@@ -369,6 +379,41 @@ pub(super) fn read_filter_keys(i: &egui::InputState) -> Vec<Action> {
     }
     if i.modifiers.command_only() && i.key_pressed(Key::F) {
         out.push(Action::End);
+    }
+    out
+}
+
+/// The keys of one frame in the folder mode (`Ctrl+F9`, CER-88): the frame moves (arrows repeat
+/// while held), `→`/`←` unfold and fold, `Enter` opens, `Alt+↑` opens the parent folder, `Esc`
+/// or `Ctrl+F9` end the mode, `F9` ends it and hides the tab.
+pub(super) fn read_folder_keys(i: &egui::InputState) -> Vec<FolderAction> {
+    let plain = i.modifiers.is_none();
+    let mut out = Vec::new();
+    for (key, action) in [
+        (Key::ArrowUp, FolderAction::Up),
+        (Key::ArrowDown, FolderAction::Down),
+        (Key::Home, FolderAction::First),
+        (Key::End, FolderAction::Last),
+        (Key::ArrowRight, FolderAction::Unfold),
+        (Key::ArrowLeft, FolderAction::Fold),
+    ] {
+        if plain && i.key_pressed(key) {
+            out.push(action);
+        }
+    }
+    if fresh(&i.events, Key::Enter) {
+        out.push(FolderAction::Open);
+    }
+    if i.modifiers == egui::Modifiers::ALT && i.key_pressed(Key::ArrowUp) {
+        out.push(FolderAction::Parent);
+    }
+    if i.key_pressed(Key::Escape) {
+        out.push(FolderAction::Escape);
+    }
+    if i.modifiers.command_only() && i.key_pressed(Key::F9) {
+        out.push(FolderAction::End);
+    } else if plain && i.key_pressed(Key::F9) {
+        out.push(FolderAction::Hide);
     }
     out
 }
@@ -484,8 +529,10 @@ impl KeyInput {
         push(self.toggle_toolbar, Command::TogglePanel(Panel::Top));
         push(self.filter_aside, Command::FilterAside);
         push(self.toggle_filmstrip, Command::TogglePanel(Panel::Bottom));
-        push(self.toggle_side_bar, Command::TogglePanel(Panel::Left));
+        push(self.toggle_side_bar, Command::LeftTab(Tab::Menu));
+        push(self.toggle_folders, Command::LeftTab(Tab::Folders));
         push(self.filter_mode, Command::FilterMode);
+        push(self.folder_mode, Command::FolderMode);
         push(self.overlay, Command::NextOverlay);
         let zoom = ZoomKeys {
             toggle: self.toggle_zoom,
@@ -595,6 +642,7 @@ impl CernoApp {
         // A straighten or crop session takes the keys; the filter mode makes way for it.
         if self.edits.session.is_some() {
             self.filter_mode.end();
+            self.folder_tab.end();
             self.handle_edit_keys(ctx);
             return;
         }
@@ -603,6 +651,15 @@ impl CernoApp {
             let actions = ctx.input(read_filter_keys);
             self.handle_filter_keys(ctx, &actions);
             return;
+        }
+        // The folder mode (`Ctrl+F9`) the same way – while its tab shows; hidden, it ends.
+        if self.folder_tab.is_on() {
+            if self.folders_shown() {
+                let actions = ctx.input(read_folder_keys);
+                self.handle_folder_keys(ctx, &actions);
+                return;
+            }
+            self.folder_tab.end();
         }
         // The start screen: `1`–`8` open the folders opened last (CER-76) – there is no photo
         // to mark.
@@ -885,11 +942,12 @@ mod tests {
 
     /// The view and bar keys each ask for exactly one thing – no key is bound twice: the views
     /// `F5`–`F8` in the order of the info bar's switcher (since 1.16; `F2`–`F5` before),
-    /// `F9` the filmstrip, `Alt+C`, `Ctrl+F`, `Alt+1`/`2`/`3`/`4`/`0`, `Shift+A`/`D`, Page
+    /// `F4` the filmstrip and `F9` / `Ctrl+F9` the folders (CER-88; `F9` was the filmstrip
+    /// before), `Alt+C`, `Ctrl+F`, `Alt+1`/`2`/`3`/`4`/`0`, `Shift+A`/`D`, Page
     /// Up/Down (a screen in the grid, a scene in the scene view, a photo else – one command,
-    /// `run` decides by the view). `F3`, `F4`, `F`, `G` (taken by views, full screen and the
-    /// faces grid until 1.16) and `Shift+Z` (the split view before `Alt+C`) are free: they do
-    /// nothing.
+    /// `run` decides by the view). `F3`, `F`, `G` (taken by views, full screen and the faces
+    /// grid until 1.16), `Shift+Z` (the split view before `Alt+C`) and `Alt+F4` (the system's)
+    /// are free: they do nothing.
     #[test]
     fn the_new_keys_each_ask_for_one_thing() {
         let (plain, shift, ctrl, alt) = (
@@ -906,13 +964,16 @@ mod tests {
             (Key::F11, plain, Command::Fullscreen),
             (Key::C, alt, Command::Split),
             (Key::F, ctrl, Command::FilterMode),
-            (Key::Num1, alt, Command::TogglePanel(Panel::Left)),
+            (Key::Num1, alt, Command::LeftTab(Tab::Menu)),
+            (Key::F10, plain, Command::LeftTab(Tab::Menu)),
+            (Key::F9, plain, Command::LeftTab(Tab::Folders)),
+            (Key::F9, ctrl, Command::FolderMode),
             (Key::Num2, alt, Command::TogglePanel(Panel::Right)),
             (Key::Num3, alt, Command::TogglePanel(Panel::Top)),
             (Key::F, plain, Command::TogglePanel(Panel::Top)),
             (Key::F, shift, Command::FilterAside),
             (Key::Num4, alt, Command::TogglePanel(Panel::Bottom)),
-            (Key::F9, plain, Command::TogglePanel(Panel::Bottom)),
+            (Key::F4, plain, Command::TogglePanel(Panel::Bottom)),
             (Key::Num0, alt, Command::AllPanels),
             (Key::A, shift, Command::KeepLeft { next: true }),
             (Key::D, shift, Command::KeepRight { next: true }),
@@ -936,7 +997,7 @@ mod tests {
         }
         for (pressed, modifiers) in [
             (Key::F3, plain),
-            (Key::F4, plain),
+            (Key::F4, alt),
             (Key::T, plain),
             (Key::S, plain),
             (Key::G, plain),
@@ -1106,7 +1167,7 @@ mod tests {
     }
 
     /// `M` filters similar photos; `Ctrl+M` and `Ctrl+K` do nothing since 1.12. `F10` is the
-    /// menu bar, with any modifier like `F9`.
+    /// left bar's menu tab, with any modifier.
     #[test]
     fn m_filters_similar_photos_and_f10_is_the_menu_bar() {
         let plain = Modifiers::NONE;
@@ -1123,10 +1184,7 @@ mod tests {
         );
         assert!(read(vec![key(Key::F10, Key::F10, plain)], plain).toggle_side_bar);
         let keys = read(vec![key(Key::F10, Key::F10, plain)], plain);
-        assert!(
-            keys.commands(&[])
-                .contains(&Command::TogglePanel(Panel::Left))
-        );
+        assert!(keys.commands(&[]).contains(&Command::LeftTab(Tab::Menu)));
     }
 
     #[test]
@@ -1305,10 +1363,7 @@ mod tests {
         let alt = Modifiers::ALT;
         let left = read(vec![key(Key::Num1, Key::Num1, alt)], alt);
         assert!(left.toggle_side_bar && left.rating.is_none());
-        assert!(
-            left.commands(&[])
-                .contains(&Command::TogglePanel(Panel::Left))
-        );
+        assert!(left.commands(&[]).contains(&Command::LeftTab(Tab::Menu)));
         let right = read(vec![key(Key::Num2, Key::Quote, alt)], alt);
         assert!(right.toggle_details);
         assert!(

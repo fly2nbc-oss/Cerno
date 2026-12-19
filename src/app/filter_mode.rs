@@ -87,6 +87,7 @@ impl CernoApp {
         if self.filter_mode.is_on() {
             self.filter_mode.end();
         } else if !self.folder.all.is_empty() {
+            self.folder_tab.end();
             self.filter_mode.start();
         }
     }

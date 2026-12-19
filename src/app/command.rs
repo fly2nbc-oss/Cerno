@@ -204,6 +204,12 @@ pub(super) enum Command {
 
     // Bars, cards, settings.
     TogglePanel(Panel),
+    /// `F10` / `F9` / *Show folders*: the left bar on its menu or folder tab, or away (CER-88).
+    LeftTab(crate::ui::folders::Tab),
+    /// `Ctrl+F9`: the folder mode on or off.
+    FolderMode,
+    /// A folder of the folder tab: the one it asked for (`FolderTab::pending`).
+    OpenFolder,
     /// `Shift+Tab`: every bar.
     AllPanels,
     DetailsTab(DetailsTab),
@@ -456,6 +462,9 @@ impl CernoApp {
             Command::CameraTime => self.open_camera_time(),
             Command::Rename { all } => self.open_rename(all),
             Command::TogglePanel(panel) => self.toggle_panel(panel),
+            Command::LeftTab(tab) => self.show_left_tab(tab),
+            Command::FolderMode => self.toggle_folder_mode(),
+            Command::OpenFolder => self.open_pending_folder(ctx),
             Command::AllPanels => self.toggle_all_panels(),
             Command::DetailsTab(tab) => self.set_details_tab(tab),
             Command::Help => self.open_help(),

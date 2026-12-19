@@ -42,7 +42,7 @@ pub fn remember(list: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The same folder: Windows ignores case and the slash's direction, and a trailing separator.
-fn same(a: &Path, b: &Path) -> bool {
+pub(crate) fn same(a: &Path, b: &Path) -> bool {
     let plain = |path: &Path| {
         let text = path.to_string_lossy();
         let text = text.trim_end_matches(['/', '\\']);

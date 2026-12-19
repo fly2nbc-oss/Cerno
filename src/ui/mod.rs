@@ -9,6 +9,7 @@ pub mod edit;
 pub mod faces;
 pub mod filmstrip;
 pub mod filter_bar;
+pub mod folders;
 pub mod grid;
 pub mod help;
 pub mod icons;

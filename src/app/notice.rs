@@ -94,8 +94,8 @@ impl Notice {
 /// mode's pill, then a notice ([`overlays::stack_top`] – the grid's floating date goes below
 /// both).
 pub(super) struct TopStack {
-    /// The filter mode's caption and where its pill stands.
-    pub(super) pill: Option<(String, Rect)>,
+    /// The filter or folder mode's caption, its keys and where its pill stands.
+    pub(super) pill: Option<(String, &'static str, Rect)>,
     /// Where the notice's card starts: below the pill while it shows.
     pub(super) notice_top: f32,
     /// The notice's card while one shows.
@@ -106,7 +106,7 @@ impl TopStack {
     /// The bottom of the lowest thing stacked there.
     pub(super) fn bottom(&self) -> Option<f32> {
         self.notice
-            .or(self.pill.as_ref().map(|(_, rect)| *rect))
+            .or(self.pill.as_ref().map(|(_, _, rect)| *rect))
             .map(|rect| rect.bottom())
     }
 }
@@ -120,13 +120,12 @@ impl CernoApp {
         let pill = if list_open {
             None
         } else {
-            self.filter_mode_caption().map(|caption| {
-                let rect =
-                    overlays::filter_mode_rect(painter, area, &caption, i18n::t().filter_mode_hint);
-                (caption, rect)
+            self.mode_pill().map(|(caption, hint)| {
+                let rect = overlays::filter_mode_rect(painter, area, &caption, hint);
+                (caption, hint, rect)
             })
         };
-        let notice_top = overlays::stack_top(area, pill.as_ref().map(|(_, rect)| rect.bottom()));
+        let notice_top = overlays::stack_top(area, pill.as_ref().map(|(_, _, rect)| rect.bottom()));
         let notice = self
             .notice_on_screen()
             .map(|text| overlays::notice_rect(painter, area, notice_top, text));
@@ -135,6 +134,17 @@ impl CernoApp {
             notice_top,
             notice,
         }
+    }
+
+    /// The pill of the mode that is on: the filter mode's box or the folder mode's folder
+    /// (CER-88), with the mode's keys.
+    fn mode_pill(&mut self) -> Option<(String, &'static str)> {
+        let t = i18n::t();
+        if let Some(caption) = self.filter_mode_caption() {
+            return Some((caption, t.filter_mode_hint));
+        }
+        self.folder_mode_caption()
+            .map(|caption| (caption, t.folder_mode_hint))
     }
 
     /// The notice's text while it is on screen (it is drawn at the top of the photo area).
@@ -170,8 +180,8 @@ impl CernoApp {
         // The filter mode (`Ctrl+F`): the box the frame stands on, and its keys – at the top,
         // under the filter bar.
         let stack = self.top_stack(ui.painter(), area);
-        if let Some((caption, _)) = &stack.pill {
-            overlays::filter_mode(ui, area, caption, i18n::t().filter_mode_hint);
+        if let Some((caption, hint, _)) = &stack.pill {
+            overlays::filter_mode(ui, area, caption, hint);
         }
         let now = Instant::now();
         let opacity = self.notice.as_ref().and_then(|n| n.opacity(now));

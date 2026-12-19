@@ -878,7 +878,7 @@ fn buttons(ui: &Ui, rect: Rect, panels: Panels, views: Views, out: &mut InfoBarO
             ),
             Panel::Bottom => (
                 panels.filmstrip,
-                format!("{} (F9, Alt+4)", t.button_filmstrip),
+                format!("{} (F4, Alt+4)", t.button_filmstrip),
                 false,
             ),
             Panel::Right => (

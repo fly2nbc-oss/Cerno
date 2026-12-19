@@ -701,7 +701,7 @@ mod tests {
         let area = layout.area;
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let stack = h.app.top_stack(&painter, area);
-        let (_, pill) = stack.pill.clone().expect("the pill");
+        let (_, _, pill) = stack.pill.clone().expect("the pill");
         assert!(pill.top() >= bar.bottom(), "{pill:?} under {bar:?}");
         assert!(pill.top() - area.top() < 20.0, "at the top: {pill:?}");
         assert!((pill.center().x - area.center().x).abs() < 0.5, "centred");
@@ -860,7 +860,7 @@ mod tests {
         assert_eq!(h.rating_of(0), Some(Rating::Rejected));
     }
 
-    /// `F10` switches the menu bar like `F`, `Tab` and `F9` the other bars: it stays while
+    /// `F10` switches the menu bar like `F`, `Tab` and `F4` the other bars: it stays while
     /// the photos change, takes no key, and is saved.
     #[test]
     fn f10_switches_the_menu_bar_and_it_stays() {
@@ -877,6 +877,82 @@ mod tests {
         assert!(h.app.bars.side_bar, "it stays while browsing");
         h.press(Key::F10, NONE);
         assert!(!h.app.bars.side_bar);
+    }
+
+    /// `F9` shows the left bar on its folder tab, `F10` on its menu tab; each again hides it.
+    /// `Ctrl+F9` is the folder mode: the frame starts on the open folder, the arrows move it
+    /// and the photo's keys rest, `Enter` opens the folder and ends the mode, `Alt+↑` opens
+    /// the parent folder, `Esc` ends it (CER-88).
+    #[test]
+    fn the_folder_mode_opens_folders_from_the_keyboard() {
+        use super::super::folders::Spot;
+        use crate::folders::{Kind, Tree};
+        use crate::ui::folders::Tab;
+        let ctrl = Modifiers::COMMAND;
+        let mut h = Harness::new(3);
+        let (a, b) = (h.dir.join("A"), h.dir.join("B"));
+        std::fs::create_dir_all(&a).expect("A");
+        std::fs::create_dir_all(&b).expect("B");
+        std::fs::copy("tests/fixtures/tiny.jpg", b.join("IMG_9.jpg")).expect("photo in B");
+        let tree = Tree::with(
+            vec![(h.dir.clone(), Kind::Drive)],
+            crate::folders::subfolders,
+            false,
+        );
+        h.app.folder_tab.use_tree(tree);
+        h.settle();
+        h.press(Key::F9, NONE);
+        assert!(h.app.bars.side_bar && h.app.bars.left_tab == Tab::Folders);
+        h.press(Key::F10, NONE);
+        assert!(h.app.bars.side_bar && h.app.bars.left_tab == Tab::Menu);
+        h.press(Key::F10, NONE);
+        assert!(!h.app.bars.side_bar, "F10 on the menu tab hides it");
+        assert_eq!(
+            h.app.db.setting(super::super::folders::SETTING).as_deref(),
+            Some("menu")
+        );
+        h.press(Key::F9, ctrl);
+        assert!(h.app.folders_shown(), "the mode shows the tab");
+        assert_eq!(h.app.folder_tab.frame, Some(Spot::Folder(h.dir.clone())));
+        h.settle();
+        h.press(Key::ArrowDown, NONE);
+        assert_eq!(h.app.folder_tab.frame, Some(Spot::Folder(a.clone())));
+        h.press(Key::X, NONE);
+        assert_eq!(h.rating_of(0), None, "the photo's keys rest");
+        assert_eq!(h.app.current, 0);
+        h.press(Key::ArrowDown, NONE);
+        h.press(Key::Enter, NONE);
+        assert!(!h.app.folder_tab.is_on(), "Enter ends the mode");
+        assert!(
+            h.app
+                .folder
+                .dir
+                .as_deref()
+                .is_some_and(|dir| crate::folders::same(dir, &b)),
+            "B is open: {:?}",
+            h.app.folder.dir
+        );
+        assert_eq!(h.app.view.len(), 1);
+        // Again it starts where it ended; `Alt+↑` opens the parent and the mode stays.
+        h.press(Key::F9, ctrl);
+        assert_eq!(h.app.folder_tab.frame, Some(Spot::Folder(b.clone())));
+        h.press(Key::ArrowUp, Modifiers::ALT);
+        assert!(h.app.folder_tab.is_on());
+        assert!(
+            h.app
+                .folder
+                .dir
+                .as_deref()
+                .is_some_and(|dir| crate::folders::same(dir, &h.dir))
+        );
+        assert_eq!(h.app.view.len(), 3);
+        h.press(Key::Escape, NONE);
+        assert!(!h.app.folder_tab.is_on());
+        assert!(h.app.folders_shown(), "the tab stays");
+        h.press(Key::X, NONE);
+        assert_eq!(h.rating_of(h.app.current), Some(Rating::Rejected));
+        h.press(Key::F9, NONE);
+        assert!(!h.app.bars.side_bar, "F9 on the folder tab hides it");
     }
 
     /// `Ctrl+K` and `Ctrl+M` are gone (the menu bar is for the mouse).

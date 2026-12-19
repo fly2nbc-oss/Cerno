@@ -398,6 +398,8 @@ pub struct Texts {
     pub filter_similar: &'static str,
     /// The filter mode's keys (`Ctrl+F`), under the box its frame stands on.
     pub filter_mode_hint: &'static str,
+    /// The folder mode's keys (`Ctrl+F9`), under the folder its frame stands on.
+    pub folder_mode_hint: &'static str,
     /// The filter mode in the filter bar button's tooltip, as in the help.
     pub filter_mode_name: &'static str,
     /// That box while it is on, with the (shortened) name of the photo it is about.
@@ -791,6 +793,16 @@ pub struct Texts {
     pub tab_values: &'static str,
     /// … and the photo's comment and keywords.
     pub tab_description: &'static str,
+    /// The left bar's tabs (CER-88): the menu …
+    pub tab_menu: &'static str,
+    /// … and the folders.
+    pub tab_folders: &'static str,
+    /// The folder tab's title over the tree (below *Recently opened*).
+    pub folders_all: &'static str,
+    /// A folder of the tree that can't be read (its tooltip).
+    pub folders_unreadable: &'static str,
+    /// The menu's row that shows the folder tab (`F9`).
+    pub cmd_folders: &'static str,
     pub section_comment: &'static str,
     pub section_keywords: &'static str,
     /// Placeholder of the empty comment field.
