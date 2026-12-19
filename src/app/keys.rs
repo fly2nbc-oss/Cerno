@@ -6,6 +6,7 @@ use eframe::egui::{self, Key};
 
 use crate::metadata::{Label, Rating};
 use crate::ui::folders::Tab;
+use crate::ui::help;
 use crate::ui::icons::Panel;
 use crate::ui::info_bar::View;
 use crate::ui::viewer;
@@ -124,6 +125,8 @@ struct KeyInput {
     /// `F7`: the scene view, or back to the photo.
     toggle_scenes: bool,
     help: bool,
+    /// `I`: the help's *About* page (version, licence, reporting a problem).
+    about: bool,
     language: bool,
     /// `F10` or `Alt+1`: the left bar's menu tab.
     toggle_side_bar: bool,
@@ -310,6 +313,7 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         toggle_grid: plain && i.key_pressed(Key::F6),
         toggle_scenes: plain && i.key_pressed(Key::F7),
         help: i.key_pressed(Key::F1) || (plain && i.key_pressed(Key::H)),
+        about: plain && i.key_pressed(Key::I),
         language: i.modifiers.command && i.key_pressed(Key::L),
         toggle_side_bar: i.key_pressed(Key::F10) || alt_digit(&i.events, Key::Num1),
         toggle_details: alt_digit(&i.events, Key::Num2),
@@ -625,8 +629,10 @@ impl CernoApp {
         // The help page is modal: only closing it, switching its page (←/→) and the language
         // work.
         if let Layer::Help(page) = self.layer {
-            if keys.help || keys.escape {
+            if keys.help || keys.escape || (keys.about && page == help::Page::About) {
                 self.layer = Layer::None;
+            } else if keys.about {
+                self.layer = Layer::Help(help::Page::About);
             } else if keys.next {
                 self.layer = Layer::Help(page.next());
             } else if keys.prev {
@@ -637,6 +643,10 @@ impl CernoApp {
         // Also on the start screen, which only shows the first keys.
         if keys.help {
             self.open_help();
+            return;
+        }
+        if keys.about {
+            self.layer = Layer::Help(help::Page::About);
             return;
         }
         // A straighten or crop session takes the keys; the filter mode makes way for it.

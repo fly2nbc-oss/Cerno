@@ -926,6 +926,7 @@ pub static TEXTS: Texts = Texts {
                 ("Strg+U", "Unterordner an / aus"),
                 ("Strg+L", "Sprache"),
                 ("F1, H", "Diese Hilfe"),
+                ("I", "Über Cerno"),
                 ("Esc", "Einen Schritt zurück"),
             ],
         ),

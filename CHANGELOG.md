@@ -7,10 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.19.0] – 2026-12-20
+
+Folders at hand: a folder tree in the left bar and the subfolders above the grid, the mouse wheel by whole rows, and `I` for *About*.
+
 ### Added
 
 - **Folders in the left bar** – the left bar has a second tab, *Folders*, beside the menu: the folders opened last on top, below them every folder of the computer as a tree, the open folder unfolded and marked. A click opens a folder, the arrow beside it only unfolds it. `F9` shows the tab (again hides it), *View ▸ Show folders* too; `Ctrl+F9` chooses a folder with the keyboard – the arrows move and unfold, `Enter` opens, `Alt+↑` opens the folder above, `Esc` ends.
-- **Folders above the grid** – in the grid (`F6`) a row above the photos goes one level up and into each subfolder with a click; subfolders that don't fit are behind *+n more*, which shows the folder tab.
+- **Folders above the grid** – in the grid (`F6`) a row above the photos goes one level up and into each subfolder with a click; subfolders that don't fit are behind *+n more*, which shows the folder tab. The row also shows in a folder without photos and when a filter hides every photo, so the way on is never lost.
+- **`I` opens *About Cerno*** – the help's third page (version, licence, reporting a problem) in one key; `I` again closes it.
 
 ### Changed
 

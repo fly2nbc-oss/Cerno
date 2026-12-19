@@ -951,6 +951,7 @@ pub static TEXTS: Texts = Texts {
                 ("Ctrl+U", "Sous-dossiers oui / non"),
                 ("Ctrl+L", "Langue"),
                 ("F1, H", "Cette aide"),
+                ("I", "À propos de Cerno"),
                 ("Esc", "Revenir en arrière"),
             ],
         ),

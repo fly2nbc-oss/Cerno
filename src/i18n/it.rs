@@ -895,6 +895,7 @@ pub static TEXTS: Texts = Texts {
                 ("Ctrl+U", "Sottocartelle sì / no"),
                 ("Ctrl+L", "Lingua"),
                 ("F1, H", "Questa guida"),
+                ("I", "Informazioni su Cerno"),
                 ("Esc", "Torna indietro"),
             ],
         ),

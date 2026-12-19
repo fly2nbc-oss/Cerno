@@ -549,6 +549,30 @@ mod tests {
         assert!(first.exists(), "nothing set aside yet");
     }
 
+    /// A folder without photos shows the folder bar (in any view), and so does a grid the
+    /// filter emptied: the way to another folder stays.
+    #[test]
+    fn an_empty_folder_and_an_empty_filter_keep_the_folder_bar() {
+        let (mut h, a, _) = harness();
+        let ctx = h.ctx.clone();
+        h.press(Key::F6, Modifiers::NONE);
+        h.app.change_options(&ctx, |options| {
+            options.filter.set(crate::view::FilterKind::Stars(5), true);
+        });
+        h.settle();
+        assert!(h.app.view.is_empty(), "the filter hides every photo");
+        assert!(h.app.folder_tab.bar_bottom.is_some(), "an emptied grid");
+        h.app.folder_tab.pending = Some(a.clone());
+        h.app.open_pending_folder(&ctx);
+        h.press(Key::F6, Modifiers::NONE);
+        h.settle();
+        assert!(h.app.folder.all.is_empty());
+        assert!(
+            h.app.folder_tab.bar_bottom.is_some(),
+            "a folder without photos"
+        );
+    }
+
     /// The grid has the folder bar on top, the photos below it; the single view has none.
     #[test]
     fn the_grid_shows_the_folder_bar() {

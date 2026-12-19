@@ -960,6 +960,26 @@ mod tests {
         assert!(!h.app.bars.side_bar, "F9 on the folder tab hides it");
     }
 
+    /// `I` opens the help on its *About* page and closes it there; over another page it goes to
+    /// *About*.
+    #[test]
+    fn i_jumps_to_the_about_page() {
+        use crate::ui::help::Page;
+        let mut h = Harness::new(3);
+        h.settle();
+        h.press(Key::I, NONE);
+        assert_eq!(h.help_page(), Some(Page::About));
+        h.press(Key::I, NONE);
+        assert_eq!(h.help_page(), None);
+        h.press(Key::H, NONE);
+        assert_eq!(h.help_page(), Some(Page::Keys));
+        h.press(Key::I, NONE);
+        assert_eq!(h.help_page(), Some(Page::About));
+        h.press(Key::Escape, NONE);
+        assert_eq!(h.help_page(), None);
+        assert_eq!(h.rating_of(0), None, "I marks nothing");
+    }
+
     /// `Ctrl+K` and `Ctrl+M` are gone (the menu bar is for the mouse).
     #[test]
     fn ctrl_k_and_ctrl_m_do_nothing() {

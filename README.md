@@ -55,6 +55,7 @@ The Windows files are not signed: SmartScreen asks once (*More info* → *Run an
 | `F9` / `Ctrl+F9` | Folders in the left bar / choose a folder with the keyboard |
 | `Ctrl+Z` | Undo the last mark or edit – on a deleted photo: put it back |
 | `F1`, `H` | Help: every key, and tips on working with Cerno |
+| `I` | About Cerno: version, licence, report a problem |
 
 ## Privacy
 

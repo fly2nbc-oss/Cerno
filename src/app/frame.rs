@@ -87,12 +87,18 @@ impl CernoApp {
     }
 
     /// The start screen, "nothing matches the filter", or the photo(s).
-    pub(super) fn draw_centre(&mut self, ui: &mut egui::Ui, area: Rect) {
+    pub(super) fn draw_centre(&mut self, ui: &mut egui::Ui, mut area: Rect) {
         let ctx = ui.ctx().clone();
         self.folder_tab.bar_bottom = None;
         // A step not drawn yet when another view opened is not timed (`go_to`).
         if !self.single_photo_shows() {
             self.startup.step = None;
+        }
+        // The grid's folder bar: also over a folder without photos (in any view – there is
+        // nothing else to do there) and over a grid the filter emptied, so the way to another
+        // folder stays.
+        if self.folder.all.is_empty() || (self.view.is_empty() && self.viewer.grid) {
+            area = self.draw_grid_folders(ui, area);
         }
         if self.folder.all.is_empty() {
             // Start screen: one sentence, "Open folder" and the first keys (H shows all) – and

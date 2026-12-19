@@ -914,6 +914,7 @@ pub static TEXTS: Texts = Texts {
                 ("Ctrl+U", "Subfolders on / off"),
                 ("Ctrl+L", "Language"),
                 ("F1, H", "This help"),
+                ("I", "About Cerno"),
                 ("Esc", "One step back"),
             ],
         ),
