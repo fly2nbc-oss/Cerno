@@ -8,7 +8,8 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use eframe::egui::{
-    Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, text::TextWrapping, vec2,
+    Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, scroll_area::ScrollSource,
+    text::TextWrapping, vec2,
 };
 
 use crate::library;
@@ -54,6 +55,22 @@ impl Layout {
 
     pub fn height(&self) -> f32 {
         self.tops.last().copied().unwrap_or(0.0) + self.margin
+    }
+
+    /// The mouse wheel's stops (CER-87): the scroll offsets that show a row at the top, as the
+    /// first one stands at the start – a scene's first row together with its header.
+    pub fn stops(&self) -> Vec<f32> {
+        let pitch = self.grid.pitch.y;
+        self.scenes
+            .iter()
+            .zip(&self.tops)
+            .flat_map(|(scene, &top)| {
+                let rows = self.grid.rows(scene.len());
+                std::iter::once(top - self.margin).chain(
+                    (1..rows).map(move |row| top + HEADER + row as f32 * pitch - self.margin),
+                )
+            })
+            .collect()
     }
 
     /// Which scene holds view index `index`.
@@ -191,80 +208,90 @@ pub fn draw(
     };
     let gap = layout.grid.pitch.x - layout.grid.side;
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("scenes"));
-    ScrollArea::vertical()
+    let wheel = grid::wheel(ui, rect, "scenes");
+    let mut area = ScrollArea::vertical()
         .id_salt("scenes-scroll")
         .auto_shrink(false)
-        .show_viewport(&mut child, |ui, viewport| {
-            ui.set_height(layout.height());
-            let origin = ui.max_rect().min.to_vec2();
-            let painter = ui.painter().clone();
-            for scene in layout.visible_scenes(viewport.top(), viewport.bottom()) {
-                let line = layout.header(scene).translate(origin);
-                header_line(ui, line, scene, &header(scene));
-            }
-            let runs = layout.visible(viewport.top(), viewport.bottom());
-            out.visible = runs.iter().map(Range::len).sum();
-            for run in runs {
-                let infos: Vec<CellInfo> = run.clone().map(&info).collect();
-                // Nearest the current photo first: videos get their frames in that order.
-                let mut order: Vec<usize> = (0..run.len()).collect();
-                order.sort_by_key(|&n| (run.start + n).abs_diff(current));
-                for n in order {
-                    let index = run.start + n;
-                    let (Some(path), Some(cell_info)) = (paths.get(index), infos.get(n)) else {
-                        continue;
-                    };
-                    let cell = layout.cell(index).translate(origin);
-                    let name = library::file_name_lossy(path);
-                    let response = cells::paint(
-                        ui,
-                        &painter,
-                        cell,
-                        Id::unique(("scenes", index)),
-                        thumbs.get_or_request(path).as_ref(),
-                        Empty { name: Some(&name) },
-                        cell_info,
+        .scroll_source(ScrollSource {
+            mouse_wheel: !wheel.notched,
+            ..ScrollSource::default()
+        });
+    let max = layout.height() - rect.height();
+    if let Some(to) = grid::wheel_target(&layout.stops(), wheel.top, wheel.rows, max) {
+        area = area.vertical_scroll_offset(to);
+    }
+    area.show_viewport(&mut child, |ui, viewport| {
+        grid::wheel_top(ui, "scenes", viewport.top());
+        ui.set_height(layout.height());
+        let origin = ui.max_rect().min.to_vec2();
+        let painter = ui.painter().clone();
+        for scene in layout.visible_scenes(viewport.top(), viewport.bottom()) {
+            let line = layout.header(scene).translate(origin);
+            header_line(ui, line, scene, &header(scene));
+        }
+        let runs = layout.visible(viewport.top(), viewport.bottom());
+        out.visible = runs.iter().map(Range::len).sum();
+        for run in runs {
+            let infos: Vec<CellInfo> = run.clone().map(&info).collect();
+            // Nearest the current photo first: videos get their frames in that order.
+            let mut order: Vec<usize> = (0..run.len()).collect();
+            order.sort_by_key(|&n| (run.start + n).abs_diff(current));
+            for n in order {
+                let index = run.start + n;
+                let (Some(path), Some(cell_info)) = (paths.get(index), infos.get(n)) else {
+                    continue;
+                };
+                let cell = layout.cell(index).translate(origin);
+                let name = library::file_name_lossy(path);
+                let response = cells::paint(
+                    ui,
+                    &painter,
+                    cell,
+                    Id::unique(("scenes", index)),
+                    thumbs.get_or_request(path).as_ref(),
+                    Empty { name: Some(&name) },
+                    cell_info,
+                );
+                if response.double_clicked() {
+                    out.opened = Some(index);
+                } else if response.clicked() {
+                    out.clicked = Some(index);
+                }
+                if cell_info.in_current_series {
+                    cells::series_line(&painter, cell, cell.bottom() + cells::STARS_ROW - 2.0);
+                }
+                // Series inside a scene: a line between two in the same row, as the grid.
+                let starts_row = layout.cell(index).min.x <= layout.grid.left + 0.5;
+                if n > 0
+                    && !starts_row
+                    && cells::series_boundary(infos[n - 1].series_id, cell_info.series_id)
+                {
+                    painter.vline(
+                        cell.left() - gap / 2.0,
+                        cell.y_range().shrink(6.0),
+                        Stroke::new(1.0, tokens::MUTED),
                     );
-                    if response.double_clicked() {
-                        out.opened = Some(index);
-                    } else if response.clicked() {
-                        out.clicked = Some(index);
-                    }
-                    if cell_info.in_current_series {
-                        cells::series_line(&painter, cell, cell.bottom() + cells::STARS_ROW - 2.0);
-                    }
-                    // Series inside a scene: a line between two in the same row, as the grid.
-                    let starts_row = layout.cell(index).min.x <= layout.grid.left + 0.5;
-                    if n > 0
-                        && !starts_row
-                        && cells::series_boundary(infos[n - 1].series_id, cell_info.series_id)
-                    {
-                        painter.vline(
-                            cell.left() - gap / 2.0,
-                            cell.y_range().shrink(6.0),
-                            Stroke::new(1.0, tokens::MUTED),
-                        );
-                    }
                 }
             }
-            if follow && current < paths.len() {
-                let cell = layout.cell(current);
-                // On a scene's first row its header comes into view too.
-                let above = if layout
-                    .scene_of(current)
-                    .is_some_and(|s| layout.scenes[s].start + columns > current)
-                {
-                    HEADER
-                } else {
-                    0.0
-                };
-                let target = Rect::from_min_max(
-                    cell.min - vec2(0.0, above + gap / 2.0),
-                    cell.max + vec2(0.0, cells::STARS_ROW + gap / 2.0),
-                );
-                ui.scroll_to_rect(target.translate(origin), None);
-            }
-        });
+        }
+        if follow && current < paths.len() {
+            let cell = layout.cell(current);
+            // On a scene's first row its header comes into view too.
+            let above = if layout
+                .scene_of(current)
+                .is_some_and(|s| layout.scenes[s].start + columns > current)
+            {
+                HEADER
+            } else {
+                0.0
+            };
+            let target = Rect::from_min_max(
+                cell.min - vec2(0.0, above + gap / 2.0),
+                cell.max + vec2(0.0, cells::STARS_ROW + gap / 2.0),
+            );
+            ui.scroll_to_rect(target.translate(origin), None);
+        }
+    });
     out.resize = grid::zoom_steps(ui, rect);
     out
 }
@@ -345,6 +372,26 @@ mod tests {
         // The header line spans the columns.
         assert_eq!(l.header(0).left(), l.cell(0).left());
         assert!((l.header(0).right() - l.cell(3).right()).abs() < 1e-3);
+    }
+
+    /// The mouse wheel stops at every row; a scene's first row comes with its header.
+    #[test]
+    fn the_wheel_stops_at_every_row_and_header() {
+        let scenes = [0..6, 6..7, 7..12];
+        let l = layout(&scenes);
+        let stops = l.stops();
+        // Scene 0: header + 2 rows, scene 1: header + 1 row, scene 2: header + 2 rows.
+        assert_eq!(stops.len(), 5);
+        assert_eq!(stops[0], 0.0, "the start");
+        assert_eq!(stops[1], l.cell(4).top() - l.margin, "scene 0's second row");
+        assert_eq!(
+            stops[2],
+            l.header(1).top() - l.margin,
+            "scene 1 with its header"
+        );
+        assert_eq!(stops[3], l.header(2).top() - l.margin);
+        assert_eq!(stops[4], l.cell(11).top() - l.margin);
+        assert!(stops.windows(2).all(|w| w[0] < w[1]));
     }
 
     #[test]

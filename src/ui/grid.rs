@@ -5,7 +5,9 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
-use eframe::egui::{Id, Rect, ScrollArea, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
+use eframe::egui::{
+    Id, Rect, ScrollArea, Stroke, Ui, UiBuilder, Vec2, pos2, scroll_area::ScrollSource, vec2,
+};
 
 use crate::i18n::{self, Texts};
 use crate::library;
@@ -91,6 +93,14 @@ impl Layout {
         Some(row.min(last_row) * self.columns)
     }
 
+    /// The scroll offsets that show row 0, 1, … at the top, as far as the first row stands at
+    /// the start: the mouse wheel's stops.
+    pub fn stops(&self, count: usize) -> Vec<f32> {
+        (0..self.rows(count))
+            .map(|row| row as f32 * self.pitch.y)
+            .collect()
+    }
+
     /// Whole rows that fit into `height`: one Page Up / Page Down.
     pub fn page_rows(&self, height: f32) -> usize {
         ((height / self.pitch.y).floor() as usize).max(1)
@@ -135,6 +145,9 @@ pub struct GridOutput {
     /// Where the floating date was painted (tests).
     #[cfg(test)]
     pub date_rect: Option<Rect>,
+    /// The scroll offset this frame (tests).
+    #[cfg(test)]
+    pub offset: f32,
 }
 
 /// The floating date's text: the day (`12.09.2026`), or *no date* for photos without a capture
@@ -234,68 +247,82 @@ pub fn draw(
     };
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("grid"));
     let mut top = None;
-    ScrollArea::vertical()
+    let wheel = wheel(ui, rect, "grid");
+    let mut area = ScrollArea::vertical()
         .id_salt("grid-scroll")
         .auto_shrink(false)
-        .show_viewport(&mut child, |ui, viewport| {
-            ui.set_height(layout.height(paths.len()));
-            let origin = ui.max_rect().min.to_vec2();
-            let range = layout.visible(paths.len(), viewport.top(), viewport.bottom());
-            top = Some((viewport.top(), layout.top_cell(paths.len(), viewport.top())));
-            out.visible = range.len();
-            let painter = ui.painter().clone();
-            let infos: Vec<CellInfo> = range.clone().map(&info).collect();
-            // Nearest the current photo first: videos get their frames in the order the cells
-            // ask for them.
-            let mut order: Vec<usize> = (0..range.len()).collect();
-            order.sort_by_key(|&n| (range.start + n).abs_diff(current));
-            for n in order {
-                let index = range.start + n;
-                let (Some(path), Some(cell_info)) = (paths.get(index), infos.get(n)) else {
-                    continue;
-                };
-                let cell = layout.cell(index).translate(origin);
-                let name = library::file_name_lossy(path);
-                let empty = Empty { name: Some(&name) };
-                let response = cells::paint(
-                    ui,
-                    &painter,
-                    cell,
-                    Id::unique(("grid", index)),
-                    thumbs.get_or_request(path).as_ref(),
-                    empty,
-                    cell_info,
-                );
-                if response.double_clicked() {
-                    out.opened = Some(index);
-                } else if response.clicked() {
-                    out.clicked = Some(index);
-                }
-                if cell_info.in_current_series {
-                    cells::series_line(&painter, cell, cell.bottom() + cells::STARS_ROW - 2.0);
-                }
-                // Nothing is folded away: a line between two series in the same row.
-                if grouped
-                    && n > 0
-                    && !index.is_multiple_of(layout.columns)
-                    && cells::series_boundary(infos[n - 1].series_id, cell_info.series_id)
-                {
-                    painter.vline(
-                        cell.left() - GAP / 2.0,
-                        cell.y_range().shrink(6.0),
-                        Stroke::new(1.0, tokens::MUTED),
-                    );
-                }
-            }
-            if follow && current < paths.len() {
-                let target = layout.cell(current).translate(origin);
-                ui.scroll_to_rect(
-                    target.expand2(vec2(0.0, cells::STARS_ROW / 2.0 + GAP)),
-                    None,
-                );
-            }
+        .scroll_source(ScrollSource {
+            mouse_wheel: !wheel.notched,
+            ..ScrollSource::default()
         });
+    let max = layout.height(paths.len()) - rect.height();
+    if let Some(to) = wheel_target(&layout.stops(paths.len()), wheel.top, wheel.rows, max) {
+        area = area.vertical_scroll_offset(to);
+    }
+    area.show_viewport(&mut child, |ui, viewport| {
+        wheel_top(ui, "grid", viewport.top());
+        ui.set_height(layout.height(paths.len()));
+        let origin = ui.max_rect().min.to_vec2();
+        let range = layout.visible(paths.len(), viewport.top(), viewport.bottom());
+        top = Some((viewport.top(), layout.top_cell(paths.len(), viewport.top())));
+        out.visible = range.len();
+        let painter = ui.painter().clone();
+        let infos: Vec<CellInfo> = range.clone().map(&info).collect();
+        // Nearest the current photo first: videos get their frames in the order the cells
+        // ask for them.
+        let mut order: Vec<usize> = (0..range.len()).collect();
+        order.sort_by_key(|&n| (range.start + n).abs_diff(current));
+        for n in order {
+            let index = range.start + n;
+            let (Some(path), Some(cell_info)) = (paths.get(index), infos.get(n)) else {
+                continue;
+            };
+            let cell = layout.cell(index).translate(origin);
+            let name = library::file_name_lossy(path);
+            let empty = Empty { name: Some(&name) };
+            let response = cells::paint(
+                ui,
+                &painter,
+                cell,
+                Id::unique(("grid", index)),
+                thumbs.get_or_request(path).as_ref(),
+                empty,
+                cell_info,
+            );
+            if response.double_clicked() {
+                out.opened = Some(index);
+            } else if response.clicked() {
+                out.clicked = Some(index);
+            }
+            if cell_info.in_current_series {
+                cells::series_line(&painter, cell, cell.bottom() + cells::STARS_ROW - 2.0);
+            }
+            // Nothing is folded away: a line between two series in the same row.
+            if grouped
+                && n > 0
+                && !index.is_multiple_of(layout.columns)
+                && cells::series_boundary(infos[n - 1].series_id, cell_info.series_id)
+            {
+                painter.vline(
+                    cell.left() - GAP / 2.0,
+                    cell.y_range().shrink(6.0),
+                    Stroke::new(1.0, tokens::MUTED),
+                );
+            }
+        }
+        if follow && current < paths.len() {
+            let target = layout.cell(current).translate(origin);
+            ui.scroll_to_rect(
+                target.expand2(vec2(0.0, cells::STARS_ROW / 2.0 + GAP)),
+                None,
+            );
+        }
+    });
     out.resize = zoom_steps(ui, rect);
+    #[cfg(test)]
+    {
+        out.offset = top.map_or(0.0, |(offset, _)| offset);
+    }
     if let Some((offset, cell)) = top {
         let moved_at = last_scrolled(ui, offset);
         // Only capture-time order has a date to go by: in any other order the pill stays away.
@@ -367,6 +394,107 @@ pub(crate) fn zoom_steps(ui: &Ui, rect: Rect) -> i32 {
         *carry -= steps * ZOOM_PER_STEP;
         steps as i32
     })
+}
+
+/// The mouse wheel over the grid or the scene view, kept from pass to pass.
+#[derive(Debug, Clone, Copy, Default)]
+struct WheelWatch {
+    /// Notches not yet a whole row (high-resolution wheels send fractions).
+    carry: f32,
+    /// The last wheel event over the view came in lines: a notched mouse wheel, not a
+    /// touchpad.
+    notched: bool,
+    /// The view's scroll offset last pass.
+    top: f32,
+}
+
+/// The mouse wheel this pass (CER-87): one notch moves the view one whole row.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Wheel {
+    /// Rows to move, down positive.
+    pub rows: i32,
+    /// The wheel scrolls in notches: the scroll area leaves its own smooth wheel scrolling
+    /// alone, so a notch moves exactly one row. A touchpad (points) scrolls smoothly as
+    /// before.
+    pub notched: bool,
+    /// The scroll offset last pass, where the rows are counted from.
+    pub top: f32,
+}
+
+/// Reads the mouse wheel over `rect`: whole notches become rows, `Ctrl` + wheel stays the
+/// size (`zoom_steps`). `salt` keeps the grid's and the scene view's apart.
+pub(crate) fn wheel(ui: &Ui, rect: Rect, salt: &str) -> Wheel {
+    use eframe::egui::{Event, MouseWheelUnit};
+    let over = ui.rect_contains_pointer(rect);
+    let lines: Vec<Option<f32>> = if over {
+        ui.input(|i| {
+            i.raw
+                .events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::MouseWheel {
+                        unit,
+                        delta,
+                        modifiers,
+                        ..
+                    } if !modifiers.command && !modifiers.ctrl => {
+                        Some((*unit == MouseWheelUnit::Line).then_some(delta.y))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+    } else {
+        Vec::new()
+    };
+    let id = Id::unique(("grid-wheel", salt));
+    ui.data_mut(|d| {
+        let watch = d.get_temp_mut_or_default::<WheelWatch>(id);
+        for line in lines {
+            match line {
+                Some(y) => {
+                    watch.notched = true;
+                    watch.carry += y;
+                }
+                None => {
+                    watch.notched = false;
+                    watch.carry = 0.0;
+                }
+            }
+        }
+        // A notch up (positive) moves the content down: the view goes up a row.
+        let rows = watch.carry.trunc();
+        watch.carry -= rows;
+        Wheel {
+            rows: -rows as i32,
+            notched: watch.notched,
+            top: watch.top,
+        }
+    })
+}
+
+/// Keeps this pass's scroll offset for the next wheel step.
+pub(crate) fn wheel_top(ui: &Ui, salt: &str, top: f32) {
+    let id = Id::unique(("grid-wheel", salt));
+    ui.data_mut(|d| d.get_temp_mut_or_default::<WheelWatch>(id).top = top);
+}
+
+/// Where `rows` rows down (negative: up) from the offset `top` lands: `stops` are the
+/// offsets that show a row at the top (ascending). From between two rows the first step
+/// lands on the next one in its direction. Never past `max`. `None` when nothing moves.
+pub(crate) fn wheel_target(stops: &[f32], top: f32, rows: i32, max: f32) -> Option<f32> {
+    if rows == 0 || stops.is_empty() {
+        return None;
+    }
+    let at = if rows > 0 {
+        stops.partition_point(|&s| s <= top + 0.5) + rows.unsigned_abs() as usize - 1
+    } else {
+        stops
+            .partition_point(|&s| s < top - 0.5)
+            .saturating_sub(rows.unsigned_abs() as usize)
+    };
+    let target = stops[at.min(stops.len() - 1)].min(max.max(0.0));
+    ((target - top).abs() > 0.5).then_some(target)
 }
 
 #[cfg(test)]
@@ -668,6 +796,109 @@ mod tests {
             "never past the end"
         );
         assert_eq!(layout.page_rows(3.5 * row), 3);
+    }
+
+    #[test]
+    fn a_wheel_step_lands_on_a_row() {
+        let stops = [0.0, 100.0, 200.0, 300.0];
+        assert_eq!(wheel_target(&stops, 0.0, 1, 1e9), Some(100.0));
+        assert_eq!(wheel_target(&stops, 0.0, 3, 1e9), Some(300.0));
+        assert_eq!(wheel_target(&stops, 200.0, -1, 1e9), Some(100.0));
+        assert_eq!(
+            wheel_target(&stops, 200.0, -5, 1e9),
+            Some(0.0),
+            "not above the top"
+        );
+        assert_eq!(
+            wheel_target(&stops, 300.0, 2, 1e9),
+            None,
+            "the last row stays"
+        );
+        // Between two rows (the scroll bar left it there): the next row in its direction.
+        assert_eq!(wheel_target(&stops, 150.0, 1, 1e9), Some(200.0));
+        assert_eq!(wheel_target(&stops, 150.0, -1, 1e9), Some(100.0));
+        // Never past the end of the content.
+        assert_eq!(wheel_target(&stops, 200.0, 1, 250.0), Some(250.0));
+        assert_eq!(wheel_target(&stops, 250.0, 1, 250.0), None);
+        assert_eq!(wheel_target(&stops, 250.0, -1, 250.0), Some(200.0));
+        assert_eq!(wheel_target(&stops, 0.0, 0, 1e9), None);
+        assert_eq!(wheel_target(&[], 0.0, 1, 1e9), None);
+    }
+
+    /// One notch of the mouse wheel moves the grid exactly one row; a touchpad (points)
+    /// still scrolls smoothly; `Ctrl` + wheel moves nothing (it sizes the cells).
+    #[test]
+    fn a_wheel_notch_moves_one_row() {
+        use eframe::egui::{MouseWheelSource, MouseWheelUnit, TouchPhase};
+        let ctx = crate::theme::test_context();
+        let db = Arc::new(crate::db::Db::open_in_memory().unwrap());
+        let thumbs = Thumbs::new(ctx.clone(), db);
+        let paths: Vec<PathBuf> = (0..200)
+            .map(|i| PathBuf::from(format!("{i}.jpg")))
+            .collect();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 600.0));
+        let pitch = Layout::new(rect.width(), 1, 1.0).pitch.y;
+        let at = rect.center();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<Event>| {
+            time += 0.05;
+            let mut out = GridOutput::default();
+            let shown = Shown {
+                paths: &paths,
+                current: 0,
+                grouped: false,
+                step: 1,
+                follow: false,
+                stacked_bottom: None,
+            };
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(rect),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| out = draw(ui, rect, &shown, &thumbs, |_| plain_cell(), |_| None),
+            );
+            output.textures_delta.clear();
+            out.offset
+        };
+        let notch = |unit, y: f32, modifiers| Event::MouseWheel {
+            unit,
+            delta: vec2(0.0, y),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers,
+        };
+        frame(vec![Event::PointerMoved(at)]);
+        frame(Vec::new());
+        let settled =
+            |frame: &mut dyn FnMut(Vec<Event>) -> f32| (0..20).fold(0.0, |_, _| frame(Vec::new()));
+        // Down one notch: one row, also after the smoothing frames.
+        frame(vec![notch(MouseWheelUnit::Line, -1.0, Modifiers::NONE)]);
+        assert_eq!(settled(&mut frame), pitch);
+        // Three notches at once: three rows.
+        frame(vec![notch(MouseWheelUnit::Line, -3.0, Modifiers::NONE)]);
+        assert_eq!(settled(&mut frame), 4.0 * pitch);
+        // Half notches come together.
+        frame(vec![notch(MouseWheelUnit::Line, 0.5, Modifiers::NONE)]);
+        assert_eq!(settled(&mut frame), 4.0 * pitch);
+        frame(vec![notch(MouseWheelUnit::Line, 0.5, Modifiers::NONE)]);
+        assert_eq!(settled(&mut frame), 3.0 * pitch);
+        // Ctrl + wheel sizes the cells and scrolls nothing.
+        frame(vec![notch(MouseWheelUnit::Line, -1.0, Modifiers::CTRL)]);
+        assert_eq!(settled(&mut frame), 3.0 * pitch);
+        // A touchpad scrolls by its points, not by rows.
+        frame(vec![notch(MouseWheelUnit::Point, -30.0, Modifiers::NONE)]);
+        let smooth = settled(&mut frame);
+        assert!(
+            (smooth - (3.0 * pitch + 30.0)).abs() < 1.0,
+            "{smooth} vs {}",
+            3.0 * pitch + 30.0
+        );
+        // The next notch lands on a row again.
+        frame(vec![notch(MouseWheelUnit::Line, -1.0, Modifiers::NONE)]);
+        assert_eq!(settled(&mut frame), 4.0 * pitch);
     }
 
     #[test]

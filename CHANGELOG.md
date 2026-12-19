@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **The mouse wheel moves the grid and the scene view by whole rows** – one notch is one row of thumbnails (in the scene view a scene's first row comes with its header), so a long folder goes by much faster and every stop shows whole rows. A touchpad still scrolls smoothly; `Ctrl` + wheel still changes the size.
+
 ## [1.18.0] – 2026-12-15
 
 Folders reopen where you stopped, folders kept online only by OneDrive or Dropbox are culled without downloading everything, and real pixels beyond 100 %.
