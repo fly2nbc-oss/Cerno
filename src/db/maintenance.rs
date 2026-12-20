@@ -330,7 +330,8 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0))
             .unwrap();
         assert_eq!(files, 200);
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(conn);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Overwrites the root page of `object` (a table or index) in the closed file.
@@ -368,7 +369,7 @@ mod tests {
         let rebuilt = dir.join("cerno-rebuilt.db");
         assert_eq!(rebuild(&path, &rebuilt).unwrap(), Vec::new());
         assert!(check(&rebuilt).unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A table's page overwritten: the check finds it, a rebuild
@@ -405,7 +406,8 @@ mod tests {
             .unwrap();
         assert_eq!(pins, 1);
         assert!(check(&path).unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// How long the work takes on an index of ~190 MB (`--ignored --nocapture`).
@@ -425,6 +427,6 @@ mod tests {
         time("compact", &|| compact(&path).unwrap());
         let rebuilt = dir.join("cerno-rebuilt.db");
         time("rebuild", &|| drop(rebuild(&path, &rebuilt).unwrap()));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
