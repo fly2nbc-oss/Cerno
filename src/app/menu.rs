@@ -121,6 +121,8 @@ pub(super) enum ConfirmAction {
     UpdateCheck,
     /// Every mark made in Cerno alone goes (`V`, CER-74).
     ClearPins,
+    /// The check found the index damaged: rebuild it from what can be read.
+    RepairIndex,
 }
 
 impl CernoApp {
@@ -136,6 +138,7 @@ impl CernoApp {
         action: ConfirmAction,
         status: &Status,
         pins: usize,
+        damage: usize,
     ) -> confirm::Confirm<'static> {
         let t = i18n::t();
         match action {
@@ -189,6 +192,13 @@ impl CernoApp {
                 cancel: t.btn_cancel,
                 danger: false,
             },
+            ConfirmAction::RepairIndex => confirm::Confirm {
+                title: t.confirm_repair_index_title,
+                text: (t.confirm_repair_index_text)(damage),
+                confirm: t.btn_repair_index,
+                cancel: t.btn_cancel,
+                danger: false,
+            },
         }
     }
 
@@ -204,6 +214,7 @@ impl CernoApp {
             ConfirmAction::DeleteModels => self.analyzer.delete_installed_models(),
             ConfirmAction::UpdateCheck => self.answer_update_question(true),
             ConfirmAction::ClearPins => self.clear_pins(ctx),
+            ConfirmAction::RepairIndex => self.repair_index(),
         }
     }
 
@@ -288,7 +299,16 @@ impl CernoApp {
         self.draw_rename_card(ctx, window);
         self.draw_unsaved_card(ctx, window);
         if matches!(self.layer, Layer::Models) {
-            let out = models::overlay(ctx, window, &self.analyzer.status(), &self.exiftool_row());
+            let out = models::overlay(
+                ctx,
+                window,
+                &self.analyzer.status(),
+                &self.exiftool_row(),
+                &self.index_row(),
+            );
+            if out.check_index {
+                self.check_index();
+            }
             if out.close {
                 self.layer = Layer::None;
             }
@@ -310,7 +330,12 @@ impl CernoApp {
             && let Some(yes) = confirm::show(
                 ctx,
                 window,
-                &Self::confirm_card(action, &self.analyzer.status(), self.pins.len()),
+                &Self::confirm_card(
+                    action,
+                    &self.analyzer.status(),
+                    self.pins.len(),
+                    self.index_care.damage,
+                ),
             )
         {
             self.layer = if back_to_models {

@@ -686,6 +686,29 @@ pub static TEXTS: Texts = Texts {
     },
     btn_reset_taste: "Réinitialiser la prédiction",
     btn_delete_models: "Supprimer les modèles",
+    index_label: "Index",
+    btn_check_index: "Vérifier et compacter",
+    check_index_tooltip: "Vérifie l'index, en garde une copie (cerno-backup.db) et libère l'espace inutilisé. Les photos elles-mêmes ne sont pas touchées.",
+    index_in_memory: "L'index n'a pas pu être ouvert – Cerno fonctionne sans lui.",
+    index_checking: "Vérification …",
+    index_repairing: "Réparation …",
+    confirm_repair_index_title: "Index endommagé",
+    btn_repair_index: "Réparer",
+    index_repaired: "Index réparé. Le fichier endommagé reste à côté, dans le dossier de données.",
+    index_compacted: |before, after| {
+        format!("Index intact · {before} → {after} · copie : cerno-backup.db")
+    },
+    confirm_repair_index_text: |n| {
+        format!(
+            "La vérification a trouvé {n} erreurs dans l'index ; rien n'a été compacté. Réparer en garde d'abord une copie (cerno-backup.db), puis reconstruit l'index à partir de tout ce qui est encore lisible. Le fichier endommagé reste à côté. Cerno indique ensuite ce qui n'a pas pu être lu."
+        )
+    },
+    index_repaired_lost: |tables| {
+        format!(
+            "Index réparé, mais tout n'était pas lisible : {tables}. Le fichier endommagé reste à côté, dans le dossier de données."
+        )
+    },
+    index_failed: |err| format!("La maintenance de l'index a échoué, l'index est inchangé : {err}"),
     models_deleted: "Modèles supprimés",
     models_downloaded: "Modèles téléchargés – l'esthétique est en cours de calcul",
     download_failed: |err| {

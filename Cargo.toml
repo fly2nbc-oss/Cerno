@@ -45,7 +45,7 @@ moxcms = "0.9.2"
 # openssl on Linux.
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
 rfd = "0.18.0"
-rusqlite = { version = "0.41.1", features = ["bundled"] }
+rusqlite = { version = "0.41.1", features = ["bundled", "backup"] }
 sha2 = "0.11.1"
 # UI language default: the system locale (Windows, Linux, macOS).
 sys-locale = "0.3.2"

@@ -19,6 +19,7 @@ mod backups;
 mod camera_offsets;
 mod files;
 mod images;
+pub mod maintenance;
 mod pins;
 mod positions;
 mod settings;
@@ -305,6 +306,8 @@ pub struct Db {
     conn: Mutex<Connection>,
     /// The fallback when the index file can't be opened: everything is gone on exit.
     in_memory: bool,
+    /// The index file (`None` in memory): its maintenance opens connections of its own.
+    path: Option<std::path::PathBuf>,
 }
 
 impl Db {
@@ -312,6 +315,13 @@ impl Db {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
+        let mut db = Self::init(Self::connect(path)?, false)?;
+        db.path = Some(path.to_path_buf());
+        Ok(db)
+    }
+
+    /// The app's connection to the index file, without schema or migration.
+    fn connect(path: &Path) -> Result<Connection> {
         let conn = Connection::open(path)
             .with_context(|| format!("cannot open database {}", path.display()))?;
         // A larger page cache and memory-mapped reads: `preload` reads a row per photo, and the
@@ -321,7 +331,8 @@ impl Db {
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
              PRAGMA cache_size = -32768; PRAGMA mmap_size = 268435456;",
         )?;
-        Self::init(conn, false)
+        conn.busy_timeout(Duration::from_secs(5))?;
+        Ok(conn)
     }
 
     pub fn open_in_memory() -> Result<Self> {
@@ -335,6 +346,7 @@ impl Db {
         Ok(Self {
             conn: Mutex::new(conn),
             in_memory,
+            path: None,
         })
     }
 

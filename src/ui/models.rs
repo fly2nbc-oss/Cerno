@@ -21,6 +21,16 @@ pub struct ModelsOutput {
     pub download: bool,
     pub reset_taste: bool,
     pub delete_models: bool,
+    /// *Index ▸ Check and compact*.
+    pub check_index: bool,
+}
+
+/// The index file's row: its size (`None`: the in-memory fallback, nothing to look after)
+/// and, while the work runs, what it does.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IndexRow {
+    pub size: Option<u64>,
+    pub busy: Option<&'static str>,
 }
 
 /// What the ExifTool row says.
@@ -66,17 +76,18 @@ pub fn overlay(
     window: Rect,
     status: &Status,
     exiftool: &ExifToolRow,
+    index: &IndexRow,
 ) -> ModelsOutput {
     let escape = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
     let modal = modal::show(ctx, window, Id::unique("models"), 520.0, |ui| {
-        content(ui, status, exiftool)
+        content(ui, status, exiftool, index)
     });
     let mut out = modal.inner;
     out.close |= escape || modal.outside;
     out
 }
 
-fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow) -> ModelsOutput {
+fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow, index: &IndexRow) -> ModelsOutput {
     let t = i18n::t();
     let mut out = ModelsOutput::default();
     let top_right = ui.max_rect().right_top() + vec2(8.0, -8.0);
@@ -131,6 +142,8 @@ fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow) -> ModelsOutput
     );
     ui.add_space(12.0);
     models_folder(ui);
+    ui.add_space(12.0);
+    out.check_index = index_row(ui, index);
     ui.add_space(18.0);
 
     let missing = status.missing();
@@ -206,6 +219,45 @@ fn exiftool_row(ui: &mut Ui, exiftool: &ExifToolRow) -> bool {
     ui.add(theme::primary_button(&label)).clicked()
 }
 
+/// The index file: its size and *Check and compact* – greyed out with the reason while the
+/// work runs or without a file. `true`: clicked.
+fn index_row(ui: &mut Ui, index: &IndexRow) -> bool {
+    let t = i18n::t();
+    let value = match (index.busy, index.size) {
+        (Some(busy), _) => busy.to_owned(),
+        (None, Some(size)) => i18n::size(size),
+        (None, None) => "–".to_owned(),
+    };
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(t.index_label)
+                .font(FontId::proportional(text::BODY))
+                .color(tokens::MUTED),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let enabled = index.busy.is_none() && index.size.is_some();
+            let tooltip = if index.size.is_some() {
+                t.check_index_tooltip
+            } else {
+                t.index_in_memory
+            };
+            clicked = ui
+                .add_enabled(enabled, theme::secondary_button(t.btn_check_index))
+                .on_hover_text(tooltip)
+                .on_disabled_hover_text(tooltip)
+                .clicked();
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(value)
+                    .font(FontId::proportional(text::BODY))
+                    .color(tokens::TEXT),
+            );
+        });
+    });
+    clicked
+}
+
 fn row(ui: &mut Ui, label: &str, value: &str) {
     ui.horizontal(|ui| {
         ui.label(
@@ -277,6 +329,13 @@ mod tests {
         }
     }
 
+    fn index() -> IndexRow {
+        IndexRow {
+            size: Some(189 << 20),
+            busy: None,
+        }
+    }
+
     fn run(status: &Status, events: Vec<Event>) -> (ModelsOutput, Vec<String>) {
         let ready = ExifToolRow::Ready {
             version: "13.59".into(),
@@ -290,6 +349,15 @@ mod tests {
         exiftool: &ExifToolRow,
         events: Vec<Event>,
     ) -> (ModelsOutput, Vec<String>) {
+        run_index(status, exiftool, &index(), events)
+    }
+
+    fn run_index(
+        status: &Status,
+        exiftool: &ExifToolRow,
+        index: &IndexRow,
+        events: Vec<Event>,
+    ) -> (ModelsOutput, Vec<String>) {
         let ctx = crate::theme::test_context();
         let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 700.0));
         let mut out = ModelsOutput::default();
@@ -300,7 +368,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                overlay(ui.ctx(), window, status, exiftool);
+                overlay(ui.ctx(), window, status, exiftool, index);
             },
         );
         first.textures_delta.clear();
@@ -310,7 +378,7 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ui| out = overlay(ui.ctx(), window, status, exiftool),
+            |ui| out = overlay(ui.ctx(), window, status, exiftool, index),
         );
         output.textures_delta.clear();
         let texts = output
@@ -471,5 +539,26 @@ mod tests {
         assert!(out.close);
         assert!(!out.download && !out.reset_taste && !out.delete_models);
         assert!(!out.download_exiftool);
+    }
+
+    /// The index row: its size and the button; while the work runs, what it does.
+    #[test]
+    fn the_index_row_shows_its_size_or_the_work() {
+        let t = crate::i18n::Lang::En.texts();
+        let status = status(ModelState::Missing, ModelState::Missing);
+        let ready = ExifToolRow::Ready {
+            version: "13.59".into(),
+            downloaded: true,
+        };
+        let (_, texts) = run_index(&status, &ready, &index(), Vec::new());
+        assert!(texts.iter().any(|s| s == t.index_label), "{texts:?}");
+        assert!(texts.iter().any(|s| s == t.btn_check_index));
+        assert!(texts.contains(&crate::i18n::size(189 << 20)));
+        let busy = IndexRow {
+            size: Some(189 << 20),
+            busy: Some(t.index_checking),
+        };
+        let (_, texts) = run_index(&status, &ready, &busy, Vec::new());
+        assert!(texts.iter().any(|s| s == t.index_checking));
     }
 }

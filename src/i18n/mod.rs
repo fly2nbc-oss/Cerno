@@ -913,6 +913,29 @@ pub struct Texts {
     pub taste_sources: fn(usize, usize) -> String,
     pub btn_reset_taste: &'static str,
     pub btn_delete_models: &'static str,
+    /// Models & data: the index file's row.
+    pub index_label: &'static str,
+    /// Its button: check the index, keep a copy, make it smaller.
+    pub btn_check_index: &'static str,
+    pub check_index_tooltip: &'static str,
+    /// Why the button is greyed out: the index file could not be opened.
+    pub index_in_memory: &'static str,
+    /// The row while the work runs.
+    pub index_checking: &'static str,
+    pub index_repairing: &'static str,
+    /// The card when the check found damage.
+    pub confirm_repair_index_title: &'static str,
+    pub btn_repair_index: &'static str,
+    /// After a repair that carried every row over.
+    pub index_repaired: &'static str,
+    /// The check found nothing: the size before and after.
+    pub index_compacted: fn(&str, &str) -> String,
+    /// The card's text: how many problems the check found.
+    pub confirm_repair_index_text: fn(usize) -> String,
+    /// After a repair that left rows behind: the tables.
+    pub index_repaired_lost: fn(&str) -> String,
+    /// The work failed; the index is as it was.
+    pub index_failed: fn(&str) -> String,
     /// Hint once the model files are gone.
     pub models_deleted: &'static str,
     pub models_downloaded: &'static str,

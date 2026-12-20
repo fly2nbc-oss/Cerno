@@ -36,6 +36,7 @@ mod filter_mode;
 mod folders;
 mod frame;
 mod gate;
+mod index_care;
 mod keys;
 mod keywords;
 mod layer;
@@ -124,6 +125,8 @@ pub struct CernoApp {
     /// The photos chosen for the next action on many (`S`, `Ctrl` + click; CER-89): never
     /// saved, ends with the folder.
     selection: selection::Selection,
+    /// *Models & data ▸ Index*: the check, compaction or repair running on a thread.
+    index_care: index_care::IndexCare,
     /// What is shown, after sorting, filtering and hiding pending deletions.
     view: View,
     current: usize,
@@ -316,6 +319,7 @@ impl CernoApp {
             renaming_records: false,
             pins,
             selection: selection::Selection::default(),
+            index_care: index_care::IndexCare::default(),
             view: View::default(),
             current: 0,
             options,
@@ -375,6 +379,7 @@ impl CernoApp {
         self.poll_editors(ctx);
         self.poll_updates(ctx);
         self.poll_unsaved(ctx);
+        self.poll_index_care(ctx);
         self.watch_cloud();
         if !self.writer_stopped_told && self.writer.stopped() {
             self.writer_stopped_told = true;

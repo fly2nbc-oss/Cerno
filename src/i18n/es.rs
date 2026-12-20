@@ -663,6 +663,31 @@ pub static TEXTS: Texts = Texts {
     },
     btn_reset_taste: "Restablecer la predicción",
     btn_delete_models: "Eliminar modelos",
+    index_label: "Índice",
+    btn_check_index: "Comprobar y compactar",
+    check_index_tooltip: "Comprueba el índice, guarda una copia (cerno-backup.db) y libera el espacio sin usar. Las fotos no se tocan.",
+    index_in_memory: "No se pudo abrir el índice: Cerno funciona sin él.",
+    index_checking: "Comprobando …",
+    index_repairing: "Reparando …",
+    confirm_repair_index_title: "Índice dañado",
+    btn_repair_index: "Reparar",
+    index_repaired: "Índice reparado. El archivo dañado queda al lado, en la carpeta de datos.",
+    index_compacted: |before, after| {
+        format!("Índice correcto · {before} → {after} · copia: cerno-backup.db")
+    },
+    confirm_repair_index_text: |n| {
+        format!(
+            "La comprobación encontró {n} errores en el índice; no se compactó nada. Reparar guarda primero una copia (cerno-backup.db) y luego reconstruye el índice con todo lo que aún se puede leer. El archivo dañado queda al lado. Después Cerno indica lo que no se pudo leer."
+        )
+    },
+    index_repaired_lost: |tables| {
+        format!(
+            "Índice reparado, pero no todo era legible: {tables}. El archivo dañado queda al lado, en la carpeta de datos."
+        )
+    },
+    index_failed: |err| {
+        format!("El mantenimiento del índice falló, el índice no ha cambiado: {err}")
+    },
     models_deleted: "Modelos eliminados",
     models_downloaded: "Modelos descargados: ahora se calcula la estética",
     download_failed: |err| {

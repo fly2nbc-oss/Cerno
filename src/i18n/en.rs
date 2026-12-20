@@ -650,6 +650,29 @@ pub static TEXTS: Texts = Texts {
     },
     btn_reset_taste: "Reset prediction",
     btn_delete_models: "Delete models",
+    index_label: "Index",
+    btn_check_index: "Check and compact",
+    check_index_tooltip: "Checks the index for errors, keeps a copy (cerno-backup.db) and frees unused space. The photos themselves are not touched.",
+    index_in_memory: "The index could not be opened – Cerno runs without it.",
+    index_checking: "Checking …",
+    index_repairing: "Repairing …",
+    confirm_repair_index_title: "Index damaged",
+    btn_repair_index: "Repair",
+    index_repaired: "Index repaired. The damaged file lies beside it in the data folder.",
+    index_compacted: |before, after| {
+        format!("Index sound · {before} → {after} · copy: cerno-backup.db")
+    },
+    confirm_repair_index_text: |n| {
+        format!(
+            "The check found {n} errors in the index; nothing was compacted. Repair first keeps a copy as cerno-backup.db, then builds the index anew from everything still readable. The damaged file stays beside it. Cerno names afterwards what could not be read."
+        )
+    },
+    index_repaired_lost: |tables| {
+        format!(
+            "Index repaired, but not everything was readable: {tables}. The damaged file lies beside it in the data folder."
+        )
+    },
+    index_failed: |err| format!("Index maintenance failed, the index is unchanged: {err}"),
     models_deleted: "Models deleted",
     models_downloaded: "Models downloaded – aesthetics are being added now",
     download_failed: |err| {
