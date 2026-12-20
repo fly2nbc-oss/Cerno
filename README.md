@@ -48,6 +48,7 @@ The Windows files are not signed: SmartScreen asks once (*More info* → *Run an
 | `→` / `←`, `Space` | Next / previous photo (`Space` on a video: play / pause) |
 | `1`–`5`, `0`, `X`, `6`–`9` | Stars, no stars, reject, colour label (`Shift` + key: and go on) |
 | `V` | Pin – kept in Cerno, not written into the file (`Shift+V`: and go on) |
+| `S`, `Ctrl+A` | Select the photo shown / every photo shown – copy, move, delete and rename then take only them (`Ctrl` / `Shift` + click or a frame dragged with the mouse in the grid) |
 | `Delete` | Delete – `Esc` within 5 s brings it back |
 | `Z`, `C`, `Alt+C` | 100 % zoom, compare, whole photo and 100 % side by side |
 | `F5` / `F6` / `F7` / `F8` | Photo / grid / scenes / faces |

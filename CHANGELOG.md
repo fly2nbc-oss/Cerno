@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.20.0] – 2026-12-20
+
+A selection for the actions on many, the photo's actions in the details panel, thumbnail sizes per view, and a check for the index.
+
 ### Added
 
 - **Thumbnail sizes above the grid and the scenes** – three buttons at the right end of the folder row set small, medium or large thumbnails; `Ctrl` + mouse wheel still works. The grid and the scene view each keep their own size, and both come back at the next start. The folder row now also shows above the scene view (`F7`).
