@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 
 use crate::i18n;
+use crate::ui::marquee;
 
 use crate::view::FilterKind;
 
@@ -29,6 +30,9 @@ pub(super) struct Selection {
     /// The photo selected or let go last by a click or a key: `Shift` + click selects from
     /// here.
     anchor: Option<PathBuf>,
+    /// While a selection rectangle is drawn: what was selected before it – the frame adds to
+    /// that (`Ctrl` or `Shift` held at its start) or to nothing.
+    before_drag: Option<HashSet<PathBuf>>,
 }
 
 impl Selection {
@@ -47,6 +51,25 @@ impl Selection {
     pub(super) fn clear(&mut self) {
         self.paths.clear();
         self.anchor = None;
+        self.before_drag = None;
+    }
+
+    /// A selection rectangle begins: with `add` it adds to what is selected, else it starts
+    /// from nothing.
+    fn begin_drag(&mut self, add: bool) {
+        self.before_drag = Some(if add {
+            self.paths.clone()
+        } else {
+            HashSet::new()
+        });
+    }
+
+    /// The rectangle touches `paths` now: what was selected before it and these. A drag
+    /// whose start was missed starts from nothing.
+    fn drag_to(&mut self, paths: &[PathBuf]) {
+        let before = self.before_drag.get_or_insert_with(HashSet::new);
+        self.paths.clone_from(before);
+        self.paths.extend(paths.iter().cloned());
     }
 
     /// Selects `path` or lets it go; whether it is selected now.
@@ -220,6 +243,28 @@ impl CernoApp {
         self.selection_changed(ctx, false);
     }
 
+    /// The selection rectangle of the grid or the scenes: the cells it touches are selected
+    /// – instead of what was, or with `Ctrl` / `Shift` held at its start, besides. The
+    /// current photo stays; the filter *Selected* follows once the button is let go.
+    pub(super) fn marquee(&mut self, ctx: &egui::Context, drag: marquee::Drag) {
+        if drag.phase == marquee::Phase::Start {
+            let add = ctx.input(|i| i.modifiers.command || i.modifiers.shift);
+            self.selection.begin_drag(add);
+        }
+        let paths: Vec<PathBuf> = drag
+            .cells
+            .iter()
+            .filter_map(|&i| self.view.get(i))
+            .filter(|path| !self.is_deleted(path))
+            .cloned()
+            .collect();
+        self.selection.drag_to(&paths);
+        if drag.phase == marquee::Phase::End {
+            self.selection.before_drag = None;
+            self.selection_changed(ctx, false);
+        }
+    }
+
     /// `Ctrl+A`: every photo shown.
     pub(super) fn select_all(&mut self, ctx: &egui::Context) {
         let shown: Vec<PathBuf> = self
@@ -345,5 +390,23 @@ mod tests {
         assert!(!selection.contains(Path::new("/a.jpg")));
         assert!(!selection.toggle(Path::new("/b/a.jpg")), "again: let go");
         assert!(selection.is_empty());
+    }
+
+    /// A rectangle starts from nothing, or with `Ctrl` / `Shift` from what was selected; while
+    /// it shrinks, what it left goes again.
+    #[test]
+    fn a_rectangle_selects_what_it_touches() {
+        let all = paths(4);
+        let mut selection = Selection::default();
+        selection.insert(&all[0]);
+        selection.begin_drag(true);
+        selection.drag_to(&all[2..4]);
+        selection.drag_to(&all[2..3]);
+        let mut now: Vec<&PathBuf> = selection.iter().collect();
+        now.sort();
+        assert_eq!(now, vec![&all[0], &all[2]]);
+        selection.begin_drag(false);
+        selection.drag_to(&all[1..2]);
+        assert_eq!(selection.iter().collect::<Vec<_>>(), vec![&all[1]]);
     }
 }

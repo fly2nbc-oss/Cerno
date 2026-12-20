@@ -221,7 +221,7 @@ pub static TEXTS: Texts = Texts {
     bulk_delete: |n| format!("Elimina ({n} foto)"),
     bulk_delete_hint: "Tutte le foto che il filtro mostra. Dopo 5 secondi finiscono nella cartella nascosta .originals accanto a loro – niente viene eliminato per sempre, Esc le riporta indietro.",
     filter_selected: "Selezionate",
-    selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina e rinomina prendono solo quelle. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
+    selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, un riquadro trascinato nella griglia o nelle scene tutte le foto che tocca, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina e rinomina prendono solo quelle. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
     selection_none: "Nessuna foto selezionata",
     selection_cleared: "Selezione annullata",
     selection_deleted: "Una foto eliminata non si può selezionare",

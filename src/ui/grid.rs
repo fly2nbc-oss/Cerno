@@ -14,6 +14,7 @@ use crate::library;
 use crate::theme::{self, radius, text, tokens};
 use crate::thumbs::Thumbs;
 use crate::ui::cells::{self, CellInfo, Empty};
+use crate::ui::marquee;
 
 /// Cell sizes in physical pixels, smallest first. The largest is the thumbnails' own size:
 /// bigger cells would only show them softer.
@@ -134,6 +135,8 @@ pub struct GridOutput {
     pub opened: Option<usize>,
     /// Cells on screen (the thumbnail cache keeps that many).
     pub visible: usize,
+    /// A selection rectangle being drawn (`ui::marquee`).
+    pub marquee: Option<marquee::Drag>,
     /// Ctrl + mouse wheel: the size one step up (+1) or down (-1).
     pub resize: i32,
     /// Columns and cells per page this frame, for `↑`/`↓` and Page Up / Page Down.
@@ -263,6 +266,14 @@ pub fn draw(
         wheel_top(ui, "grid", viewport.top());
         ui.set_height(layout.height(paths.len()));
         let origin = ui.max_rect().min.to_vec2();
+        // Before the cells: they keep their clicks, a drag falls through to the frame.
+        let tracked = marquee::track(ui, "grid", origin, layout.height(paths.len()), |r| {
+            layout
+                .visible(paths.len(), r.top(), r.bottom())
+                .filter(|&i| marquee::touches(layout.cell(i), r))
+                .collect()
+        });
+        out.marquee = tracked.drag;
         let range = layout.visible(paths.len(), viewport.top(), viewport.bottom());
         top = Some((viewport.top(), layout.top_cell(paths.len(), viewport.top())));
         out.visible = range.len();
@@ -309,6 +320,9 @@ pub fn draw(
                     Stroke::new(1.0, tokens::MUTED),
                 );
             }
+        }
+        if let Some(frame) = tracked.frame {
+            marquee::paint(&painter, frame);
         }
         if follow && current < paths.len() {
             let target = layout.cell(current).translate(origin);
@@ -576,6 +590,84 @@ mod tests {
         assert_eq!(frame(vec![button(false)]).clicked, Some(5));
         frame(vec![button(true)]);
         assert_eq!(frame(vec![button(false)]).opened, Some(5));
+    }
+
+    /// A press between the cells and a drag opens a frame: the cells it touches come out,
+    /// and no click. A press on a cell and a drag does the same.
+    #[test]
+    fn a_drag_draws_a_frame_over_the_cells() {
+        let ctx = crate::theme::test_context();
+        let db = Arc::new(crate::db::Db::open_in_memory().unwrap());
+        let thumbs = Thumbs::new(ctx.clone(), db);
+        let paths: Vec<PathBuf> = (0..60).map(|i| PathBuf::from(format!("{i}.jpg"))).collect();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 600.0));
+        let mut time = 0.0;
+        let mut frame = |events: Vec<Event>| {
+            time += 0.05;
+            let mut out = GridOutput::default();
+            let shown = Shown {
+                paths: &paths,
+                current: 0,
+                grouped: false,
+                step: 1,
+                follow: false,
+                stacked_bottom: None,
+            };
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(rect),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| out = draw(ui, rect, &shown, &thumbs, |_| plain_cell(), |_| None),
+            );
+            output.textures_delta.clear();
+            out
+        };
+        let layout = Layout::new(rect.width(), 1, 1.0);
+        let columns = layout.columns;
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for from in [
+            // Between cells 0 and 1.
+            pos2(
+                layout.cell(0).right() + GAP / 2.0,
+                layout.cell(0).center().y,
+            ),
+            layout.cell(0).center(),
+        ] {
+            let to = layout.cell(columns + 2).center();
+            frame(vec![Event::PointerMoved(from)]);
+            frame(vec![button(from, true)]);
+            let mut started = false;
+            for step in 1..=4 {
+                let at = from + (to - from) * (step as f32 / 4.0);
+                let out = frame(vec![Event::PointerMoved(at)]);
+                assert_eq!(out.clicked, None);
+                started |= out
+                    .marquee
+                    .as_ref()
+                    .is_some_and(|m| m.phase == marquee::Phase::Start);
+            }
+            assert!(started);
+            let out = frame(vec![button(to, false)]);
+            let drag = out.marquee.expect("the frame ends");
+            assert_eq!(drag.phase, marquee::Phase::End);
+            let mut cells = drag.cells;
+            cells.sort_unstable();
+            let first = usize::from(from.x > layout.cell(0).right());
+            let mut expected: Vec<usize> =
+                (first..=2).chain(columns + first..=columns + 2).collect();
+            expected.sort_unstable();
+            assert_eq!(cells, expected, "from {from:?}");
+            assert_eq!(out.clicked, None);
+            frame(Vec::new());
+        }
     }
 
     /// Scrolled in capture-time order, the top row's date floats over the grid and fades

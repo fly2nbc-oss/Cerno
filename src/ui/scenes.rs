@@ -17,6 +17,7 @@ use crate::theme::{self, tokens};
 use crate::thumbs::Thumbs;
 use crate::ui::cells::{self, CellInfo, Empty};
 use crate::ui::grid::{self, GridOutput};
+use crate::ui::marquee;
 
 /// The header line above a scene's first row.
 pub const HEADER: f32 = 24.0;
@@ -224,6 +225,16 @@ pub fn draw(
         grid::wheel_top(ui, "scenes", viewport.top());
         ui.set_height(layout.height());
         let origin = ui.max_rect().min.to_vec2();
+        // Before the cells: they keep their clicks, a drag falls through to the frame.
+        let tracked = marquee::track(ui, "scenes", origin, layout.height(), |r| {
+            layout
+                .visible(r.top(), r.bottom())
+                .into_iter()
+                .flatten()
+                .filter(|&i| marquee::touches(layout.cell(i), r))
+                .collect()
+        });
+        out.marquee = tracked.drag;
         let painter = ui.painter().clone();
         for scene in layout.visible_scenes(viewport.top(), viewport.bottom()) {
             let line = layout.header(scene).translate(origin);
@@ -273,6 +284,9 @@ pub fn draw(
                     );
                 }
             }
+        }
+        if let Some(frame) = tracked.frame {
+            marquee::paint(&painter, frame);
         }
         if follow && current < paths.len() {
             let cell = layout.cell(current);

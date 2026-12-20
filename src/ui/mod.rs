@@ -15,6 +15,7 @@ pub mod help;
 pub mod icons;
 pub mod info_bar;
 pub mod keywords;
+pub mod marquee;
 pub mod modal;
 pub mod models;
 pub mod name_list;

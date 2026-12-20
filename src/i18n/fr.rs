@@ -260,7 +260,7 @@ pub static TEXTS: Texts = Texts {
     },
     bulk_delete_hint: "Toutes les photos que le filtre affiche. Après 5 secondes, elles vont dans le dossier caché .originals à côté d'elles – rien n'est supprimé définitivement, Esc les ramène.",
     filter_selected: "Sélectionnées",
-    selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer et renommer ne prennent qu'elles. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
+    selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, un cadre tracé à la souris dans la grille ou les scènes toutes les photos qu'il touche, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer et renommer ne prennent qu'elles. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
     selection_none: "Aucune photo sélectionnée",
     selection_cleared: "Sélection effacée",
     selection_deleted: "Une photo supprimée ne peut pas être sélectionnée",

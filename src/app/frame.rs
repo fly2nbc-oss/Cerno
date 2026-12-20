@@ -274,6 +274,9 @@ impl CernoApp {
         } else if let Some(index) = out.clicked {
             self.cell_click(&ctx, index, Command::PickInGrid(index));
         }
+        if let Some(drag) = out.marquee {
+            self.marquee(&ctx, drag);
+        }
     }
 
     /// The info bar and, when it is open, the details panel – both about the current photo.
