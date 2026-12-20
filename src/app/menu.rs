@@ -12,7 +12,7 @@ use crate::analysis::manifest::Pack;
 use crate::i18n::{self, Lang};
 use crate::loader::Lookup;
 use crate::metadata::{Label, Rating};
-use crate::ui::side_bar::{self, Item, Look, Section, Segment, Segments};
+use crate::ui::side_bar::{self, Item, Look, Section, Segment, Segments, Side};
 use crate::ui::{confirm, help, models, palette, viewer};
 
 use super::command::{Advance, Command, Source, ZoomKeys};
@@ -24,8 +24,7 @@ use super::{CLIP_OFFER_SHOWN, CernoApp};
 pub(super) const SIDE_BAR_OPEN: &str = "side_bar_open";
 
 /// The groups of the menu bar, by the id their open state is saved under.
-const PHOTO: &str = side_bar::FIRST_OPEN;
-const VISIBLE: &str = "visible";
+pub(super) const VISIBLE: &str = side_bar::FIRST_OPEN;
 const VIEW: &str = "view";
 const SETTINGS: &str = "settings";
 
@@ -45,6 +44,8 @@ pub(super) struct RowList {
     kind: ListKind,
     /// The row or box it opened from; `None`: `E` opened it, over the photo.
     at: Option<Rect>,
+    /// The bar the row is in: a list opens on the side towards the photo.
+    side: Side,
     state: palette::State,
 }
 
@@ -59,6 +60,8 @@ impl RowList {
 pub(super) struct MenuBar {
     /// Its open groups (saved as `side_bar_open`).
     pub(super) state: side_bar::State,
+    /// The details panel's *Edit* tab: one list of rows, no groups to fold.
+    pub(super) edit_state: side_bar::State,
     /// The counts of *Visible photos* (rejected in the folder, deleted on screen), refreshed
     /// with the view and at most every 300 ms – the bar shows them every frame.
     counts: BarCounts,
@@ -69,6 +72,7 @@ impl MenuBar {
     pub(super) fn restore(db: &crate::db::Db) -> Self {
         Self {
             state: side_bar::State::restore(db.setting(SIDE_BAR_OPEN).as_deref()),
+            edit_state: side_bar::State::default(),
             counts: BarCounts::default(),
         }
     }
@@ -259,6 +263,7 @@ impl CernoApp {
         {
             let placement = match (list.at, list.kind) {
                 (Some(field), ListKind::Filter(_)) => palette::Placement::Below(field),
+                (Some(row), _) if list.side == Side::Right => palette::Placement::Before(row),
                 (Some(row), _) => palette::Placement::Beside(row),
                 (None, _) => palette::Placement::Over(self.layout(window).area),
             };
@@ -322,24 +327,14 @@ impl CernoApp {
         }
     }
 
-    /// The menu bar: *Open folder*, then the groups – what acts on this photo, on the photos
-    /// the filter shows, the view, the settings. Switches show a box, choices a tick; rows
-    /// that can't run now are greyed out with the reason as their tooltip. Without a folder
-    /// only *Open folder* and the settings.
-    fn side_bar_content(&self) -> side_bar::Bar<Command> {
+    /// The menu bar: the groups – what acts on the photos the filter shows, the view, the
+    /// settings. *Open folder* is the folder tab's first line and *This photo* the details
+    /// panel's *Edit* tab (CER-89). Switches show a box, choices a tick; rows that can't run
+    /// now are greyed out with the reason as their tooltip. Without a folder only the settings.
+    pub(super) fn side_bar_content(&self) -> side_bar::Bar<Command> {
         let t = i18n::t();
-        let top = vec![Item::Row(palette::Row::new(
-            Command::Open,
-            t.open_folder,
-            Some(i18n::with_ctrl("O")),
-        ))];
         let mut sections = Vec::new();
         if !self.folder.all.is_empty() {
-            sections.push(Section {
-                id: PHOTO,
-                title: t.menu_this_photo.to_owned(),
-                items: self.photo_items(),
-            });
             sections.push(Section {
                 id: VISIBLE,
                 title: t.menu_visible.to_owned(),
@@ -356,7 +351,18 @@ impl CernoApp {
             title: t.menu_settings.to_owned(),
             items: self.settings_items(),
         });
-        side_bar::Bar { top, sections }
+        side_bar::Bar {
+            top: Vec::new(),
+            sections,
+        }
+    }
+
+    /// The details panel's *Edit* tab (CER-89): the current photo's rows, one under the other.
+    pub(super) fn edit_tab_content(&self) -> side_bar::Bar<Command> {
+        side_bar::Bar {
+            top: self.photo_items(),
+            sections: Vec::new(),
+        }
     }
 
     /// "This photo": colour, rejection, compare, the edits, undo, edit elsewhere, deleting.
@@ -549,8 +555,34 @@ impl CernoApp {
                     .disabled(self.folder.collection.then_some(t.pins_folder_only)),
             ),
         ];
+        items.extend(self.selection_rows().into_iter().map(Item::Row));
         items.extend(self.bulk_rows().into_iter().map(Item::Row));
         items
+    }
+
+    /// The selection's own rows (CER-89): select every photo shown, let it go, pin it.
+    fn selection_rows(&self) -> Vec<palette::Row<Command>> {
+        use palette::Row;
+        let t = i18n::t();
+        let none = (!self.has_selection()).then_some(t.selection_none);
+        vec![
+            Row::new(
+                Command::SelectAll,
+                t.cmd_select_all,
+                Some(i18n::with_ctrl("A")),
+            )
+            .hint(t.selection_hint)
+            .disabled(self.view.is_empty().then_some(t.no_match)),
+            Row::new(
+                Command::ClearSelection,
+                t.cmd_clear_selection,
+                Some("Esc".to_owned()),
+            )
+            .disabled(none),
+            Row::new(Command::PinSelection, t.cmd_pin_selection, None)
+                .hint(t.pin_filter_hint)
+                .disabled(none.or_else(|| self.menu_block(Change::Pin, None))),
+        ]
     }
 
     /// "View": zoom, the split view, the check overlay's three modes, full screen. The
@@ -719,7 +751,12 @@ impl CernoApp {
         } else {
             palette::State::default()
         };
-        self.layer = Layer::List(RowList { kind, at, state });
+        self.layer = Layer::List(RowList {
+            kind,
+            at,
+            side: Side::Left,
+            state,
+        });
     }
 
     /// The language list, as from its row (tests: it asks the system for nothing).
@@ -738,20 +775,64 @@ impl CernoApp {
         let ctx = ui.ctx().clone();
         self.refresh_bar_counts();
         let bar = self.side_bar_content();
-        let out = side_bar::show(ui, rect, &mut self.menu_bar.state, &bar);
+        let out = side_bar::show(
+            ui,
+            rect,
+            &mut self.menu_bar.state,
+            &bar,
+            Side::Left,
+            "side-bar",
+        );
         if out.folded {
             self.db
                 .put_setting(SIDE_BAR_OPEN, &self.menu_bar.state.saved());
         }
+        self.run_bar_row(&ctx, &out, Side::Left, frames);
+    }
+
+    /// The details panel's *Edit* tab, and what its rows ran.
+    pub(super) fn draw_edit_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        frames: &[viewer::Frame],
+    ) {
+        let ctx = ui.ctx().clone();
+        let bar = self.edit_tab_content();
+        let out = side_bar::show(
+            ui,
+            rect,
+            &mut self.menu_bar.edit_state,
+            &bar,
+            Side::Right,
+            "edit-tab",
+        );
+        self.run_bar_row(&ctx, &out, Side::Right, frames);
+    }
+
+    /// A row of the menu bar or the *Edit* tab clicked: a row with a list opens it beside the
+    /// row – on the side towards the photo – anything else runs.
+    fn run_bar_row(
+        &mut self,
+        ctx: &egui::Context,
+        out: &side_bar::Output<Command>,
+        side: Side,
+        frames: &[viewer::Frame],
+    ) {
         let Some(action) = out.run else {
             return;
         };
-        match (action, out.row) {
-            (Command::EditList, Some(at)) => self.open_row_list(ListKind::Editors, Some(at)),
-            (Command::LanguageList, Some(at)) => {
-                self.open_row_list(ListKind::Languages, Some(at));
-            }
-            _ => self.run(&ctx, action, Source::Menu, frames),
+        let kind = match action {
+            Command::EditList => ListKind::Editors,
+            Command::LanguageList => ListKind::Languages,
+            _ => return self.run(ctx, action, Source::Menu, frames),
+        };
+        let Some(row) = out.row else {
+            return self.run(ctx, action, Source::Menu, frames);
+        };
+        self.open_row_list(kind, Some(row));
+        if let Layer::List(list) = &mut self.layer {
+            list.side = side;
         }
     }
 
@@ -788,17 +869,41 @@ impl CernoApp {
             deleted_shown: deleted,
             ..
         } = self.menu_bar.counts;
-        let shown = self.view.len().saturating_sub(deleted);
+        // While photos are selected the rows take the selected photos shown and say so
+        // (CER-89): "Copy selection to … (3 selected · 1 hidden)".
+        let selection = self
+            .has_selection()
+            .then(|| (self.selected_shown().len(), self.selected_hidden()));
+        let shown = match selection {
+            Some((n, _)) => n,
+            None => self.view.len().saturating_sub(deleted),
+        };
+        let label = |plain: fn(usize) -> String, selected: &str| match selection {
+            Some((n, hidden)) => format!("{selected} ({})", (t.selected_count)(n, hidden)),
+            None => plain(shown),
+        };
+        let hint = |plain: &'static str| selection.map_or(plain, |_| t.sel_bulk_hint);
+        let none = (shown == 0).then_some(t.no_match);
+        // Top N shows the best photos; a selection among them is the user's own choice.
+        let delete_shown = if selection.is_some() {
+            delete
+        } else {
+            delete_shown
+        };
         vec![
-            Row::new(Command::Copy, (t.bulk_copy)(shown), None)
-                .hint(t.transfer_copy_cmd)
-                .disabled(transfer),
-            Row::new(Command::Move, (t.bulk_move)(shown), None)
-                .hint(t.transfer_move_cmd)
-                .disabled(transfer),
-            Row::new(Command::DeleteSelection, (t.bulk_delete)(shown), None)
-                .hint(t.bulk_delete_hint)
-                .disabled(delete_shown),
+            Row::new(Command::Copy, label(t.bulk_copy, t.sel_copy), None)
+                .hint(hint(t.transfer_copy_cmd))
+                .disabled(transfer.or(none)),
+            Row::new(Command::Move, label(t.bulk_move, t.sel_move), None)
+                .hint(hint(t.transfer_move_cmd))
+                .disabled(transfer.or(none)),
+            Row::new(
+                Command::DeleteSelection,
+                label(t.bulk_delete, t.sel_delete),
+                None,
+            )
+            .hint(hint(t.bulk_delete_hint))
+            .disabled(delete_shown.or(none)),
             Row::new(
                 Command::DeleteRejected,
                 (t.cmd_delete_rejected)(rejected),
@@ -808,7 +913,7 @@ impl CernoApp {
             .disabled(delete.or((rejected == 0).then_some(t.bar_none_rejected))),
             Row::new(
                 Command::Rename { all: true },
-                (t.cmd_rename_all)(shown),
+                label(t.cmd_rename_all, t.sel_rename),
                 Some(i18n::with_shift("F2")),
             )
             .disabled(

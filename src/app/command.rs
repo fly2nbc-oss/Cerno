@@ -110,11 +110,24 @@ pub(super) enum Command {
     ClearPins,
     /// *Visible photos ▸ Pinned photos of every folder (n)* or `Alt+V`.
     OpenPins,
+    /// `S` / `Shift+S`: the current photo into the selection or out (CER-89).
+    Select(Advance),
+    /// `Ctrl` + click on a cell (`range` false) or `Shift` + click (the cells from the last one).
+    SelectAt {
+        index: usize,
+        range: bool,
+    },
+    /// `Ctrl+A`, *Visible photos ▸ Select all shown*.
+    SelectAll,
+    /// `Esc` at the end of its chain, the info bar's count, *Clear the selection*.
+    ClearSelection,
+    /// *Pin the selection*: the selected photos shown are pinned.
+    PinSelection,
     /// The start screen: a folder opened lately, by its place (a click or `1`–`8`, CER-76).
     OpenRecent(usize),
     AutoAdvance,
 
-    // This photo.
+    // This photo (the details panel's *Edit* tab).
     DeleteCurrent,
     Crop,
     /// A quarter turn; `true` clockwise.
@@ -145,6 +158,9 @@ pub(super) enum Command {
     ShowView(View),
     /// Ctrl + wheel over the grid.
     ResizeGrid(i32),
+    /// A size button of the folder bar (CER-89): `ui::grid::STEPS`, for the grid or the scenes,
+    /// whichever shows.
+    SetGridStep(usize),
     Compare,
     /// `Shift+C`: four photos at once.
     Quad,
@@ -377,6 +393,13 @@ impl CernoApp {
                 self.toggle_pin(ctx, self.advance(advance), advance == Advance::Yes);
             }
             Command::ClearPins => self.ask_clear_pins(),
+            Command::Select(advance) => {
+                self.toggle_selected(ctx, advance == Advance::Yes);
+            }
+            Command::SelectAt { index, range } => self.select_click(ctx, index, range),
+            Command::SelectAll => self.select_all(ctx),
+            Command::ClearSelection => self.clear_selection(ctx),
+            Command::PinSelection => self.pin_selection(ctx),
             Command::OpenPins => self.open_pins(ctx),
             Command::OpenRecent(at) => self.open_recent(ctx, at),
             Command::ToggleLabel(label, advance) => {
@@ -422,6 +445,7 @@ impl CernoApp {
             Command::ToggleScenes => self.set_scenes(!self.viewer.scenes),
             Command::ShowView(view) => self.show_view(view),
             Command::ResizeGrid(steps) => self.resize_grid(steps),
+            Command::SetGridStep(step) => self.set_grid_step(step),
             Command::Compare => self.toggle_compare(ctx),
             Command::Quad => self.toggle_quad(),
             Command::Split => self.toggle_split(),
@@ -589,6 +613,7 @@ impl CernoApp {
             quad: self.viewer.quad.is_some(),
             compare: self.viewer.pinned.is_some(),
             fullscreen,
+            selection: self.has_selection(),
         });
         match target {
             Escape::Deletions => self.undo_deletions(ctx),
@@ -598,6 +623,7 @@ impl CernoApp {
             Escape::Compare => self.toggle_compare(ctx),
             Escape::Grid => self.set_grid(false),
             Escape::Fullscreen => ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false)),
+            Escape::Selection => self.clear_selection(ctx),
             Escape::Notice => self.notice = None,
         }
     }

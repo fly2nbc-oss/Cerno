@@ -116,6 +116,8 @@ impl CernoApp {
     /// The scene view instead of the photo: the grid's clicks, double clicks and sizes.
     pub(super) fn draw_scenes(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let ctx = ui.ctx().clone();
+        // The folder bar, as over the grid (CER-89: the cell sizes are on it).
+        let rect = self.draw_grid_folders(ui, rect);
         let paths = Arc::clone(&self.view.paths);
         let sections = self.sections();
         let ranges = ranges(&sections);
@@ -128,7 +130,7 @@ impl CernoApp {
             paths: &paths,
             scenes: &ranges,
             current: self.current,
-            step: self.viewer.grid_step,
+            step: self.viewer.scene_step,
             follow,
         };
         let out = scenes::draw(
@@ -154,9 +156,9 @@ impl CernoApp {
             return;
         }
         if let Some(index) = out.opened {
-            self.click(&ctx, Command::OpenFromGrid(index));
+            self.cell_click(&ctx, index, Command::OpenFromGrid(index));
         } else if let Some(index) = out.clicked {
-            self.click(&ctx, Command::PickInGrid(index));
+            self.cell_click(&ctx, index, Command::PickInGrid(index));
         }
     }
 

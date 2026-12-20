@@ -177,7 +177,7 @@ pub static TEXTS: Texts = Texts {
     top_tooltip: "Foto, video o entrambi – oppure solo le foto migliori, secondo le tue stelle (altrimenti la previsione), l'estetica e la nitidezza, prima la migliore di ogni serie. Le foto scartate o sfocate e i duplicati non contano. La scelta resta finché cambia un filtro o scegli «Aggiorna ordine». Nelle foto non cambia nulla.",
     bulk_delete_top: "Non con Top – sono le foto migliori",
     filter_similar: "≈ Simili",
-    filter_mode_hint: "←/→ scegli · Spazio: spunta o apri · 0–9, X, V spunta · Backspace: mostra tutto · Esc: fine",
+    filter_mode_hint: "←/→ scegli · Spazio: spunta o apri · 0–9, X, V, S spunta · Backspace: mostra tutto · Esc: fine",
     folder_mode_hint: "↑/↓ scegli · →/← espandi/comprimi · Invio: apri · Alt+↑: cartella superiore · Esc: fine",
     filter_mode_name: "Filtri da tastiera",
     filter_similar_to: |name| format!("≈ come {name}"),
@@ -220,6 +220,38 @@ pub static TEXTS: Texts = Texts {
     bulk_move: |n| format!("Sposta in … ({n} foto)"),
     bulk_delete: |n| format!("Elimina ({n} foto)"),
     bulk_delete_hint: "Tutte le foto che il filtro mostra. Dopo 5 secondi finiscono nella cartella nascosta .originals accanto a loro – niente viene eliminato per sempre, Esc le riporta indietro.",
+    filter_selected: "Selezionate",
+    selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina e rinomina prendono solo quelle. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
+    selection_none: "Nessuna foto selezionata",
+    selection_cleared: "Selezione annullata",
+    selection_deleted: "Una foto eliminata non si può selezionare",
+    selection_clear_tooltip: "Un clic o Esc annulla la selezione",
+    sel_copy: "Copia selezione in …",
+    sel_move: "Sposta selezione in …",
+    sel_delete: "Elimina selezione",
+    sel_rename: "Rinomina selezione …",
+    sel_bulk_hint: "Le foto selezionate che il filtro mostra. Quelle che nasconde restano intatte. Senza selezione la riga prende tutte le foto mostrate.",
+    cmd_select_all: "Seleziona tutte le mostrate",
+    cmd_clear_selection: "Annulla selezione",
+    cmd_pin_selection: "Fissa selezione",
+    selected_count: |n, hidden| {
+        let e = if n == 1 { "a" } else { "e" };
+        if hidden == 0 {
+            format!("{n} selezionat{e}")
+        } else {
+            format!(
+                "{n} selezionat{e} · {hidden} nascost{}",
+                if hidden == 1 { "a" } else { "e" }
+            )
+        }
+    },
+    selection_pinned: |n| {
+        if n == 1 {
+            "1 foto fissata".to_owned()
+        } else {
+            format!("{n} foto fissate")
+        }
+    },
     delete_rejected_hint: "Tutte le foto rifiutate della cartella, anche quelle che il filtro nasconde. Dopo 5 secondi finiscono nella cartella nascosta .originals – niente viene eliminato per sempre.",
     bulk_restore: |n| format!("Rimetti a posto ({n} foto)"),
     bulk_restore_hint: "Tutte le foto eliminate mostrate dal filtro tornano nella loro cartella. Se il nome è già usato, la foto riceve un numero: niente viene sovrascritto.",
@@ -358,7 +390,6 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Non aperto: {err}"),
     menu_language: "Lingua",
     menu_models: "Modelli e dati",
-    menu_this_photo: "Questa foto",
     menu_visible: "Foto visibili",
     menu_settings: "Impostazioni",
     label_none: "Senza colore",
@@ -491,6 +522,12 @@ pub static TEXTS: Texts = Texts {
     camera_only_this: "Mostra solo le foto di questa fotocamera",
     camera_show_all: "Mostra di nuovo tutte le fotocamere",
     tab_values: "Valori",
+    tab_edit: "Modifica",
+    grid_size_small: "Miniature piccole",
+    grid_size_medium: "Miniature medie",
+    grid_size_large: "Miniature grandi",
+    grid_size_wheel: "Anche Ctrl+rotellina cambia la dimensione",
+    grid_size_none: "In questa cartella non ci sono foto",
     tab_description: "Descrizione",
     tab_menu: "Menu",
     tab_folders: "Cartelle",
@@ -729,7 +766,7 @@ pub static TEXTS: Texts = Texts {
                 "Ordinate per data di scatto, le serie restano insieme, la foto più nitida per prima.",
                 "C mostra due foto affiancate; A tiene quella a sinistra, D quella a destra, l'altra viene rifiutata.",
                 "M mostra solo le foto simili a quella attuale.",
-                "Due fotocamere con l'ora diversa: confronta due foto scattate nello stesso momento, poi Questa foto › «Allinea la fotocamera destra alla sinistra».",
+                "Due fotocamere con l'ora diversa: confronta due foto scattate nello stesso momento, poi Pannello dettagli › Modifica › «Allinea la fotocamera destra alla sinistra».",
                 "Maiusc+C mostra quattro foto insieme: la cornice è la foto attuale, ↑ ↓ la spostano di una riga.",
             ],
         ),
@@ -773,7 +810,7 @@ pub static TEXTS: Texts = Texts {
                 "La rotellina sopra la striscia di miniature scorre le foto; sopra la foto ingrandisce e riduce.",
                 "Trascina una cartella sulla finestra per aprirla. Tieni premuto → per scorrere le foto.",
                 "Una cartella si riapre sulla foto dove ti eri fermato; Home torna alla prima. Impostazioni › «Riprendere dall'ultima foto» lo disattiva.",
-                "Maiusc con 0–9, X, V, A o D segna e passa alla successiva; con C, Tab o F fa di più: quattro foto, tutte le barre, tutte le foto.",
+                "Maiusc con 0–9, X, V, S, A o D segna e passa alla successiva; con C, Tab o F fa di più: quattro foto, tutte le barre, tutte le foto.",
                 "Nella griglia (F6) ↑ ↓ cambiano riga, + − la dimensione, Invio apre la foto.",
                 "Nelle scene (F7) ogni scena inizia una riga; Pag su e Pag giù saltano da una scena all'altra.",
                 "Ritaglia e raddrizza (R): la rotella o , e . ruotano la foto, Maiusc più fine. Traccia una cornice o spostala con le frecce, +/− ne cambiano la dimensione, A cambia le proporzioni, X la mette orizzontale/verticale. Invio salva entrambi in una volta.",
@@ -815,7 +852,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Stelle (0: nessuna)"),
                 ("6 – 9", "Rosso, giallo, verde, blu"),
                 ("X", "Rifiuta"),
-                ("V", "Fissa – solo in Cerno"),
+                ("V, S", "Fissa / seleziona – solo in Cerno"),
                 ("Alt+V, Ctrl+Maiusc+V", "Fissate di tutte / sblocca tutte"),
                 ("Maiusc+…", "Idem, poi foto successiva"),
                 ("Canc", "Elimina – Esc la recupera"),

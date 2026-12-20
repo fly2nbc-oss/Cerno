@@ -199,7 +199,7 @@ pub static TEXTS: Texts = Texts {
     top_tooltip: "Photos, vidéos ou les deux – ou seulement les meilleures photos, selon vos étoiles (sinon la prédiction), l'esthétique et la netteté, la meilleure de chaque série d'abord. Les photos rejetées ou floues et les doublons ne comptent pas. La sélection reste jusqu'à ce qu'un filtre change ou que vous choisissiez « Actualiser l'ordre ». Rien n'est modifié dans les photos.",
     bulk_delete_top: "Pas avec Top – ce sont les meilleures photos",
     filter_similar: "≈ Semblables",
-    filter_mode_hint: "←/→ choisir · Espace : cocher ou ouvrir · 0–9, X, V cocher · Retour arrière : tout afficher · Esc : terminé",
+    filter_mode_hint: "←/→ choisir · Espace : cocher ou ouvrir · 0–9, X, V, S cocher · Retour arrière : tout afficher · Esc : terminé",
     folder_mode_hint: "↑/↓ choisir · →/← déplier/replier · Entrée : ouvrir · Alt+↑ : dossier parent · Esc : terminé",
     filter_mode_name: "Filtres au clavier",
     filter_similar_to: |name| format!("≈ comme {name}"),
@@ -259,6 +259,38 @@ pub static TEXTS: Texts = Texts {
         )
     },
     bulk_delete_hint: "Toutes les photos que le filtre affiche. Après 5 secondes, elles vont dans le dossier caché .originals à côté d'elles – rien n'est supprimé définitivement, Esc les ramène.",
+    filter_selected: "Sélectionnées",
+    selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer et renommer ne prennent qu'elles. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
+    selection_none: "Aucune photo sélectionnée",
+    selection_cleared: "Sélection effacée",
+    selection_deleted: "Une photo supprimée ne peut pas être sélectionnée",
+    selection_clear_tooltip: "Un clic ou Échap efface la sélection",
+    sel_copy: "Copier la sélection vers …",
+    sel_move: "Déplacer la sélection vers …",
+    sel_delete: "Supprimer la sélection",
+    sel_rename: "Renommer la sélection …",
+    sel_bulk_hint: "Les photos sélectionnées que le filtre affiche. Celles qu'il masque ne sont pas touchées. Sans sélection, la ligne prend toutes les photos affichées.",
+    cmd_select_all: "Sélectionner toutes les affichées",
+    cmd_clear_selection: "Effacer la sélection",
+    cmd_pin_selection: "Épingler la sélection",
+    selected_count: |n, hidden| {
+        let s = if n == 1 { "" } else { "s" };
+        if hidden == 0 {
+            format!("{n} sélectionnée{s}")
+        } else {
+            format!(
+                "{n} sélectionnée{s} · {hidden} masquée{}",
+                if hidden == 1 { "" } else { "s" }
+            )
+        }
+    },
+    selection_pinned: |n| {
+        if n == 1 {
+            "1 photo épinglée".to_owned()
+        } else {
+            format!("{n} photos épinglées")
+        }
+    },
     delete_rejected_hint: "Toutes les photos rejetées du dossier, même celles que le filtre masque. Après 5 secondes, elles vont dans le dossier caché .originals – rien n'est supprimé définitivement.",
     bulk_restore: |n| {
         format!(
@@ -407,7 +439,6 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Pas ouvert : {err}"),
     menu_language: "Langue",
     menu_models: "Modèles et données",
-    menu_this_photo: "Cette photo",
     menu_visible: "Photos affichées",
     menu_settings: "Réglages",
     label_none: "Sans couleur",
@@ -544,6 +575,12 @@ pub static TEXTS: Texts = Texts {
     camera_only_this: "Afficher seulement les photos de cet appareil",
     camera_show_all: "Afficher de nouveau tous les appareils",
     tab_values: "Valeurs",
+    tab_edit: "Modifier",
+    grid_size_small: "Petites vignettes",
+    grid_size_medium: "Vignettes moyennes",
+    grid_size_large: "Grandes vignettes",
+    grid_size_wheel: "Ctrl+molette change aussi la taille",
+    grid_size_none: "Ce dossier ne contient aucune photo",
     tab_description: "Description",
     tab_menu: "Menu",
     tab_folders: "Dossiers",
@@ -782,7 +819,7 @@ pub static TEXTS: Texts = Texts {
                 "Triées par date de prise de vue, les séries restent ensemble, la photo la plus nette en premier.",
                 "C montre deux photos côte à côte ; A garde celle de gauche, D celle de droite, l'autre est rejetée.",
                 "M ne montre que les photos qui ressemblent à la photo actuelle.",
-                "Deux appareils à l'heure différente : comparer deux photos prises au même moment, puis Cette photo › « Caler l'appareil de droite sur celui de gauche ».",
+                "Deux appareils à l'heure différente : comparer deux photos prises au même moment, puis Panneau de détails › Modifier › « Caler l'appareil de droite sur celui de gauche ».",
                 "Maj+C affiche quatre photos à la fois : le cadre est la photo actuelle, ↑ ↓ le déplacent d'une rangée.",
             ],
         ),
@@ -826,7 +863,7 @@ pub static TEXTS: Texts = Texts {
                 "La molette sur la pellicule fait défiler les photos ; sur la photo, elle zoome.",
                 "Déposez un dossier sur la fenêtre pour l'ouvrir. Maintenez → pour faire défiler les photos.",
                 "Un dossier se rouvre sur la photo où vous vous étiez arrêté ; Début revient à la première. Réglages › « Reprendre à la dernière photo » le désactive.",
-                "Maj avec 0–9, X, V, A ou D marque et passe à la suivante ; avec C, Tab ou F elle en fait plus : quatre photos, toutes les barres, toutes les photos.",
+                "Maj avec 0–9, X, V, S, A ou D marque et passe à la suivante ; avec C, Tab ou F elle en fait plus : quatre photos, toutes les barres, toutes les photos.",
                 "Dans la grille (F6), ↑ ↓ changent de ligne, + − la taille, Entrée ouvre la photo.",
                 "Dans les scènes (F7), chaque scène commence une ligne ; Pg préc et Pg suiv sautent de scène en scène.",
                 "Recadrer et redresser (R) : la molette ou , et . tournent la photo, Maj plus fin. Tracer un cadre ou le déplacer avec les flèches, +/− changent sa taille, A change le format, X passe en paysage/portrait. Entrée enregistre les deux d'un coup.",
@@ -868,7 +905,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Étoiles (0 : aucune)"),
                 ("6 – 9", "Rouge, jaune, vert, bleu"),
                 ("X", "Rejeter"),
-                ("V", "Épingler – dans Cerno seulement"),
+                ("V, S", "Épingler / sélectionner – Cerno seul"),
                 (
                     "Alt+V, Ctrl+Maj+V",
                     "Épinglées de partout / tout désépingler",

@@ -94,6 +94,9 @@ pub struct InfoBar<'a> {
     /// Files whose marks could not be written (ticket CER-57): the facts line says so, in the
     /// warning colour, and a click opens their card.
     pub unsaved: usize,
+    /// Photos selected (CER-89): selected and shown, and selected but hidden by a filter. The
+    /// facts line says so in the accent; a click lets every photo go.
+    pub selected: (usize, usize),
     /// Which bars show: their buttons at the right end are lit.
     pub panels: Panels,
     /// What the photo area shows: the view switcher.
@@ -160,6 +163,8 @@ pub struct InfoBarOutput {
     pub restore_filter: bool,
     /// The marks not saved were clicked: show which and why.
     pub show_unsaved: bool,
+    /// The selection's count was clicked: let every photo go.
+    pub clear_selection: bool,
 }
 
 /// Two rows: name / position · date · size (left), stars / scores (centre), exposure / camera
@@ -331,6 +336,34 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
         };
         let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
         out.show_unsaved = clicked;
+        cursor = right;
+        leads += 1;
+    }
+    // The selection (CER-89): the accent, like what is chosen; a click lets it go.
+    if bar.selected.0 + bar.selected.1 > 0 {
+        if leads > 0 {
+            left.text(
+                pos2(cursor, row2),
+                Align2::LEFT_CENTER,
+                separator,
+                font.clone(),
+                tokens::MUTED,
+            );
+            cursor += separator_width;
+        }
+        let lead = Lead {
+            label: format!(
+                "{}  {}",
+                theme::icon::CHECK,
+                (t.selected_count)(bar.selected.0, bar.selected.1)
+            ),
+            colour: tokens::ACCENT,
+            hover: Some(tokens::ACCENT_STRONG),
+            id: "selected",
+            tooltip: t.selection_clear_tooltip,
+        };
+        let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
+        out.clear_selection = clicked;
         cursor = right;
         leads += 1;
     }
@@ -1230,6 +1263,7 @@ mod tests {
             filtered: None,
             filter_aside: false,
             unsaved: 0,
+            selected: (0, 0),
             panels: Panels::default(),
             views: Views::default(),
         }

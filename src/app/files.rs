@@ -61,14 +61,9 @@ impl CernoApp {
             self.notice = Some(Notice::hint(t.transfer_same_folder));
             return;
         }
-        // Deleted photos (the 🗑 box) stay where they are.
-        let sources: Vec<PathBuf> = self
-            .view
-            .paths
-            .iter()
-            .filter(|path| !self.is_deleted(path))
-            .cloned()
-            .collect();
+        // The selected photos shown, else every photo shown; deleted ones (the 🗑 box) stay
+        // where they are.
+        let sources = self.bulk_targets();
         if sources.is_empty() {
             self.notice = Some(Notice::hint(t.no_match));
             return;
@@ -200,6 +195,7 @@ impl CernoApp {
                 aside.follow(src, dest);
             }
             self.marks.journal.follow(src, dest);
+            self.selection.follow(src, dest);
         }
         // The index moved the marks made in Cerno along.
         self.reload_pins();
@@ -208,7 +204,8 @@ impl CernoApp {
     /// The photos on screen are set aside into `.originals` with the usual countdown – no question, `Esc`
     /// brings them all back, like `Delete` for a single photo.
     pub(super) fn delete_selection(&mut self, ctx: &egui::Context) {
-        if self.view.is_empty() {
+        let shown = self.bulk_targets();
+        if shown.is_empty() {
             self.notice = Some(Notice::hint(i18n::t().no_match));
             return;
         }
@@ -216,12 +213,6 @@ impl CernoApp {
             return;
         }
         let now = Instant::now();
-        let shown: Vec<PathBuf> = self
-            .view
-            .iter()
-            .filter(|path| !self.is_deleted(path))
-            .cloned()
-            .collect();
         for path in shown {
             self.queue_deletion(path, now);
         }

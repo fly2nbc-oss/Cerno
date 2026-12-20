@@ -76,6 +76,11 @@ struct KeyInput {
     /// `Ctrl+Shift+V`: unpin all – asks first. (`Ctrl+V` alone never arrives: egui-winit makes
     /// it a paste.)
     clear_pins: bool,
+    /// `S` selects the current photo or lets it go, `Shift+S` selects and moves on, `Ctrl+A`
+    /// selects every photo shown (CER-89).
+    select: bool,
+    select_and_next: bool,
+    select_all: bool,
     label: Option<Label>,
     /// `Shift+6…9`: set the colour and move on.
     label_and_next: Option<Label>,
@@ -266,6 +271,9 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
             && i.modifiers.shift
             && !i.modifiers.alt
             && i.key_pressed(Key::V),
+        select: plain && i.key_pressed(Key::S),
+        select_and_next: i.modifiers.shift_only() && i.key_pressed(Key::S),
+        select_all: i.modifiers.command_only() && i.key_pressed(Key::A),
         label,
         label_and_next: shifted_label(&i.events),
         delete: plain && i.key_pressed(Key::Delete),
@@ -373,6 +381,9 @@ pub(super) fn read_filter_keys(i: &egui::InputState) -> Vec<Action> {
     }
     if fresh(&i.events, Key::V) {
         out.push(Action::Tick(FilterKind::Pinned));
+    }
+    if fresh(&i.events, Key::S) {
+        out.push(Action::TickSelection);
     }
     // Backspace, not `Del`: `Del` means deleting everywhere else.
     if fresh(&i.events, Key::Backspace) {
@@ -500,6 +511,9 @@ impl KeyInput {
         push(self.pin_and_next, Command::Pin(Advance::Yes));
         push(self.open_pins, Command::OpenPins);
         push(self.clear_pins, Command::ClearPins);
+        push(self.select, Command::Select(Advance::No));
+        push(self.select_and_next, Command::Select(Advance::Yes));
+        push(self.select_all, Command::SelectAll);
         if let Some(label) = self.label {
             push(true, Command::ToggleLabel(label, Advance::Setting));
         }
@@ -694,6 +708,8 @@ pub(super) struct Escapable {
     pub(super) quad: bool,
     pub(super) compare: bool,
     pub(super) fullscreen: bool,
+    /// Photos are selected (CER-89): they go last, after every view.
+    pub(super) selection: bool,
 }
 
 /// What `Esc` ends.
@@ -706,13 +722,15 @@ pub(super) enum Escape {
     Compare,
     Grid,
     Fullscreen,
+    Selection,
     Notice,
 }
 
 /// The first of: a deletion counting down (brought back), the split view (its 100 % side is
 /// always zoomed – `Esc` would otherwise leave the whole photo twice), the zoom – not while the
 /// grid hides the photo, its zoom is left for when it shows again –, the four-up view, compare
-/// mode, the grid, full screen; else the notice goes.
+/// mode, the grid, full screen, the selection (CER-89: last, so `Esc` never ends it by the
+/// way); else the notice goes.
 pub(super) fn escape_target(open: Escapable) -> Escape {
     if open.countdown {
         Escape::Deletions
@@ -728,6 +746,8 @@ pub(super) fn escape_target(open: Escapable) -> Escape {
         Escape::Grid
     } else if open.fullscreen {
         Escape::Fullscreen
+    } else if open.selection {
+        Escape::Selection
     } else {
         Escape::Notice
     }
@@ -805,6 +825,7 @@ mod tests {
             quad: true,
             compare: true,
             fullscreen: true,
+            selection: true,
         };
         assert_eq!(escape_target(all), Escape::Deletions);
         let open = Escapable {
@@ -841,6 +862,11 @@ mod tests {
             ..open
         };
         assert_eq!(escape_target(open), Escape::Fullscreen);
+        let open = Escapable {
+            fullscreen: false,
+            ..open
+        };
+        assert_eq!(escape_target(open), Escape::Selection, "the selection last");
         assert_eq!(escape_target(Escapable::default()), Escape::Notice);
     }
     use eframe::egui::{Event, Modifiers, RawInput};
@@ -995,6 +1021,9 @@ mod tests {
             (Key::V, shift, Command::Pin(Advance::Yes)),
             (Key::V, alt, Command::OpenPins),
             (Key::V, ctrl | shift, Command::ClearPins),
+            (Key::S, plain, Command::Select(Advance::No)),
+            (Key::S, shift, Command::Select(Advance::Yes)),
+            (Key::A, ctrl, Command::SelectAll),
         ];
         for (pressed, modifiers, command) in cases {
             // The video's keys go along every frame (`Command::Video`, empty here).
@@ -1009,7 +1038,6 @@ mod tests {
             (Key::F3, plain),
             (Key::F4, alt),
             (Key::T, plain),
-            (Key::S, plain),
             (Key::G, plain),
             (Key::Questionmark, shift),
             (Key::Z, shift),
@@ -1463,6 +1491,7 @@ mod tests {
             vec![Action::Tick(FilterKind::Rejected)]
         );
         assert_eq!(one(Key::V, Key::V), vec![Action::Tick(FilterKind::Pinned)]);
+        assert_eq!(one(Key::S, Key::S), vec![Action::TickSelection]);
         assert_eq!(one(Key::Backspace, Key::Backspace), vec![Action::ShowAll]);
         assert!(one(Key::Delete, Key::Delete).is_empty());
         assert_eq!(one(Key::Space, Key::Space), vec![Action::Activate]);

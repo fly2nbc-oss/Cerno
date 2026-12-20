@@ -47,6 +47,9 @@ pub struct CellInfo {
     pub pair: Option<(&'static str, String, bool)>,
     /// Marked in Cerno alone (`V`): a pin in the top left corner.
     pub marked: bool,
+    /// In the selection (CER-89): a tick in the accent's circle at the top left and a thin
+    /// accent line inside the picture – the frame outside it stays the current photo's.
+    pub selected: bool,
     /// Kept online only (CER-83): a cloud instead of the thumbnail, or – with one from the
     /// index, or over a video's play button – small in the bottom left corner.
     pub cloud: bool,
@@ -256,13 +259,26 @@ pub fn paint(
         }
         tooltip.push((i18n::t().duplicate_of)(original));
     }
+    // Left to right in the top left corner: the compare "L" or the copy mark, the selection's
+    // tick, the pin.
+    let mut left = if info.pinned || info.duplicate_of.is_some() {
+        26.0
+    } else {
+        4.0
+    };
+    if info.selected {
+        painter.rect_stroke(
+            cell,
+            radius::MD,
+            Stroke::new(2.0, tokens::ACCENT),
+            StrokeKind::Inside,
+        );
+        let centre = cell.min + vec2(left + 9.0, 13.0);
+        icons::selected_mark(painter, centre, tokens::ACCENT_FILL, tokens::TEXT);
+        tooltip.push(i18n::t().filter_selected.to_owned());
+        left += 22.0;
+    }
     if info.marked {
-        // Right of the copy mark or the compare "L" when one is there.
-        let left = if info.pinned || info.duplicate_of.is_some() {
-            26.0
-        } else {
-            4.0
-        };
         let badge = Rect::from_min_size(cell.min + vec2(left, 4.0), vec2(18.0, 18.0));
         painter.rect_filled(badge, radius::SM, tokens::SURFACE_RAISED);
         icons::pin(painter, badge.center(), 0.9, tokens::TEXT);

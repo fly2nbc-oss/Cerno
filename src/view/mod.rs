@@ -85,6 +85,8 @@ pub struct Facts {
     pub tagged: bool,
     /// Marked in Cerno alone (`V`): the filter's own group.
     pub pinned: bool,
+    /// In the selection (`S`, `Ctrl` + click; `app::selection`), while that filter is on.
+    pub selected: bool,
 }
 
 /// Where a photo sits in its series (at least two photos). `index` is 1-based, sharpest
@@ -270,6 +272,9 @@ pub fn build(
             }
             if options.filter.contains(FilterKind::Pinned) && !entry.facts.is_some_and(|f| f.pinned)
             {
+                return false;
+            }
+            if options.selected && !entry.facts.is_some_and(|f| f.selected) {
                 return false;
             }
             let quality = Quality {

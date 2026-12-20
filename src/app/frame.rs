@@ -97,7 +97,9 @@ impl CernoApp {
         // The grid's folder bar: also over a folder without photos (in any view – there is
         // nothing else to do there) and over a grid the filter emptied, so the way to another
         // folder stays.
-        if self.folder.all.is_empty() || (self.view.is_empty() && self.viewer.grid) {
+        if self.folder.all.is_empty()
+            || (self.view.is_empty() && (self.viewer.grid || self.viewer.scenes))
+        {
             area = self.draw_grid_folders(ui, area);
         }
         if self.folder.all.is_empty() {
@@ -176,6 +178,7 @@ impl CernoApp {
             deleted: self.is_deleted(path),
             pair: self.pair_note(path),
             marked: self.is_pinned(path),
+            selected: self.is_selected(path),
             cloud: self.cloud.contains(path),
         }
     }
@@ -205,8 +208,9 @@ impl CernoApp {
         if let Some(index) = strip.clicked
             && self.edits.session.is_none()
         {
-            self.click(
+            self.cell_click(
                 &ctx,
+                index,
                 Command::GoTo {
                     index,
                     direction: 1,
@@ -266,9 +270,9 @@ impl CernoApp {
             return;
         }
         if let Some(index) = out.opened {
-            self.click(&ctx, Command::OpenFromGrid(index));
+            self.cell_click(&ctx, index, Command::OpenFromGrid(index));
         } else if let Some(index) = out.clicked {
-            self.click(&ctx, Command::PickInGrid(index));
+            self.cell_click(&ctx, index, Command::PickInGrid(index));
         }
     }
 
@@ -293,6 +297,7 @@ impl CernoApp {
         rect: Rect,
         details_rect: Option<Rect>,
         toolbar: bool,
+        frames: &[crate::ui::viewer::Frame],
     ) {
         let ctx = ui.ctx().clone();
         let Some(path) = self.view.get(self.current).cloned() else {
@@ -366,6 +371,7 @@ impl CernoApp {
             filtered: (!toolbar && self.options.is_filtered()).then(|| self.library_total()),
             filter_aside: self.browse.filter_aside.is_some(),
             unsaved: self.unsaved_count(),
+            selected: (self.selected_shown().len(), self.selected_hidden()),
             panels: info_bar::Panels {
                 side_bar: self.side_bar_shown(),
                 toolbar: self.bars.toolbar,
@@ -403,6 +409,9 @@ impl CernoApp {
         if out.show_unsaved {
             self.show_unsaved();
         }
+        if out.clear_selection {
+            self.click(&ctx, Command::ClearSelection);
+        }
         let Some(rect) = details_rect else {
             // The panel is closed: a comment still being typed is written now.
             self.commit_comment();
@@ -412,9 +421,16 @@ impl CernoApp {
         if let Some(tab) = details::tabs(ui, tabs, self.bars.details_tab) {
             self.click(&ctx, Command::DetailsTab(tab));
         }
-        if self.bars.details_tab == DetailsTab::Description {
-            self.draw_description(ui, body, &path, image.as_deref());
-            return;
+        match self.bars.details_tab {
+            DetailsTab::Description => {
+                self.draw_description(ui, body, &path, image.as_deref());
+                return;
+            }
+            DetailsTab::Edit => {
+                self.draw_edit_tab(ui, body, frames);
+                return;
+            }
+            DetailsTab::Values => {}
         }
         let status = self.analyzer.status();
         let video = library::format_of(&path) == Some(library::Format::Video);
@@ -498,6 +514,7 @@ impl CernoApp {
                 .map(|(label, tooltip)| (label.as_str(), tooltip.as_str())),
             cameras: &cameras,
             camera: camera.as_deref(),
+            has_selection: self.has_selection(),
         };
         let mut options = self.options;
         let cursor = self.filter_cursor();
@@ -510,6 +527,9 @@ impl CernoApp {
         }
         if out.toggle_similar {
             self.click(&ctx, Command::Similar);
+        }
+        if out.toggle_selected {
+            self.toggle_selected_filter(&ctx);
         }
         if out.refresh {
             self.click(&ctx, Command::RefreshOrder);

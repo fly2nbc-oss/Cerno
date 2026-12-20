@@ -275,6 +275,12 @@ pub fn check(painter: &Painter, center: Pos2, size: f32, color: Color32) {
     glyph(painter, center, icon::CHECK, size, color);
 }
 
+/// The selection's mark (CER-89): a tick in a filled circle, `fill` the circle, `ink` the tick.
+pub fn selected_mark(painter: &Painter, center: Pos2, fill: Color32, ink: Color32) {
+    painter.circle_filled(center, 8.0, fill);
+    glyph(painter, center, icon::CHECK, INLINE - 1.0, ink);
+}
+
 /// A cross: close a card, clear the filters.
 pub fn close(painter: &Painter, center: Pos2, size: f32, color: Color32) {
     glyph(painter, center, icon::X, size, color);

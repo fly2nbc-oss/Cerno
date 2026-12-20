@@ -519,6 +519,7 @@ mod tests {
             deleted: false,
             pair: None,
             marked: false,
+            selected: false,
             cloud: false,
         }
     }

@@ -84,6 +84,8 @@ pub enum Placement {
     /// Right of a row of the menu bar, its top at the row's (moved up when the window ends
     /// first).
     Beside(Rect),
+    /// Left of a row of the details panel's *Edit* tab (CER-89), towards the photo.
+    Before(Rect),
     /// Centred over this area: the photo (`E`).
     Over(Rect),
     /// Below a box of the filter bar, its left edge at the box's (the filter mode's lists).
@@ -146,6 +148,7 @@ pub fn show<A: Copy>(
     let width = list_width(ctx, rows);
     let (left, top) = match placement {
         Placement::Beside(row) => (row.right() + 4.0, row.top() - 4.0),
+        Placement::Before(row) => (row.left() - width - 4.0, row.top() - 4.0),
         Placement::Over(area) => (
             area.center().x - width / 2.0,
             area.center().y - height / 2.0,

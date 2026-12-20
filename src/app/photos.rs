@@ -42,6 +42,8 @@ pub(super) struct Viewer {
     pub(super) grid: bool,
     /// Its cell size, an index into `grid::STEPS`.
     pub(super) grid_step: usize,
+    /// The scene view's cell size, kept apart from the grid's (CER-89).
+    pub(super) scene_step: usize,
     /// The photo the grid last scrolled to: another current photo scrolls it into view.
     pub(super) grid_shown: Option<usize>,
     /// Columns and cells per page of the last drawn grid, for `↑`/`↓` and Page Up / Down.
@@ -66,12 +68,44 @@ impl Default for Viewer {
             overlay: overlay::Mode::Off,
             grid: false,
             grid_step: crate::ui::grid::DEFAULT_STEP,
+            scene_step: crate::ui::grid::DEFAULT_STEP,
             grid_shown: None,
             grid_columns: 1,
             grid_page: 1,
             scenes: false,
             scene_state: super::scenes::SceneState::default(),
             faces: super::faces::Faces::default(),
+        }
+    }
+}
+
+/// The settings with the grid's and the scene view's cell sizes, each an index into
+/// `ui::grid::STEPS` (CER-89: kept for the whole program, each view its own).
+pub(super) const GRID_STEP: &str = "grid_step";
+pub(super) const SCENE_STEP: &str = "scene_step";
+
+impl Viewer {
+    /// The cell sizes saved last; an unknown value is the default size.
+    pub(super) fn restore(db: &crate::db::Db) -> Self {
+        let step = |key: &str| {
+            db.setting(key)
+                .and_then(|step| step.parse::<usize>().ok())
+                .filter(|&step| step < crate::ui::grid::STEPS.len())
+                .unwrap_or(crate::ui::grid::DEFAULT_STEP)
+        };
+        Self {
+            grid_step: step(GRID_STEP),
+            scene_step: step(SCENE_STEP),
+            ..Self::default()
+        }
+    }
+
+    /// The cell size of the view shown: the scenes' while they show, else the grid's.
+    pub(super) fn cell_step(&self) -> usize {
+        if self.scenes {
+            self.scene_step
+        } else {
+            self.grid_step
         }
     }
 }
@@ -370,10 +404,29 @@ impl CernoApp {
         }
     }
 
-    /// `+`/`−` or Ctrl + wheel in the grid: the cell size, a step at a time.
+    /// `+`/`−` or Ctrl + wheel in the grid or the scenes: the cell size, a step at a time.
     pub(super) fn resize_grid(&mut self, steps: i32) {
         let last = crate::ui::grid::STEPS.len() as i32 - 1;
-        self.viewer.grid_step = (self.viewer.grid_step as i32 + steps).clamp(0, last) as usize;
+        let step = (self.viewer.cell_step() as i32 + steps).clamp(0, last) as usize;
+        self.set_grid_step(step);
+    }
+
+    /// The folder bar's size buttons (CER-89): cell size `step` of `ui::grid::STEPS` for the
+    /// view shown – the grid and the scenes each keep their own –, saved only when it changed
+    /// (the wheel runs into the ends).
+    pub(super) fn set_grid_step(&mut self, step: usize) {
+        let step = step.min(crate::ui::grid::STEPS.len() - 1);
+        if step == self.viewer.cell_step() {
+            return;
+        }
+        let key = if self.viewer.scenes {
+            self.viewer.scene_step = step;
+            SCENE_STEP
+        } else {
+            self.viewer.grid_step = step;
+            GRID_STEP
+        };
+        self.db.put_setting(key, &step.to_string());
         // The cursor stays in view at the new size.
         self.viewer.grid_shown = None;
     }

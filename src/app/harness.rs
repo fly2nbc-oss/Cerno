@@ -156,6 +156,19 @@ impl Harness {
         self.frame(Vec::new());
     }
 
+    /// A click at `at`: the pointer moves there, presses, lets go – a frame each.
+    pub(super) fn click_at(&mut self, at: egui::Pos2) {
+        let button = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(at)]);
+        self.frame(vec![button(true)]);
+        self.frame(vec![button(false)]);
+    }
+
     /// One key with these modifiers, pressed and released in one frame.
     pub(super) fn press(&mut self, key: Key, modifiers: Modifiers) {
         self.frame(presses(&[(key, modifiers)]));
@@ -884,6 +897,95 @@ mod tests {
         assert!(!h.app.bars.side_bar);
     }
 
+    /// The details panel's tabs are *Values | Edit | Description* (CER-89): `Ctrl+Tab` reaches
+    /// *Edit*, whose rows act on the photo shown like the menu's did and take no key.
+    #[test]
+    fn the_edit_tab_acts_on_the_photo() {
+        use crate::ui::details::{DetailsTab, TABS_HEIGHT};
+        let mut h = Harness::new(3);
+        h.settle();
+        h.press(Key::Tab, NONE);
+        h.press(Key::Tab, Modifiers::COMMAND);
+        assert_eq!(h.app.bars.details_tab, DetailsTab::Edit);
+        assert_eq!(h.app.db.setting("details_tab").as_deref(), Some("edit"));
+        h.settle();
+        let panel = h.app.layout(h.window()).details.expect("the details panel");
+        // Below the tabs: 4 px, the stars (a label over their segments, 56), the colours (28),
+        // then *Reject*.
+        let reject = pos2(
+            panel.center().x,
+            panel.top() + TABS_HEIGHT + 4.0 + 56.0 + 28.0 + 14.0,
+        );
+        h.click_at(reject);
+        assert_eq!(h.rating_of(0), Some(Rating::Rejected));
+        assert!(
+            h.ctx.memory(|m| m.focused().is_none()),
+            "a click takes no egui focus"
+        );
+        h.press(Key::ArrowRight, NONE);
+        assert_eq!(h.app.current, 1, "the tab takes no key");
+        h.press(Key::Tab, Modifiers::COMMAND);
+        assert_eq!(h.app.bars.details_tab, DetailsTab::Description);
+    }
+
+    /// The left bar's tabs are *Folders | Menu*, and *Open folder* is the folder tab's first
+    /// line (CER-89); the menu starts with *Visible photos*.
+    #[test]
+    fn the_folder_tab_comes_first_and_opens_folders() {
+        use crate::ui::folders::Tab;
+        assert_eq!(Tab::ALL, [Tab::Folders, Tab::Menu]);
+        let mut h = Harness::new(1);
+        h.settle();
+        let bar = h.app.side_bar_content();
+        assert!(bar.top.is_empty(), "no Open folder in the menu");
+        assert_eq!(
+            bar.sections.first().map(|s| s.id),
+            Some(super::super::menu::VISIBLE)
+        );
+        assert!(!h.app.edit_tab_content().top.is_empty());
+    }
+
+    /// The grid and the scenes each keep their cell size (CER-89): the folder bar's buttons
+    /// and `Ctrl` + wheel set the size of the view shown, the index keeps both, the next
+    /// start takes them.
+    #[test]
+    fn the_cell_sizes_are_kept_apart() {
+        use super::super::photos::{GRID_STEP, SCENE_STEP, Viewer};
+        use crate::ui::grid::DEFAULT_STEP;
+        let mut h = Harness::new(3);
+        h.settle();
+        assert_eq!(h.app.viewer.grid_step, DEFAULT_STEP);
+        h.press(Key::F6, NONE);
+        h.settle();
+        let area = h.app.layout(h.window()).area;
+        let bar = Rect::from_min_size(area.min, vec2(area.width(), crate::ui::folders::BAR));
+        h.click_at(crate::ui::folders::size_centre(bar, 2));
+        assert_eq!(h.app.viewer.grid_step, 2);
+        assert_eq!(
+            h.app.viewer.scene_step, DEFAULT_STEP,
+            "the scenes keep theirs"
+        );
+        assert_eq!(h.app.db.setting(GRID_STEP).as_deref(), Some("2"));
+        // The scene view shows the same bar, with its own size.
+        h.press(Key::F7, NONE);
+        h.settle();
+        assert_eq!(h.app.viewer.cell_step(), DEFAULT_STEP);
+        h.click_at(crate::ui::folders::size_centre(bar, 0));
+        assert_eq!(h.app.viewer.scene_step, 0);
+        assert_eq!(h.app.viewer.grid_step, 2, "the grid keeps its own");
+        assert_eq!(h.app.db.setting(SCENE_STEP).as_deref(), Some("0"));
+        h.app.resize_grid(-1);
+        assert_eq!(h.app.viewer.scene_step, 0, "the smallest stays");
+        let next = Viewer::restore(&h.app.db);
+        assert_eq!((next.grid_step, next.scene_step), (2, 0));
+        h.app.db.put_setting(GRID_STEP, "9");
+        assert_eq!(
+            Viewer::restore(&h.app.db).grid_step,
+            DEFAULT_STEP,
+            "an unknown size is the default"
+        );
+    }
+
     /// `F9` shows the left bar on its folder tab, `F10` on its menu tab; each again hides it.
     /// `Ctrl+F9` is the folder mode: the frame starts on the open folder, the arrows move it
     /// and the photo's keys rest, `Enter` opens the folder and ends the mode, `Alt+↑` opens
@@ -1305,6 +1407,89 @@ mod tests {
         h.press(Key::ArrowRight, NONE);
         assert_eq!(h.app.current, 0, "the photo stays");
         assert_eq!(h.app.filter_mode.cursor, Some(Slot::Camera));
+    }
+
+    /// The selection (CER-89): `S` selects without moving, `Shift+S` selects and moves on,
+    /// `Ctrl` + click and `Shift` + click leave the current photo where it is, the actions on
+    /// many take the selected photos shown, the box shows only them, and `Esc` – last in its
+    /// chain – lets them go with the box.
+    #[test]
+    fn the_selection_picks_what_the_actions_on_many_take() {
+        let mut h = Harness::new(6);
+        h.app.marks.auto_advance = true;
+        h.settle();
+        let name = |h: &Harness, i: usize| h.dir.join(format!("IMG_{i}.jpg"));
+        assert_eq!(
+            h.app.bulk_targets().len(),
+            6,
+            "nothing selected: every photo shown"
+        );
+        h.press(Key::S, NONE);
+        assert_eq!(h.app.current, 0, "S never moves on, auto advance or not");
+        assert!(h.app.is_selected(&name(&h, 1)));
+        h.press(Key::S, Modifiers::SHIFT);
+        assert_eq!(h.app.current, 1, "Shift+S: selected (already) and on");
+        assert!(h.app.is_selected(&name(&h, 1)));
+        // Ctrl + click: one cell in or out; Shift + click: from the last one; the cursor stays.
+        let ctx = h.ctx.clone();
+        h.app.click(
+            &ctx,
+            Command::SelectAt {
+                index: 1,
+                range: false,
+            },
+        );
+        assert!(h.app.is_selected(&name(&h, 2)));
+        h.app.click(
+            &ctx,
+            Command::SelectAt {
+                index: 1,
+                range: false,
+            },
+        );
+        assert!(!h.app.is_selected(&name(&h, 2)));
+        h.app.click(
+            &ctx,
+            Command::SelectAt {
+                index: 4,
+                range: true,
+            },
+        );
+        assert_eq!(h.app.current, 1, "the current photo stays");
+        assert_eq!(
+            h.app.bulk_targets(),
+            [1, 2, 3, 4, 5].map(|i| name(&h, i)),
+            "from the photo clicked last to this one, in the view's order"
+        );
+        assert_eq!(h.app.selected_hidden(), 0);
+        // The box: only the selected photos; the current one stays current.
+        h.app.toggle_selected_filter(&ctx);
+        assert_eq!(h.app.view.len(), 5);
+        assert_eq!(h.app.view.get(h.app.current), Some(&name(&h, 2)));
+        // `Esc` lets every photo go and the box with them.
+        h.press(Key::Escape, NONE);
+        assert!(!h.app.has_selection());
+        assert!(!h.app.options.selected);
+        assert_eq!(h.app.view.len(), 6);
+        // `Ctrl+A`: every photo shown – and nothing else (no compare `A`).
+        h.press(Key::A, Modifiers::COMMAND);
+        assert_eq!(h.app.bulk_targets().len(), 6);
+        assert!(h.app.marks.ratings.is_empty(), "nothing rejected");
+    }
+
+    /// A photo hidden by a filter stays selected but is no target: the rows say how many.
+    #[test]
+    fn hidden_selected_photos_are_counted_and_left_alone() {
+        let mut h = Harness::new(3);
+        h.settle();
+        h.app.click(&h.ctx.clone(), Command::SelectAll);
+        h.app.options.filter.set(FilterKind::Rejected, true);
+        h.press(Key::X, NONE);
+        h.app.rebuild_view(&h.ctx.clone(), None);
+        assert_eq!(h.app.view.len(), 1);
+        assert_eq!(h.app.selected_shown().len(), 1);
+        assert_eq!(h.app.selected_hidden(), 2);
+        assert_eq!(h.app.bulk_targets().len(), 1);
     }
 
     /// `V` marks in Cerno alone, `Shift+V` marks and moves on (a marked photo is only passed),

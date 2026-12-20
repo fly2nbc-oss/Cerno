@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Thumbnail sizes above the grid and the scenes** – three buttons at the right end of the folder row set small, medium or large thumbnails; `Ctrl` + mouse wheel still works. The grid and the scene view each keep their own size, and both come back at the next start. The folder row now also shows above the scene view (`F7`).
+- **Select photos for copy, move, delete and rename** – `Ctrl` + click selects a photo in the grid, the scenes or the filmstrip (again: lets it go), `Shift` + click selects a range, `S` the photo shown (`Shift+S` and on to the next), `Ctrl+A` every photo shown. While photos are selected, *Copy*, *Move*, *Delete* and *Rename* in *Visible photos* take only them and say so; selected photos a filter hides are left alone and counted. The info bar shows how many are selected, the filter bar has a *Selected* box, *Pin selection* pins them all. The selection is saved nowhere: `Esc` or a click on its count clears it, and it ends when another folder opens.
+
+### Changed
+
+- **What acts on the photo shown moved to the details panel** – its tabs are *Values | Edit | Description*; *Edit* holds the stars, colour, reject, pin, compare, crop and straighten, turns, undo, edit elsewhere, rename, show in Explorer, camera time and delete that were the menu's *This photo*. `Ctrl+Tab` reaches it like the other tabs.
+- **The left bar shows *Folders | Menu*** – folders first, and *Open folder* is the folder tab's first line. The menu keeps *Visible photos*, *View* and *Settings*.
+
 ## [1.19.0] – 2026-12-20
 
 Folders at hand: a folder tree in the left bar and the subfolders above the grid, the mouse wheel by whole rows, and `I` for *About*.

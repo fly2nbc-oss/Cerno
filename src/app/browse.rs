@@ -341,6 +341,15 @@ impl CernoApp {
         });
         let scan_time = started.elapsed();
         let paths = Arc::new(paths);
+        // The selection lasts while its folder is open (CER-89, E3): another folder or the
+        // collection ends it, the same one opened again (`Ctrl+U`, a switch) keeps what is
+        // still there.
+        if dir != self.folder.dir || collection != self.folder.collection {
+            self.selection.clear();
+            self.options.selected = false;
+        } else {
+            self.selection.retain(&paths);
+        }
         self.folder.all_index = index_of(&paths);
         self.folder.pairs = pairs;
         self.folder.all = paths;
@@ -786,12 +795,14 @@ impl CernoApp {
         let listed = self.is_listed(path);
         let tagged = self.is_tagged(path);
         let pinned = self.is_pinned(path);
+        let selected = self.is_selected(path);
         let Some(known) = self.board.get(path) else {
-            return (deleted || listed || tagged || pinned).then(|| Facts {
+            return (deleted || listed || tagged || pinned || selected).then(|| Facts {
                 deleted,
                 listed,
                 tagged,
                 pinned,
+                selected,
                 ..Facts::default()
             });
         };
@@ -811,6 +822,7 @@ impl CernoApp {
             listed,
             tagged,
             pinned,
+            selected,
         })
     }
 

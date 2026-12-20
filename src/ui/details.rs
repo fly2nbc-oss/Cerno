@@ -51,17 +51,19 @@ impl DetailsMode {
     }
 }
 
-/// What the panel shows: the analysis values or the photo's comment and keywords (`Ctrl+Tab`
-/// steps between them). Its faces are `F8`'s grid over the photo – the faces tab is gone since
+/// What the panel shows: the analysis values, what acts on the photo (*Edit*, CER-89) or the
+/// photo's comment and keywords (`Ctrl+Tab` steps between them). Its faces are `F8`'s grid over the photo – the faces tab is gone since
 /// 1.10, a saved `faces` opens the values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DetailsTab {
     Values,
+    /// What acts on the photo shown: the rows that were the menu's *This photo* (CER-89).
+    Edit,
     Description,
 }
 
 impl DetailsTab {
-    pub const ALL: [Self; 2] = [Self::Values, Self::Description];
+    pub const ALL: [Self; 3] = [Self::Values, Self::Edit, Self::Description];
 
     /// The tab to the right (`Ctrl+Tab`), from the last one round to the first.
     pub fn next(self) -> Self {
@@ -78,6 +80,7 @@ impl DetailsTab {
     pub fn id(self) -> &'static str {
         match self {
             Self::Values => "values",
+            Self::Edit => "edit",
             Self::Description => "description",
         }
     }
@@ -98,7 +101,11 @@ pub fn tabs(ui: &mut Ui, rect: Rect, current: DetailsTab) -> Option<DetailsTab> 
     let line = Stroke::new(1.0, tokens::LINE);
     painter.vline(rect.left() + 0.5, rect.y_range(), line);
     painter.hline(rect.x_range(), rect.bottom() - 0.5, line);
-    let labels = [t.tab_values, t.tab_description];
+    let labels = DetailsTab::ALL.map(|tab| match tab {
+        DetailsTab::Values => t.tab_values,
+        DetailsTab::Edit => t.tab_edit,
+        DetailsTab::Description => t.tab_description,
+    });
     let index = DetailsTab::ALL
         .iter()
         .position(|tab| *tab == current)
@@ -953,12 +960,13 @@ pub fn model_note(state: &ModelState) -> String {
 mod tests {
     use super::*;
 
-    /// `Ctrl+Tab` goes round the two tabs, `Ctrl+Shift+Tab` back; the faces tab's saved id
+    /// `Ctrl+Tab` goes round the three tabs, `Ctrl+Shift+Tab` back; the faces tab's saved id
     /// opens none (the values show).
     #[test]
     fn the_tabs_go_round() {
         use DetailsTab::*;
-        assert_eq!(Values.next(), Description);
+        assert_eq!(Values.next(), Edit);
+        assert_eq!(Edit.next(), Description);
         assert_eq!(Description.next(), Values);
         assert_eq!(Values.prev(), Description);
         for tab in DetailsTab::ALL {
@@ -966,6 +974,30 @@ mod tests {
             assert_eq!(DetailsTab::from_id(tab.id()), Some(tab));
         }
         assert_eq!(DetailsTab::from_id("faces"), None);
+    }
+
+    /// The three tab labels fit a third of the panel in every language (CER-89).
+    #[test]
+    fn the_tab_labels_fit() {
+        let ctx = crate::theme::test_context();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            let painter = ui.painter();
+            for lang in crate::i18n::Lang::ALL {
+                let t = lang.texts();
+                for label in [t.tab_values, t.tab_edit, t.tab_description] {
+                    let width = painter
+                        .layout_no_wrap(
+                            label.to_owned(),
+                            crate::theme::strong(text::BODY),
+                            tokens::TEXT,
+                        )
+                        .size()
+                        .x;
+                    assert!(width * 1.05 < WIDTH / 3.0 - 12.0, "{label}: {width}");
+                }
+            }
+        });
+        output.textures_delta.clear();
     }
     use crate::analysis::TasteStatus;
     use eframe::egui::{

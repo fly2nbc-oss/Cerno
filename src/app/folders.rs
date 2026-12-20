@@ -289,6 +289,9 @@ impl CernoApp {
         {
             self.folder_tab.frame = spot_at(row, &recent, &lines);
         }
+        if out.open_folder {
+            self.click(&ctx, Command::Open);
+        }
         if let Some(path) = out.toggle {
             self.tree().toggle(&path);
         }
@@ -302,9 +305,9 @@ impl CernoApp {
         }
     }
 
-    /// The folder bar over the grid (CER-88): one level up and the open folder's subfolders.
-    /// Returns what is left of `rect` for the photos; no open folder (the pinned photos of
-    /// every folder), no bar.
+    /// The folder bar over the grid and the scenes (CER-88, CER-89): one level up, the open
+    /// folder's subfolders and the cell sizes. Returns what is left of `rect` for the photos;
+    /// no open folder (the pinned photos of every folder), no bar.
     pub(super) fn draw_grid_folders(&mut self, ui: &mut egui::Ui, rect: Rect) -> Rect {
         let Some(dir) = self.open_dir() else {
             return rect;
@@ -316,13 +319,18 @@ impl CernoApp {
         if tree.reading() {
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
+        // A drive without subfolders keeps the bar too: the sizes are on it (CER-89).
         let parent = dir.parent();
-        if parent.is_none() && children.as_ref().is_some_and(Vec::is_empty) {
-            return rect;
-        }
         let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + tab_ui::BAR);
         self.folder_tab.bar_bottom = Some(bar.bottom());
-        let click = tab_ui::grid_bar(ui, bar, parent, children.as_deref().unwrap_or_default());
+        let step = (!self.folder.all.is_empty()).then_some(self.viewer.cell_step());
+        let click = tab_ui::grid_bar(
+            ui,
+            bar,
+            parent,
+            children.as_deref().unwrap_or_default(),
+            step,
+        );
         let covered = self.layer.is_help() || self.layer.is_list();
         match click {
             _ if covered => {}
@@ -333,6 +341,10 @@ impl CernoApp {
             }
             Some(tab_ui::BarClick::More) if !self.folders_shown() => {
                 self.show_left_tab(Tab::Folders);
+            }
+            Some(tab_ui::BarClick::Size(step)) => {
+                let ctx = ui.ctx().clone();
+                self.click(&ctx, Command::SetGridStep(step));
             }
             Some(tab_ui::BarClick::More) | None => {}
         }

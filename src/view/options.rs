@@ -129,6 +129,9 @@ pub struct ViewOptions {
     /// Only the photos of one camera – a model, or one body of it (the filter bar's camera
     /// box, `camera_entries`). Never saved: the cameras are this folder's.
     pub camera: Option<CameraPick>,
+    /// Only the selected photos (`Facts::selected`, `app::selection`). Never saved: the
+    /// selection lasts while the folder is open.
+    pub selected: bool,
 }
 
 impl Default for ViewOptions {
@@ -143,6 +146,7 @@ impl Default for ViewOptions {
             name_list: false,
             keywords: false,
             camera: None,
+            selected: false,
         }
     }
 }

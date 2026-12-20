@@ -39,6 +39,8 @@ pub(super) enum Action {
     Activate,
     /// A marking key: `0`–`5`, `6`–`9`, `X` tick their box, and the frame goes there.
     Tick(FilterKind),
+    /// `S`: the selection's box (CER-89), and the frame goes there.
+    TickSelection,
     /// `Del`: *Show all* – every filter off, the sort stays.
     ShowAll,
     /// `Esc`: a deletion counting down comes back first, as everywhere; else the mode ends.
@@ -152,6 +154,11 @@ impl CernoApp {
                     self.filter_mode.scroll = true;
                     self.activate_slot(ctx, Slot::Filter(kind));
                 }
+                Action::TickSelection => {
+                    self.filter_mode.cursor = Some(Slot::Selected);
+                    self.filter_mode.scroll = true;
+                    self.activate_slot(ctx, Slot::Selected);
+                }
                 Action::ShowAll => {
                     if self.options.is_filtered() {
                         self.change_options(ctx, |options| options.clear_filters());
@@ -206,6 +213,7 @@ impl CernoApp {
             }
             Slot::Filter(kind) => self.change_options(ctx, |o| o.toggle_filter(kind)),
             Slot::Similar => self.toggle_similar(ctx),
+            Slot::Selected => self.toggle_selected_filter(ctx),
             Slot::NameList => self.change_options(ctx, |o| o.name_list = false),
             // The keyword chip opens its card: the pick can be changed there, and an empty
             // pick ends the filter.
@@ -287,6 +295,7 @@ impl CernoApp {
             Slot::WithoutRejected => t.filter_hide_rejected.to_owned(),
             Slot::Filter(kind) => kind.label(),
             Slot::Similar => t.filter_similar.to_owned(),
+            Slot::Selected => t.filter_selected.to_owned(),
             Slot::NameList => self
                 .name_list
                 .counts()

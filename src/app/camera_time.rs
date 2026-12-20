@@ -1,5 +1,5 @@
 //! Camera clocks set right: the offsets of the open folder (`Db::camera_offsets`, added to
-//! the capture time in `facts`), *This photo ▸ Match right camera to left* in compare mode and
+//! the capture time in `facts`), *Details ▸ Edit ▸ Match right camera to left* in compare mode and
 //! the card *Visible photos ▸ Camera time …*. Only the index changes, never a file.
 
 use std::collections::HashMap;

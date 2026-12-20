@@ -193,7 +193,7 @@ pub static TEXTS: Texts = Texts {
     top_tooltip: "Photos, videos or both – or only the best photos, by your stars (else the prediction), aesthetics and sharpness, the best of each series first. Rejected and blurry photos and duplicates don't count. The choice stays until a filter changes or you choose Refresh order. Nothing in the photos changes.",
     bulk_delete_top: "Not with Top – these are the best photos",
     filter_similar: "≈ Similar",
-    filter_mode_hint: "←/→ choose · Space: tick or open · 0–9, X, V tick · Backspace: show all · Esc: done",
+    filter_mode_hint: "←/→ choose · Space: tick or open · 0–9, X, V, S tick · Backspace: show all · Esc: done",
     folder_mode_hint: "↑/↓ choose · →/← unfold/fold · Enter: open · Alt+↑: parent folder · Esc: done",
     filter_mode_name: "Filters with the keyboard",
     filter_similar_to: |name| format!("≈ like {name}"),
@@ -246,6 +246,34 @@ pub static TEXTS: Texts = Texts {
     },
     bulk_delete: |n| format!("Delete ({n} {})", if n == 1 { "photo" } else { "photos" }),
     bulk_delete_hint: "Every photo the filter shows now. After 5 seconds they move into the hidden .originals folder beside them – nothing is deleted for good, Esc brings them back.",
+    filter_selected: "Selected",
+    selection_hint: "Ctrl+click selects a photo or lets it go, Shift+click a range, S the current photo, Ctrl+A every photo shown. While photos are selected, copy, move, delete and rename take only them. The selection lasts until another folder is opened; it is saved nowhere.",
+    selection_none: "No photos selected",
+    selection_cleared: "Selection cleared",
+    selection_deleted: "A deleted photo can't be selected",
+    selection_clear_tooltip: "Click or Esc clears the selection",
+    sel_copy: "Copy selection to …",
+    sel_move: "Move selection to …",
+    sel_delete: "Delete selection",
+    sel_rename: "Rename selection …",
+    sel_bulk_hint: "The selected photos the filter shows. Selected ones it hides are left alone. Without a selection the row takes every photo shown.",
+    cmd_select_all: "Select all shown",
+    cmd_clear_selection: "Clear selection",
+    cmd_pin_selection: "Pin selection",
+    selected_count: |n, hidden| {
+        if hidden == 0 {
+            format!("{n} selected")
+        } else {
+            format!("{n} selected · {hidden} hidden")
+        }
+    },
+    selection_pinned: |n| {
+        if n == 1 {
+            "1 photo pinned".to_owned()
+        } else {
+            format!("{n} photos pinned")
+        }
+    },
     delete_rejected_hint: "Every rejected photo in the folder, also those the filter hides now. After 5 seconds they move into the hidden .originals folder – nothing is deleted for good.",
     bulk_restore: |n| format!("Put back ({n} {})", if n == 1 { "photo" } else { "photos" }),
     bulk_restore_hint: "Every deleted photo the filter shows goes back into its folder. When its name is taken there it gets a number – nothing is overwritten.",
@@ -385,7 +413,6 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Not opened: {err}"),
     menu_language: "Language",
     menu_models: "Models & data",
-    menu_this_photo: "This photo",
     menu_visible: "Photos on screen",
     menu_settings: "Settings",
     label_none: "No colour",
@@ -514,6 +541,12 @@ pub static TEXTS: Texts = Texts {
     camera_only_this: "Show only this camera's photos",
     camera_show_all: "Show all cameras again",
     tab_values: "Values",
+    tab_edit: "Edit",
+    grid_size_small: "Small thumbnails",
+    grid_size_medium: "Medium thumbnails",
+    grid_size_large: "Large thumbnails",
+    grid_size_wheel: "Ctrl+mouse wheel changes the size too",
+    grid_size_none: "There are no photos in this folder",
     tab_description: "Description",
     tab_menu: "Menu",
     tab_folders: "Folders",
@@ -748,7 +781,7 @@ pub static TEXTS: Texts = Texts {
                 "Sorted by capture time, series stay together, the sharpest photo first.",
                 "C shows two photos side by side; A keeps the left one, D the right one, the other is rejected.",
                 "M shows only photos like the current one.",
-                "Two cameras whose clocks differ: compare two photos taken at the same moment, then This photo › “Match right camera to left”.",
+                "Two cameras whose clocks differ: compare two photos taken at the same moment, then Details panel › Edit › “Match right camera to left”.",
                 "Shift+C shows four photos at once: the frame is the current photo, ↑ ↓ move it a row.",
             ],
         ),
@@ -792,7 +825,7 @@ pub static TEXTS: Texts = Texts {
                 "The mouse wheel over the filmstrip steps through the photos; over the photo it zooms.",
                 "Drop a folder onto the window to open it. Hold → to run through the photos.",
                 "A folder opens again at the photo where you stopped; Home goes to the first. Settings › “Continue at the last photo” switches it off.",
-                "Shift with 0–9, X, V, A or D marks and moves on; with C, Tab or F it does more: four photos, every bar, all photos.",
+                "Shift with 0–9, X, V, S, A or D marks and moves on; with C, Tab or F it does more: four photos, every bar, all photos.",
                 "In the grid (F6) ↑ ↓ move a row, + − change the size, Enter opens the photo.",
                 "In the scenes (F7) every scene starts a new row; PgUp PgDn jump from scene to scene.",
                 "Crop and straighten (R): the wheel or , and . turn the photo, Shift is finer. Draw a frame or move it with the arrows, +/− change its size, A changes the ratio, X turns it landscape/portrait. Enter saves both at once.",
@@ -834,7 +867,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Stars (0: none)"),
                 ("6 – 9", "Red, yellow, green, blue"),
                 ("X", "Reject"),
-                ("V", "Pin – in Cerno only"),
+                ("V, S", "Pin / select – in Cerno only"),
                 ("Alt+V, Ctrl+Shift+V", "Pinned of every folder / unpin all"),
                 ("Shift+…", "Same, then the next photo"),
                 ("Del", "Delete – Esc brings it back"),

@@ -95,11 +95,7 @@ impl CernoApp {
         }
         let current = self.view.get(self.current).cloned();
         let paths: Vec<PathBuf> = if all {
-            self.view
-                .iter()
-                .filter(|path| !self.is_deleted(path))
-                .cloned()
-                .collect()
+            self.bulk_targets()
         } else {
             current.clone().into_iter().collect()
         };

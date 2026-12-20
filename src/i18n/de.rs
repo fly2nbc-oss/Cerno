@@ -187,7 +187,7 @@ pub static TEXTS: Texts = Texts {
     top_tooltip: "Fotos, Videos oder beides – oder nur die besten Fotos, nach deinen Sternen (sonst die Vorhersage), Ästhetik und Schärfe, aus jeder Serie zuerst das beste. Abgelehnte und unscharfe Fotos und Dubletten zählen nicht. Die Auswahl bleibt, bis sich ein Filter ändert oder du „Reihenfolge aktualisieren“ wählst. An den Fotos wird nichts geändert.",
     bulk_delete_top: "Nicht bei „Top“ – das wären die besten Fotos",
     filter_similar: "≈ Ähnliche",
-    filter_mode_hint: "←/→ wählen · Leertaste: an/aus oder öffnen · 0–9, X, V anhaken · Rücktaste: alle zeigen · Esc: fertig",
+    filter_mode_hint: "←/→ wählen · Leertaste: an/aus oder öffnen · 0–9, X, V, S anhaken · Rücktaste: alle zeigen · Esc: fertig",
     folder_mode_hint: "↑/↓ wählen · →/← auf-/zuklappen · Enter: öffnen · Alt+↑: übergeordneter Ordner · Esc: fertig",
     filter_mode_name: "Filter per Tastatur",
     filter_similar_to: |name| format!("≈ wie {name}"),
@@ -240,6 +240,34 @@ pub static TEXTS: Texts = Texts {
     },
     bulk_delete: |n| format!("Löschen ({n} {})", if n == 1 { "Foto" } else { "Fotos" }),
     bulk_delete_hint: "Alle Fotos, die der Filter gerade zeigt. Sie kommen nach 5 Sekunden in den versteckten Ordner .originals neben den Fotos – nichts wird endgültig gelöscht, Esc holt sie zurück.",
+    filter_selected: "Ausgewählt",
+    selection_hint: "Strg+Klick wählt ein Foto aus oder ab, Umschalt+Klick einen Bereich, S das aktuelle Foto, Strg+A alle gezeigten. Solange Fotos ausgewählt sind, nehmen Kopieren, Verschieben, Löschen und Umbenennen nur sie. Die Auswahl gilt, bis ein anderer Ordner geöffnet wird; sie wird nirgends gespeichert.",
+    selection_none: "Keine Fotos ausgewählt",
+    selection_cleared: "Auswahl aufgehoben",
+    selection_deleted: "Ein gelöschtes Foto lässt sich nicht auswählen",
+    selection_clear_tooltip: "Klick oder Esc hebt die Auswahl auf",
+    sel_copy: "Auswahl kopieren nach …",
+    sel_move: "Auswahl verschieben nach …",
+    sel_delete: "Auswahl löschen",
+    sel_rename: "Auswahl umbenennen …",
+    sel_bulk_hint: "Die ausgewählten Fotos, die der Filter zeigt. Ausgewählte, die er ausblendet, bleiben unberührt. Ohne Auswahl nimmt die Zeile alle gezeigten Fotos.",
+    cmd_select_all: "Alle gezeigten auswählen",
+    cmd_clear_selection: "Auswahl aufheben",
+    cmd_pin_selection: "Auswahl vormerken",
+    selected_count: |n, hidden| {
+        if hidden == 0 {
+            format!("{n} ausgewählt")
+        } else {
+            format!("{n} ausgewählt · {hidden} ausgeblendet")
+        }
+    },
+    selection_pinned: |n| {
+        if n == 1 {
+            "1 Foto vorgemerkt".to_owned()
+        } else {
+            format!("{n} Fotos vorgemerkt")
+        }
+    },
     delete_rejected_hint: "Alle abgelehnten Fotos des Ordners, auch die, die der Filter gerade ausblendet. Sie kommen nach 5 Sekunden in den versteckten Ordner .originals – nichts wird endgültig gelöscht.",
     bulk_restore: |n| {
         format!(
@@ -384,7 +412,6 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Nicht geöffnet: {err}"),
     menu_language: "Sprache",
     menu_models: "Modelle & Daten",
-    menu_this_photo: "Dieses Foto",
     menu_visible: "Sichtbare Fotos",
     menu_settings: "Einstellungen",
     label_none: "Ohne Farbe",
@@ -519,6 +546,12 @@ pub static TEXTS: Texts = Texts {
     camera_only_this: "Nur Fotos dieser Kamera zeigen",
     camera_show_all: "Wieder alle Kameras zeigen",
     tab_values: "Werte",
+    tab_edit: "Bearbeiten",
+    grid_size_small: "Kleine Vorschaubilder",
+    grid_size_medium: "Mittlere Vorschaubilder",
+    grid_size_large: "Große Vorschaubilder",
+    grid_size_wheel: "Strg+Mausrad ändert die Größe ebenfalls",
+    grid_size_none: "In diesem Ordner gibt es keine Fotos",
     tab_description: "Beschreibung",
     tab_menu: "Menü",
     tab_folders: "Ordner",
@@ -757,7 +790,7 @@ pub static TEXTS: Texts = Texts {
                 "Nach Aufnahmezeit sortiert stehen Serien zusammen, das schärfste Foto zuerst.",
                 "C zeigt zwei Fotos nebeneinander; A behält das linke, D das rechte, das andere wird abgelehnt.",
                 "M zeigt nur Fotos, die dem aktuellen ähneln.",
-                "Zwei Kameras mit verschiedener Uhrzeit: zwei gleichzeitige Fotos vergleichen, dann Dieses Foto › „Rechte Kamera an linke angleichen“.",
+                "Zwei Kameras mit verschiedener Uhrzeit: zwei gleichzeitige Fotos vergleichen, dann Detailansicht › Bearbeiten › „Rechte Kamera an linke angleichen“.",
                 "Umschalt+C zeigt vier Fotos auf einmal: der Rahmen ist das aktuelle Foto, ↑ ↓ rücken ihn eine Reihe.",
             ],
         ),
@@ -801,7 +834,7 @@ pub static TEXTS: Texts = Texts {
                 "Das Mausrad über dem Filmstreifen blättert durch die Fotos, über dem Foto zoomt es.",
                 "Einen Ordner aufs Fenster ziehen öffnet ihn. → gedrückt halten läuft durch die Fotos.",
                 "Ein Ordner öffnet sich wieder beim Foto, bei dem du aufgehört hast; Pos1 springt zum ersten. Einstellungen › „Beim letzten Foto weitermachen“ schaltet das ab.",
-                "Umschalt mit 0–9, X, V, A oder D markiert und geht weiter; mit C, Tab oder F macht es mehr: vier Fotos, alle Leisten, alle Fotos.",
+                "Umschalt mit 0–9, X, V, S, A oder D markiert und geht weiter; mit C, Tab oder F macht es mehr: vier Fotos, alle Leisten, alle Fotos.",
                 "Im Raster (F6) rücken ↑ ↓ eine Reihe, + − ändern die Größe, Enter öffnet das Foto.",
                 "In den Szenen (F7) beginnt jede Szene eine neue Reihe; Bild↑ Bild↓ springen von Szene zu Szene.",
                 "Zuschneiden und ausrichten (R): Mausrad oder , und . drehen das Foto, Umschalt feiner. Rahmen aufziehen oder mit den Pfeilen schieben, +/− ändern die Größe, A wechselt das Format, X dreht Quer/Hoch. Enter speichert beides auf einmal.",
@@ -843,7 +876,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Sterne (0: keine)"),
                 ("6 – 9", "Rot, Gelb, Grün, Blau"),
                 ("X", "Ablehnen"),
-                ("V", "Vormerken – nur in Cerno"),
+                ("V, S", "Vormerken / auswählen – nur in Cerno"),
                 (
                     "Alt+V, Strg+Umschalt+V",
                     "Vorgemerkte aller Ordner / alle aufheben",

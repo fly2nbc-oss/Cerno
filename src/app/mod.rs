@@ -50,6 +50,7 @@ mod pins;
 mod rename;
 mod resume;
 mod scenes;
+mod selection;
 mod target;
 mod undo;
 mod unsaved;
@@ -120,6 +121,9 @@ pub struct CernoApp {
     renaming_records: bool,
     /// Photos marked in Cerno alone (`V`, CER-74), as the index has them.
     pins: std::collections::HashSet<std::path::PathBuf>,
+    /// The photos chosen for the next action on many (`S`, `Ctrl` + click; CER-89): never
+    /// saved, ends with the folder.
+    selection: selection::Selection,
     /// What is shown, after sorting, filtering and hiding pending deletions.
     view: View,
     current: usize,
@@ -242,6 +246,7 @@ impl CernoApp {
         } = parts;
         let updates = update::Updates::new(&db);
         let pins = pins::load(&db);
+        let viewer = photos::Viewer::restore(&db);
         let files = Arc::new(FileLocks::default());
         let thumbs = Arc::new(Thumbs::new(ctx.clone(), Arc::clone(&db)));
         let cloud = Arc::new(crate::cloud::Cloud::default());
@@ -268,6 +273,7 @@ impl CernoApp {
             name_list: false,
             keywords: false,
             camera: None,
+            selected: false,
         };
         let marks = marks::Marks::restore(&db);
         let folder = browse::Folder::restore(&db);
@@ -309,6 +315,7 @@ impl CernoApp {
             camera_time: camera_time::CameraTime::default(),
             renaming_records: false,
             pins,
+            selection: selection::Selection::default(),
             view: View::default(),
             current: 0,
             options,
@@ -317,7 +324,7 @@ impl CernoApp {
             drafts: description::Drafts::default(),
             updates,
             target,
-            viewer: photos::Viewer::default(),
+            viewer,
             bars,
             filter_mode: filter_mode::FilterMode::default(),
             folder_tab: folders::FolderTab::default(),
@@ -441,7 +448,7 @@ impl CernoApp {
             self.draw_filmstrip(ui, rect);
         }
         if let Some(rect) = layout.info {
-            self.draw_info_bar(ui, rect, layout.details, layout.toolbar.is_some());
+            self.draw_info_bar(ui, rect, layout.details, layout.toolbar.is_some(), &frames);
         } else {
             self.draw_corner_buttons(ui, window);
         }

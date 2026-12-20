@@ -48,6 +48,8 @@ pub struct ToolbarInfo<'a> {
     pub cameras: &'a [CameraEntry],
     /// The camera the view is narrowed to, by name, while the camera filter is on.
     pub camera: Option<&'a str>,
+    /// Photos are selected (CER-89): else the *Selected* box is greyed out.
+    pub has_selection: bool,
 }
 
 /// One place of the filter mode's frame, in the bar's reading order: the first box, the
@@ -59,6 +61,8 @@ pub enum Slot {
     Scope,
     Camera,
     WithoutRejected,
+    /// Only the selected photos (CER-89), before the boxes: it picks out by hand.
+    Selected,
     Filter(FilterKind),
     Similar,
     NameList,
@@ -73,7 +77,12 @@ pub enum Slot {
 /// list filters); `keywords`: the keyword chip is (keywords filter); `stale`: *Refresh order*
 /// is.
 pub fn slots(name_list: bool, keywords: bool, stale: bool) -> Vec<Slot> {
-    let mut out = vec![Slot::Scope, Slot::Camera, Slot::WithoutRejected];
+    let mut out = vec![
+        Slot::Scope,
+        Slot::Camera,
+        Slot::WithoutRejected,
+        Slot::Selected,
+    ];
     out.extend(
         FilterKind::GROUPS
             .iter()
@@ -150,6 +159,8 @@ pub struct ToolbarOutput {
     pub download_model: bool,
     /// The "similar" chip was clicked; the app picks the photo it is about (like `M`).
     pub toggle_similar: bool,
+    /// The *Selected* chip was clicked.
+    pub toggle_selected: bool,
     /// The box a click went to: in the filter mode the frame goes there.
     pub clicked: Option<Slot>,
     /// Where the frame's box is: a list opened from the keyboard opens below it.
@@ -235,6 +246,7 @@ pub fn toolbar(
     let mut out = ToolbarOutput::default();
     let mut count_rect = None;
     let mut similar_clicked = false;
+    let mut selected_clicked = false;
     // The right side works on copies: both sides can't borrow `options` at once.
     let mut sort = options.sort;
     let mut clear = false;
@@ -277,6 +289,11 @@ pub fn toolbar(
                                     if without.clicked() {
                                         options.toggle_hide_rejected();
                                     }
+                                    separator(ui);
+                                    let selected =
+                                        selected_chip(ui, options.selected, info.has_selection);
+                                    left.place(ui, Slot::Selected, &selected);
+                                    selected_clicked = selected.clicked();
                                     separator(ui);
                                     for (index, group) in FilterKind::GROUPS.iter().enumerate() {
                                         if index > 0 {
@@ -391,6 +408,7 @@ pub fn toolbar(
     #[cfg(not(test))]
     let _ = count_rect;
     out.toggle_similar = similar_clicked;
+    out.toggle_selected = selected_clicked;
     out.options_changed = *options != before;
     left.merge(right);
     out.clicked = left.clicked;
@@ -681,6 +699,8 @@ enum Face<'a> {
     Incomplete,
     /// A pin: the photos marked in Cerno alone.
     Pinned,
+    /// A tick in a filled circle: the selected photos.
+    Selected,
     /// A word and the reject cross: "without ✕".
     Without(&'a str),
 }
@@ -708,7 +728,8 @@ fn chip_with(ui: &mut Ui, on: bool, face: Face<'_>, enabled: bool) -> Response {
         | Face::Person { .. }
         | Face::Deleted
         | Face::Incomplete
-        | Face::Pinned => None,
+        | Face::Pinned
+        | Face::Selected => None,
     };
     let mark = if matches!(face, Face::Without(_)) {
         MARK_GAP + MARK
@@ -776,6 +797,14 @@ fn chip_with(ui: &mut Ui, on: bool, face: Face<'_>, enabled: bool) -> Response {
         (Face::Pinned, _) => {
             let colour = if on { tokens::TEXT } else { tokens::MUTED };
             icons::pin(painter, rect.center(), 1.0, colour);
+        }
+        (Face::Selected, _) => {
+            let colour = match (on, enabled) {
+                (true, _) => tokens::TEXT,
+                (false, true) => tokens::MUTED,
+                (false, false) => tokens::LINE,
+            };
+            icons::selected_mark(painter, rect.center(), colour, tokens::SURFACE);
         }
         (Face::Text(_) | Face::Without(_), None) => {}
     }
@@ -902,6 +931,19 @@ fn progress(ui: &mut Ui, done: usize, total: usize) {
             ui.label(text);
         },
     );
+}
+
+/// The selection's box (CER-89): greyed out while nothing is selected, unless it is on.
+fn selected_chip(ui: &mut Ui, on: bool, has_selection: bool) -> Response {
+    let t = i18n::t();
+    let enabled = on || has_selection;
+    let tooltip = if enabled {
+        t.selection_hint
+    } else {
+        t.selection_none
+    };
+    chip_with(ui, on, Face::Selected, enabled)
+        .on_hover_text(format!("{} (S)\n{tooltip}", t.filter_selected))
 }
 
 /// "≈ Similar", or "≈ like IMG_0012" while on (a long name shortened, whole in the tooltip).
@@ -1092,6 +1134,7 @@ mod tests {
                         sort_locked: None,
                         cameras,
                         camera,
+                        has_selection: false,
                     };
                     count = toolbar(ui, screen, &mut options, &info, None).count;
                 },
@@ -1182,6 +1225,7 @@ mod tests {
                         sort_locked: None,
                         cameras: &[],
                         camera: None,
+                        has_selection: false,
                     };
                     toolbar(ui, bar, &mut options, &info, None);
                 },
@@ -1262,6 +1306,7 @@ mod tests {
                         sort_locked: None,
                         cameras: &[],
                         camera: None,
+                        has_selection: false,
                     };
                     let out = toolbar(ui, screen, &mut options, &info, None);
                     let count = out.count.expect("the count is drawn");
@@ -1430,6 +1475,7 @@ mod tests {
                             sort_locked: None,
                             cameras,
                             camera: None,
+                            has_selection: false,
                         };
                         toolbar(ui, bar, &mut options, &info, None);
                     },
@@ -1498,12 +1544,17 @@ mod tests {
     fn the_slots_follow_the_bar() {
         let plain = slots(false, false, false);
         assert_eq!(
-            plain[..3],
-            [Slot::Scope, Slot::Camera, Slot::WithoutRejected]
+            plain[..4],
+            [
+                Slot::Scope,
+                Slot::Camera,
+                Slot::WithoutRejected,
+                Slot::Selected
+            ]
         );
-        assert_eq!(plain[3], Slot::Filter(FilterKind::Pinned));
-        assert_eq!(plain[4], Slot::Filter(FilterKind::Rejected));
-        assert_eq!(plain.len(), 3 + FilterKind::ALL.len() + 2);
+        assert_eq!(plain[4], Slot::Filter(FilterKind::Pinned));
+        assert_eq!(plain[5], Slot::Filter(FilterKind::Rejected));
+        assert_eq!(plain.len(), 4 + FilterKind::ALL.len() + 2);
         assert_eq!(plain[plain.len() - 2..], [Slot::Similar, Slot::Sort]);
         let all = slots(true, true, true);
         assert_eq!(
@@ -1585,6 +1636,7 @@ mod tests {
                         sort_locked: None,
                         cameras: &[],
                         camera: None,
+                        has_selection: false,
                     };
                     at = toolbar(ui, screen, &mut options, &info, cursor).cursor_rect;
                 },

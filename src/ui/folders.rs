@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align2, CursorIcon, FontId, Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-    pos2, vec2,
+    Align2, CursorIcon, FontId, Id, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use crate::folders::{Fold, Kind, Line};
@@ -41,15 +41,23 @@ fn indent_step(width: f32, depth: usize) -> f32 {
 /// Height of the tab strip, as the details panel's.
 pub const TABS_HEIGHT: f32 = crate::ui::details::TABS_HEIGHT;
 
-/// The left bar's two tabs.
+/// The left bar's two tabs, folders first (CER-89).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Menu,
     Folders,
+    Menu,
 }
 
 impl Tab {
-    pub const ALL: [Self; 2] = [Self::Menu, Self::Folders];
+    pub const ALL: [Self; 2] = [Self::Folders, Self::Menu];
+
+    fn label(self) -> &'static str {
+        let t = i18n::t();
+        match self {
+            Self::Folders => t.tab_folders,
+            Self::Menu => t.tab_menu,
+        }
+    }
 
     /// For the settings.
     pub fn id(self) -> &'static str {
@@ -66,7 +74,6 @@ impl Tab {
 
 /// The tab strip at the top of the left bar. Returns another tab when it was clicked.
 pub fn tabs(ui: &mut Ui, rect: Rect, current: Tab) -> Option<Tab> {
-    let t = i18n::t();
     let painter = ui.painter().with_clip_rect(rect);
     painter.rect_filled(rect, 0.0, tokens::SURFACE);
     let line = Stroke::new(1.0, tokens::LINE);
@@ -76,7 +83,7 @@ pub fn tabs(ui: &mut Ui, rect: Rect, current: Tab) -> Option<Tab> {
     crate::ui::tabs::strip(
         ui,
         rect,
-        &[t.tab_menu, t.tab_folders],
+        &Tab::ALL.map(Tab::label),
         index,
         Id::unique("left-bar-tab"),
         crate::ui::tabs::Widths::Equal,
@@ -110,7 +117,13 @@ pub struct Output {
     pub toggle: Option<PathBuf>,
     /// The row a click hit: the folder mode's frame goes there.
     pub row: Option<usize>,
+    /// *Open folder* (CER-89: from the menu to the top of this tab).
+    pub open_folder: bool,
 }
+
+/// The fixed line over the rows: *Open folder*, the way the menu drew it. It is no row of the
+/// folder mode, whose frame counts the recent folders and the tree only.
+const OPEN_ROW: f32 = 36.0;
 
 /// Draws the folder tab into `rect`.
 pub fn draw(ui: &mut Ui, rect: Rect, shown: &Shown<'_>) -> Output {
@@ -120,6 +133,28 @@ pub fn draw(ui: &mut Ui, rect: Rect, shown: &Shown<'_>) -> Output {
     ui.painter().vline(
         rect.right() - 0.5,
         rect.y_range(),
+        Stroke::new(1.0, tokens::LINE),
+    );
+    let (top, rect) = rect.split_top_bottom_at_y(rect.top() + OPEN_ROW);
+    let open = crate::ui::palette::Row::new((), t.open_folder, Some(i18n::with_ctrl("O")));
+    let area = Rect::from_min_max(
+        pos2(top.left() + 4.0, top.top() + 4.0),
+        pos2(top.right() - 5.0, top.top() + 4.0 + 28.0),
+    );
+    out.open_folder =
+        crate::ui::palette::bar_row(ui, area, Id::unique("folder-tab-open"), &open, false, false)
+            .clicked;
+    // Its icon where the menu's rows have their box, like the recent folders' clock.
+    icons::glyph(
+        ui.painter(),
+        pos2(area.left() + 16.0, area.center().y),
+        icon::FOLDER_OPEN,
+        icons::INLINE,
+        tokens::MUTED,
+    );
+    ui.painter().hline(
+        (top.left() + 8.0)..=(top.right() - 9.0),
+        top.bottom() - 0.5,
         Stroke::new(1.0, tokens::LINE),
     );
     let mut panel = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("folder-tab"));
@@ -369,16 +404,123 @@ pub enum BarClick {
     Open(PathBuf),
     /// `+n more`: the folder tab.
     More,
+    /// A size button: the cell size `ui::grid::STEPS[n]` (CER-89).
+    Size(usize),
 }
 
-/// The folder bar over the grid: one level up, then the open folder's subfolders in one row –
-/// those that don't fit behind `+n more`, which shows the folder tab. Its height never
-/// changes, so the photos don't move when the subfolders come in.
+/// A size button of the folder bar, and the room between two of them.
+const SIZE: f32 = CHIP;
+const SIZE_GAP: f32 = 2.0;
+/// The size buttons' frame lies this far outside them.
+const SIZE_PAD: f32 = 2.0;
+/// What a size button shows, small to large: a little grid of `n` × `n` cells, as dense as
+/// the grid itself (the user's choice of 2026-12-20).
+const SIZE_GRIDS: [usize; 3] = [3, 2, 1];
+/// The side of that little grid, and the room between its cells.
+const SIZE_MARK: f32 = 14.0;
+const SIZE_MARK_GAP: f32 = 2.0;
+
+/// The cells of a size button's little grid of `n` × `n` around `centre`.
+fn mini_grid(centre: Pos2, n: usize) -> Vec<Rect> {
+    let n = n.max(1);
+    let cell = (SIZE_MARK - (n - 1) as f32 * SIZE_MARK_GAP) / n as f32;
+    let origin = centre - vec2(SIZE_MARK, SIZE_MARK) / 2.0;
+    (0..n * n)
+        .map(|i| {
+            let (row, col) = ((i / n) as f32, (i % n) as f32);
+            Rect::from_min_size(
+                origin + vec2(col, row) * (cell + SIZE_MARK_GAP),
+                vec2(cell, cell),
+            )
+        })
+        .collect()
+}
+
+/// The room the size buttons take at the bar's right end, its margin included – the same for
+/// every folder, so the folders' buttons never move when the sizes change.
+fn sizes_width() -> f32 {
+    let n = SIZE_GRIDS.len() as f32;
+    n * SIZE + (n - 1.0) * SIZE_GAP + 2.0 * SIZE_PAD + 8.0
+}
+
+/// The middle of size button `k` in the folder bar `bar`.
+pub fn size_centre(bar: Rect, k: usize) -> Pos2 {
+    let n = SIZE_GRIDS.len() as f32;
+    let right = bar.right() - 8.0 - SIZE_PAD;
+    let left = right - n * SIZE - (n - 1.0) * SIZE_GAP;
+    pos2(
+        left + k as f32 * (SIZE + SIZE_GAP) + SIZE / 2.0,
+        bar.center().y,
+    )
+}
+
+/// The three size buttons at the right end of the folder bar: `step` is lit; `None` greys
+/// them out (a folder without photos). Returns the size clicked.
+fn size_buttons(ui: &mut Ui, rect: Rect, step: Option<usize>) -> Option<usize> {
+    let t = i18n::t();
+    let painter = ui.painter().with_clip_rect(rect);
+    let right = rect.right() - 8.0 - SIZE_PAD;
+    let n = SIZE_GRIDS.len();
+    let left = right - n as f32 * SIZE - (n as f32 - 1.0) * SIZE_GAP;
+    let top = rect.center().y - SIZE / 2.0;
+    let group = Rect::from_min_max(pos2(left, top), pos2(right, top + SIZE)).expand(SIZE_PAD);
+    painter.rect_stroke(
+        group,
+        radius::LG,
+        Stroke::new(1.0, tokens::LINE),
+        StrokeKind::Inside,
+    );
+    let names = [t.grid_size_small, t.grid_size_medium, t.grid_size_large];
+    let mut clicked = None;
+    for (k, (n, name)) in SIZE_GRIDS.iter().zip(names).enumerate() {
+        let area = Rect::from_center_size(size_centre(rect, k), vec2(SIZE, SIZE));
+        let response = ui.interact(area, Id::unique(("grid-size", k)), Sense::CLICK);
+        let response = match step {
+            None => response.on_hover_text(t.grid_size_none),
+            Some(_) => response
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text(format!("{name}\n{}", t.grid_size_wheel)),
+        };
+        let on = step == Some(k);
+        let hovered = response.hovered() && step.is_some();
+        if response.clicked() && step.is_some() {
+            clicked = Some(k);
+        }
+        if on {
+            painter.rect(
+                area,
+                radius::MD,
+                tokens::ACCENT_SUBTLE,
+                Stroke::new(1.0, tokens::ACCENT),
+                StrokeKind::Inside,
+            );
+        } else if hovered {
+            painter.rect_filled(area, radius::MD, tokens::HOVER);
+        }
+        let ink = if step.is_none() {
+            tokens::DISABLED
+        } else if on || hovered {
+            tokens::ACCENT_STRONG
+        } else {
+            tokens::TEXT
+        };
+        for cell in mini_grid(area.center(), *n) {
+            painter.rect_filled(cell, 1.5, ink);
+        }
+    }
+    clicked
+}
+
+/// The folder bar over the grid and the scenes: one level up, then the open folder's
+/// subfolders in one row – those that don't fit behind `+n more`, which shows the folder tab –
+/// and at the right end the three cell sizes (`step`, greyed out without photos: `None`). Its
+/// height never changes, so the photos don't move when the subfolders come in.
 pub fn grid_bar(
     ui: &mut Ui,
     rect: Rect,
     parent: Option<&Path>,
     children: &[PathBuf],
+    step: Option<usize>,
 ) -> Option<BarClick> {
     let t = i18n::t();
     let painter = ui.painter().with_clip_rect(rect);
@@ -466,7 +608,7 @@ pub fn grid_bar(
     }
     let galleys: Vec<_> = children.iter().map(|path| name(path)).collect();
     let widths: Vec<f32> = galleys.iter().map(|g| width(g)).collect();
-    let right = rect.right() - 8.0;
+    let right = rect.right() - sizes_width() - 12.0;
     // How many fit – with room for `+n more` when not all do.
     let all: f32 = widths.iter().map(|w| w + 6.0).sum();
     let fit = if x + all <= right + 6.0 {
@@ -517,6 +659,9 @@ pub fn grid_bar(
         ) {
             clicked = Some(BarClick::More);
         }
+    }
+    if let Some(k) = size_buttons(ui, rect, step) {
+        clicked = Some(BarClick::Size(k));
     }
     clicked
 }
@@ -600,8 +745,17 @@ mod tests {
         (got, ctx)
     }
 
-    /// A click at `at` in the grid's folder bar (600 × 40).
+    /// A click at `at` in the grid's folder bar (600 × 40), its size buttons on the middle one.
     fn bar_click(parent: Option<&Path>, children: &[PathBuf], at: Pos2) -> Option<BarClick> {
+        bar_click_sized(parent, children, at, Some(1))
+    }
+
+    fn bar_click_sized(
+        parent: Option<&Path>,
+        children: &[PathBuf],
+        at: Pos2,
+        step: Option<usize>,
+    ) -> Option<BarClick> {
         let ctx = crate::theme::test_context();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, BAR));
         let mut got = None;
@@ -627,7 +781,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    if let Some(click) = grid_bar(ui, rect, parent, children) {
+                    if let Some(click) = grid_bar(ui, rect, parent, children, step) {
                         got = Some(click);
                     }
                 },
@@ -654,21 +808,64 @@ mod tests {
         let many: Vec<PathBuf> = (1..=30)
             .map(|n| PathBuf::from(format!("/d/Fotos/2026/Folder {n:02}")))
             .collect();
-        let last = (300..590)
+        // Left of the sizes and of the room egui gives a pointer around them.
+        let sizes = 600.0 - sizes_width() - 8.0;
+        let last = (300..sizes as i32)
             .rev()
-            .step_by(8)
+            .step_by(4)
             .find_map(|x| bar_click(Some(parent), &many, pos2(x as f32, BAR / 2.0)));
-        assert_eq!(last, Some(BarClick::More), "the rightmost button");
+        assert_eq!(last, Some(BarClick::More), "the rightmost folder button");
         assert_eq!(
-            bar_click(Some(parent), &few, pos2(590.0, BAR / 2.0)),
+            bar_click(Some(parent), &few, pos2(sizes - 4.0, BAR / 2.0)),
             None,
             "beside them"
         );
     }
 
+    /// The little grids fill the same square, 3 × 3, 2 × 2 and one cell.
+    #[test]
+    fn the_size_marks_are_little_grids() {
+        let centre = pos2(50.0, 20.0);
+        for n in SIZE_GRIDS {
+            let cells = mini_grid(centre, n);
+            assert_eq!(cells.len(), n * n);
+            let all = cells.iter().fold(Rect::NOTHING, |a, c| a.union(*c));
+            assert!((all.width() - SIZE_MARK).abs() < 0.01, "{n}: {all:?}");
+            assert!((all.center() - centre).length() < 0.01);
+        }
+    }
+
+    /// The three sizes stand at the right end (CER-89): small, medium, large; greyed out
+    /// without photos they take no click.
+    #[test]
+    fn the_size_buttons_set_the_cell_size() {
+        let few = vec![PathBuf::from("/d/Fotos/2026")];
+        let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, BAR));
+        let x = |k: usize| size_centre(bar, k).x;
+        for k in 0..3 {
+            assert_eq!(
+                bar_click(None, &few, pos2(x(k), BAR / 2.0)),
+                Some(BarClick::Size(k))
+            );
+            assert_eq!(
+                bar_click_sized(None, &few, pos2(x(k), BAR / 2.0), None),
+                None,
+                "greyed out"
+            );
+        }
+        // So many folders that `+n more` shows: it stays left of the sizes.
+        let many: Vec<PathBuf> = (1..=30)
+            .map(|n| PathBuf::from(format!("/d/Fotos/2026/Folder {n:02}")))
+            .collect();
+        assert_eq!(
+            bar_click(None, &many, pos2(x(0), BAR / 2.0)),
+            Some(BarClick::Size(0))
+        );
+    }
+
     /// The tree's first line, below the title (no recent folders).
     fn line_y(k: usize) -> f32 {
-        TITLE + k as f32 * ROW + ROW / 2.0
+        OPEN_ROW + TITLE + k as f32 * ROW + ROW / 2.0
     }
 
     #[test]
@@ -684,6 +881,15 @@ mod tests {
         assert_eq!(out.open, None);
     }
 
+    /// *Open folder* stands over the rows and is none of the folder mode's rows (CER-89).
+    #[test]
+    fn open_folder_stands_first_and_is_no_row() {
+        let (out, ctx) = click(&[], pos2(150.0, OPEN_ROW / 2.0));
+        assert!(out.open_folder);
+        assert_eq!(out.row, None);
+        assert!(ctx.memory(|m| m.focused().is_none()), "no egui focus");
+    }
+
     #[test]
     fn a_folder_that_cant_be_read_opens_nothing() {
         let (out, _) = click(&[], pos2(150.0, line_y(3)));
@@ -697,14 +903,14 @@ mod tests {
             (PathBuf::from("/d/Fotos"), true),
             (PathBuf::from("/gone"), false),
         ];
-        let first = TITLE + RECENT_ROW / 2.0;
+        let first = OPEN_ROW + TITLE + RECENT_ROW / 2.0;
         let (out, _) = click(&recent, pos2(150.0, first));
         assert_eq!(out.open_recent, Some(0));
         let (out, _) = click(&recent, pos2(150.0, first + RECENT_ROW));
         assert_eq!(out.open_recent, None);
         assert_eq!(out.row, Some(1));
         // The tree starts below the list and its title; its rows count on from the list's.
-        let tree = TITLE + 2.0 * RECENT_ROW + TITLE + ROW / 2.0;
+        let tree = OPEN_ROW + TITLE + 2.0 * RECENT_ROW + TITLE + ROW / 2.0;
         let (out, _) = click(&recent, pos2(150.0, tree));
         assert_eq!(out.open, Some(PathBuf::from("/d")));
         assert_eq!(out.row, Some(2));

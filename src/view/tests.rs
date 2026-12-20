@@ -1155,6 +1155,7 @@ fn the_whole_filter_goes_aside_and_comes_back() {
             model: 1,
             serial: Some(2),
         }),
+        selected: true,
     };
     let unfiltered = ViewOptions {
         sort: SortKey::Taken,
@@ -1193,6 +1194,10 @@ fn the_whole_filter_goes_aside_and_comes_back() {
         },
         ViewOptions {
             camera: everything.camera,
+            ..unfiltered
+        },
+        ViewOptions {
+            selected: true,
             ..unfiltered
         },
     ];

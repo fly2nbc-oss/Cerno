@@ -193,7 +193,7 @@ pub static TEXTS: Texts = Texts {
     top_tooltip: "Fotos, vídeos o ambos – o solo las mejores fotos, según tus estrellas (si no, la predicción), la estética y la nitidez, la mejor de cada serie primero. Las fotos rechazadas o borrosas y los duplicados no cuentan. La selección se mantiene hasta que cambie un filtro o elijas «Actualizar orden». En las fotos no cambia nada.",
     bulk_delete_top: "No con Top – son las mejores fotos",
     filter_similar: "≈ Parecidas",
-    filter_mode_hint: "←/→ elegir · Espacio: marcar o abrir · 0–9, X, V marcar · Retroceso: mostrar todo · Esc: listo",
+    filter_mode_hint: "←/→ elegir · Espacio: marcar o abrir · 0–9, X, V, S marcar · Retroceso: mostrar todo · Esc: listo",
     folder_mode_hint: "↑/↓ elegir · →/← desplegar/plegar · Intro: abrir · Alt+↑: carpeta superior · Esc: listo",
     filter_mode_name: "Filtros con el teclado",
     filter_similar_to: |name| format!("≈ como {name}"),
@@ -236,6 +236,38 @@ pub static TEXTS: Texts = Texts {
     bulk_move: |n| format!("Mover a … ({n} {})", if n == 1 { "foto" } else { "fotos" }),
     bulk_delete: |n| format!("Eliminar ({n} {})", if n == 1 { "foto" } else { "fotos" }),
     bulk_delete_hint: "Todas las fotos que muestra el filtro. A los 5 segundos pasan a la carpeta oculta .originals junto a ellas – nada se borra para siempre, Esc las recupera.",
+    filter_selected: "Seleccionadas",
+    selection_hint: "Ctrl+clic selecciona una foto o la quita, Mayús+clic un rango, S la foto actual, Ctrl+A todas las fotos mostradas. Mientras haya fotos seleccionadas, copiar, mover, eliminar y renombrar solo toman esas. La selección dura hasta que se abre otra carpeta; no se guarda en ninguna parte.",
+    selection_none: "No hay fotos seleccionadas",
+    selection_cleared: "Selección borrada",
+    selection_deleted: "Una foto eliminada no se puede seleccionar",
+    selection_clear_tooltip: "Un clic o Esc borra la selección",
+    sel_copy: "Copiar selección a …",
+    sel_move: "Mover selección a …",
+    sel_delete: "Eliminar selección",
+    sel_rename: "Renombrar selección …",
+    sel_bulk_hint: "Las fotos seleccionadas que muestra el filtro. Las que oculta no se tocan. Sin selección, la fila toma todas las fotos mostradas.",
+    cmd_select_all: "Seleccionar todas las mostradas",
+    cmd_clear_selection: "Borrar selección",
+    cmd_pin_selection: "Fijar selección",
+    selected_count: |n, hidden| {
+        let s = if n == 1 { "" } else { "s" };
+        if hidden == 0 {
+            format!("{n} seleccionada{s}")
+        } else {
+            format!(
+                "{n} seleccionada{s} · {hidden} oculta{}",
+                if hidden == 1 { "" } else { "s" }
+            )
+        }
+    },
+    selection_pinned: |n| {
+        if n == 1 {
+            "1 foto fijada".to_owned()
+        } else {
+            format!("{n} fotos fijadas")
+        }
+    },
     delete_rejected_hint: "Todas las fotos rechazadas de la carpeta, también las que el filtro oculta ahora. A los 5 segundos pasan a la carpeta oculta .originals – nada se borra para siempre.",
     bulk_restore: |n| {
         format!(
@@ -386,7 +418,6 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("No se abrió: {err}"),
     menu_language: "Idioma",
     menu_models: "Modelos y datos",
-    menu_this_photo: "Esta foto",
     menu_visible: "Fotos visibles",
     menu_settings: "Configuración",
     label_none: "Sin color",
@@ -519,6 +550,12 @@ pub static TEXTS: Texts = Texts {
     camera_only_this: "Mostrar solo las fotos de esta cámara",
     camera_show_all: "Volver a mostrar todas las cámaras",
     tab_values: "Valores",
+    tab_edit: "Editar",
+    grid_size_small: "Miniaturas pequeñas",
+    grid_size_medium: "Miniaturas medianas",
+    grid_size_large: "Miniaturas grandes",
+    grid_size_wheel: "Ctrl+rueda del ratón también cambia el tamaño",
+    grid_size_none: "No hay fotos en esta carpeta",
     tab_description: "Descripción",
     tab_menu: "Menú",
     tab_folders: "Carpetas",
@@ -757,7 +794,7 @@ pub static TEXTS: Texts = Texts {
                 "Ordenadas por fecha de captura, las series quedan juntas, la foto más nítida primero.",
                 "C muestra dos fotos juntas; A conserva la izquierda, D la derecha, la otra queda rechazada.",
                 "M muestra solo las fotos parecidas a la actual.",
-                "Dos cámaras con distinta hora: compara dos fotos tomadas en el mismo momento y luego Esta foto › «Igualar la cámara derecha a la izquierda».",
+                "Dos cámaras con distinta hora: compara dos fotos tomadas en el mismo momento y luego Panel de detalles › Editar › «Igualar la cámara derecha a la izquierda».",
                 "Mayús+C muestra cuatro fotos a la vez: el marco es la foto actual, ↑ ↓ lo mueven una fila.",
             ],
         ),
@@ -801,7 +838,7 @@ pub static TEXTS: Texts = Texts {
                 "La rueda del ratón sobre la tira de miniaturas recorre las fotos; sobre la foto, acerca y aleja.",
                 "Arrastra una carpeta a la ventana para abrirla. Mantén pulsado → para avanzar sin parar.",
                 "Una carpeta se abre de nuevo en la foto donde lo dejaste; Inicio vuelve a la primera. Configuración › «Seguir en la última foto» lo desactiva.",
-                "Mayús con 0–9, X, V, A o D marca y pasa a la siguiente; con C, Tab o F hace más: cuatro fotos, todas las barras, todas las fotos.",
+                "Mayús con 0–9, X, V, S, A o D marca y pasa a la siguiente; con C, Tab o F hace más: cuatro fotos, todas las barras, todas las fotos.",
                 "En la cuadrícula (F6), ↑ ↓ cambian de fila, + − el tamaño, Intro abre la foto.",
                 "En las escenas (F7), cada escena empieza una fila; Re Pág y Av Pág saltan de escena en escena.",
                 "Recortar y enderezar (R): la rueda o , y . giran la foto, Mayús más fino. Traza un marco o muévelo con las flechas, +/− cambian su tamaño, A cambia la proporción, X lo pone horizontal/vertical. Intro guarda ambos a la vez.",
@@ -843,7 +880,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Estrellas (0: ninguna)"),
                 ("6 – 9", "Rojo, amarillo, verde, azul"),
                 ("X", "Rechazar"),
-                ("V", "Fijar – solo en Cerno"),
+                ("V, S", "Fijar / seleccionar – solo en Cerno"),
                 ("Alt+V, Ctrl+Mayús+V", "Fijadas de todas / desfijar todas"),
                 ("Mayús+…", "Igual, y pasar a la siguiente"),
                 ("Supr", "Eliminar – Esc la recupera"),

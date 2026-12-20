@@ -29,8 +29,9 @@ const SEGMENT: f32 = 24.0;
 /// Room above a group's title, between two groups.
 const GAP: f32 = 6.0;
 
-/// The group open at the first start: what acts on the photo shown.
-pub const FIRST_OPEN: &str = "photo";
+/// The group open at the first start: what acts on the photos shown (since CER-89 the
+/// current photo's rows are the details panel's *Edit* tab).
+pub const FIRST_OPEN: &str = "visible";
 
 /// One line of the bar.
 pub enum Item<A> {
@@ -147,7 +148,7 @@ impl Default for State {
 }
 
 impl State {
-    /// The open groups saved last time (`saved`); the first time *This photo* is open.
+    /// The open groups saved last time (`saved`); the first time *Visible photos* is open.
     pub fn restore(saved: Option<&str>) -> Self {
         let open = match saved {
             Some(text) => text
@@ -197,21 +198,39 @@ impl<A> Default for Output<A> {
     }
 }
 
-/// Draws the bar in `rect`: a click runs a row or a segment, or folds a group.
-pub fn show<A: Copy>(ui: &mut Ui, rect: Rect, state: &mut State, bar: &Bar<A>) -> Output<A> {
+/// Which side of the window a bar stands on: its edge line is on the other side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The menu bar.
+    Left,
+    /// The details panel's *Edit* tab (CER-89).
+    Right,
+}
+
+/// Draws the bar in `rect`: a click runs a row or a segment, or folds a group. `salt` keeps
+/// two bars on screen apart.
+pub fn show<A: Copy>(
+    ui: &mut Ui,
+    rect: Rect,
+    state: &mut State,
+    bar: &Bar<A>,
+    side: Side,
+    salt: &str,
+) -> Output<A> {
     let mut out = Output::default();
     let lines = bar.lines(&state.open);
     ui.painter().rect_filled(rect, 0.0, tokens::SURFACE);
-    ui.painter().vline(
-        rect.right() - 0.5,
-        rect.y_range(),
-        Stroke::new(1.0, tokens::LINE),
-    );
-    let mut panel = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("side-bar"));
-    let id = Id::unique("side-bar");
+    let edge = match side {
+        Side::Left => rect.right() - 0.5,
+        Side::Right => rect.left() + 0.5,
+    };
+    ui.painter()
+        .vline(edge, rect.y_range(), Stroke::new(1.0, tokens::LINE));
+    let mut panel = ui.new_child(UiBuilder::new().max_rect(rect).id_salt(salt));
+    let id = Id::unique(salt);
     ScrollArea::vertical()
         .auto_shrink(false)
-        .id_salt("side-bar-scroll")
+        .id_salt((salt, "scroll"))
         .show(&mut panel, |ui| {
             ui.set_width(rect.width());
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -515,8 +534,8 @@ mod tests {
             top: vec![Item::Row(Row::new(1, "Ordner öffnen", None))],
             sections: vec![
                 Section {
-                    id: "photo",
-                    title: "Dieses Foto".into(),
+                    id: FIRST_OPEN,
+                    title: "Sichtbare Fotos".into(),
                     items: vec![
                         Item::Segments(Segments {
                             label: "Farbe".into(),
@@ -550,7 +569,7 @@ mod tests {
         let mut state = State::default();
         assert_eq!(state.saved(), FIRST_OPEN);
         state.fold("view", true);
-        assert_eq!(state.saved(), "photo,view");
+        assert_eq!(state.saved(), "view,visible");
         assert_eq!(State::restore(Some("view")).saved(), "view");
         assert_eq!(State::restore(Some("")).saved(), "");
     }
@@ -589,7 +608,11 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| ran = show(ui, area(), state, bar).run.or(ran),
+                |ui| {
+                    ran = show(ui, area(), state, bar, Side::Left, "side-bar")
+                        .run
+                        .or(ran)
+                },
             );
             output.textures_delta.clear();
         }
@@ -598,7 +621,7 @@ mod tests {
 
     #[test]
     fn a_click_runs_a_row_and_takes_no_focus() {
-        // Lines: 4 + 28 Open folder, 6 + 30 This photo, 28 Colour, then Reject.
+        // Lines: 4 + 28 Open folder, 6 + 30 the first group, 28 Colour, then Reject.
         let reject = pos2(100.0, 4.0 + ROW + GAP + HEADER + ROW + ROW / 2.0);
         let (ran, ctx) = click(&mut State::default(), &bar(), reject);
         assert_eq!(ran, Some(2));

@@ -441,6 +441,32 @@ pub struct Texts {
     pub bulk_delete: fn(usize) -> String,
     /// Tooltip of the delete row: what goes, and where.
     pub bulk_delete_hint: &'static str,
+    /// The selection's filter box and its mark on a cell (CER-89).
+    pub filter_selected: &'static str,
+    /// What the selection is, in the selection box's tooltip and the menu's rows.
+    pub selection_hint: &'static str,
+    /// Nothing is selected: the box and the rows on the selection are greyed out.
+    pub selection_none: &'static str,
+    /// The selection was let go.
+    pub selection_cleared: &'static str,
+    /// A deleted photo (the bin box) takes no selection.
+    pub selection_deleted: &'static str,
+    /// The info bar's selection count: a click lets every photo go.
+    pub selection_clear_tooltip: &'static str,
+    /// *Visible photos*' copy row while photos are selected.
+    pub sel_copy: &'static str,
+    pub sel_move: &'static str,
+    pub sel_delete: &'static str,
+    pub sel_rename: &'static str,
+    /// The rows on many while photos are selected.
+    pub sel_bulk_hint: &'static str,
+    pub cmd_select_all: &'static str,
+    pub cmd_clear_selection: &'static str,
+    pub cmd_pin_selection: &'static str,
+    /// The selection's count: selected and shown, and hidden by a filter.
+    pub selected_count: fn(usize, usize) -> String,
+    /// *Pin selection*: how many were pinned.
+    pub selection_pinned: fn(usize) -> String,
     pub delete_rejected_hint: &'static str,
     /// The action menu's row for the deleted photos the filter shows.
     pub bulk_restore: fn(usize) -> String,
@@ -603,8 +629,6 @@ pub struct Texts {
     pub external_failed: fn(&str) -> String,
     pub menu_language: &'static str,
     pub menu_models: &'static str,
-    /// Menu group: everything that acts on the current photo.
-    pub menu_this_photo: &'static str,
     /// Menu group: sorting and filtering, and what acts on every photo the filter shows.
     pub menu_visible: &'static str,
     /// Menu group: auto advance, subfolders, language, models.
@@ -791,6 +815,16 @@ pub struct Texts {
     pub camera_show_all: &'static str,
     /// Details panel tabs: the analysis values …
     pub tab_values: &'static str,
+    /// The details panel's middle tab: what acts on the photo shown (CER-89).
+    pub tab_edit: &'static str,
+    /// The size buttons of the folder bar over the grid and the scenes (CER-89) …
+    pub grid_size_small: &'static str,
+    pub grid_size_medium: &'static str,
+    pub grid_size_large: &'static str,
+    /// … the second line of their tooltips …
+    pub grid_size_wheel: &'static str,
+    /// … and why they are greyed out over a folder without photos.
+    pub grid_size_none: &'static str,
     /// … and the photo's comment and keywords.
     pub tab_description: &'static str,
     /// The left bar's tabs (CER-88): the menu …
