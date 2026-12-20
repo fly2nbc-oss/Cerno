@@ -30,6 +30,9 @@ pub(super) struct Selection {
     /// The photo selected or let go last by a click or a key: `Shift` + click selects from
     /// here.
     anchor: Option<PathBuf>,
+    /// The current photo when the anchor was set: once another photo is current, a
+    /// `Shift` + click runs from that one instead (as in the Explorer).
+    anchor_for: Option<PathBuf>,
     /// While a selection rectangle is drawn: what was selected before it – the frame adds to
     /// that.
     before_drag: Option<HashSet<PathBuf>>,
@@ -51,6 +54,7 @@ impl Selection {
     pub(super) fn clear(&mut self) {
         self.paths.clear();
         self.anchor = None;
+        self.anchor_for = None;
         self.before_drag = None;
     }
 
@@ -216,6 +220,7 @@ impl CernoApp {
         } else {
             self.selection.toggle(&path);
         }
+        self.selection.anchor_for = Some(path);
         self.selection_changed(ctx, advance);
     }
 
@@ -228,8 +233,16 @@ impl CernoApp {
         if self.refuse_deleted(&path) {
             return;
         }
+        let current = self.view.get(self.current).cloned();
         if range {
-            let at = self::range(&self.view.paths, self.selection.anchor.as_deref(), index);
+            // From the last photo clicked with `Ctrl` or `Shift` while this one stayed
+            // current, else from the current photo.
+            let from = if self.selection.anchor_for == current {
+                self.selection.anchor.clone()
+            } else {
+                current.clone()
+            };
+            let at = self::range(&self.view.paths, from.as_deref(), index);
             let paths: Vec<PathBuf> = at
                 .into_iter()
                 .filter_map(|i| self.view.get(i).cloned())
@@ -240,6 +253,7 @@ impl CernoApp {
         } else {
             self.selection.toggle(&path);
         }
+        self.selection.anchor_for = current;
         self.selection_changed(ctx, false);
     }
 

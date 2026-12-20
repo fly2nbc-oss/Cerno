@@ -1475,6 +1475,25 @@ mod tests {
         h.press(Key::A, Modifiers::COMMAND);
         assert_eq!(h.app.bulk_targets().len(), 6);
         assert!(h.app.marks.ratings.is_empty(), "nothing rejected");
+        // A plain click picks another photo: `Shift` + click runs from it, not from the
+        // photo clicked with `Ctrl` before.
+        h.press(Key::Escape, NONE);
+        h.app.click(
+            &ctx,
+            Command::SelectAt {
+                index: 0,
+                range: false,
+            },
+        );
+        h.app.click(&ctx, Command::PickInGrid(2));
+        h.app.click(
+            &ctx,
+            Command::SelectAt {
+                index: 4,
+                range: true,
+            },
+        );
+        assert_eq!(h.app.bulk_targets(), [1, 3, 4, 5].map(|i| name(&h, i)));
     }
 
     /// A photo hidden by a filter stays selected but is no target: the rows say how many.
