@@ -137,6 +137,8 @@ pub struct GridOutput {
     pub visible: usize,
     /// A selection rectangle being drawn (`ui::marquee`).
     pub marquee: Option<marquee::Drag>,
+    /// A click between the cells: the selection goes.
+    pub clear_selection: bool,
     /// Ctrl + mouse wheel: the size one step up (+1) or down (-1).
     pub resize: i32,
     /// Columns and cells per page this frame, for `↑`/`↓` and Page Up / Page Down.
@@ -274,6 +276,7 @@ pub fn draw(
                 .collect()
         });
         out.marquee = tracked.drag;
+        out.clear_selection = tracked.clicked;
         let range = layout.visible(paths.len(), viewport.top(), viewport.bottom());
         top = Some((viewport.top(), layout.top_cell(paths.len(), viewport.top())));
         out.visible = range.len();
@@ -666,8 +669,19 @@ mod tests {
             expected.sort_unstable();
             assert_eq!(cells, expected, "from {from:?}");
             assert_eq!(out.clicked, None);
+            assert!(!out.clear_selection);
             frame(Vec::new());
         }
+        // A click between the cells: the selection goes, no cell is picked.
+        let gap = pos2(
+            layout.cell(0).right() + GAP / 2.0,
+            layout.cell(0).center().y,
+        );
+        frame(vec![Event::PointerMoved(gap)]);
+        frame(vec![button(gap, true)]);
+        let out = frame(vec![button(gap, false)]);
+        assert!(out.clear_selection);
+        assert_eq!((out.clicked, out.marquee), (None, None));
     }
 
     /// Scrolled in capture-time order, the top row's date floats over the grid and fades

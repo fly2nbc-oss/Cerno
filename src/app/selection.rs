@@ -31,7 +31,7 @@ pub(super) struct Selection {
     /// here.
     anchor: Option<PathBuf>,
     /// While a selection rectangle is drawn: what was selected before it – the frame adds to
-    /// that (`Ctrl` or `Shift` held at its start) or to nothing.
+    /// that.
     before_drag: Option<HashSet<PathBuf>>,
 }
 
@@ -54,20 +54,20 @@ impl Selection {
         self.before_drag = None;
     }
 
-    /// A selection rectangle begins: with `add` it adds to what is selected, else it starts
-    /// from nothing.
-    fn begin_drag(&mut self, add: bool) {
-        self.before_drag = Some(if add {
-            self.paths.clone()
-        } else {
-            HashSet::new()
-        });
+    /// A selection rectangle begins: it adds to what is selected (the owner's decision of
+    /// 2026-12-20).
+    fn begin_drag(&mut self) {
+        self.before_drag = Some(self.paths.clone());
     }
 
-    /// The rectangle touches `paths` now: what was selected before it and these. A drag
-    /// whose start was missed starts from nothing.
+    /// The rectangle touches `paths` now: what was selected before it and these.
     fn drag_to(&mut self, paths: &[PathBuf]) {
-        let before = self.before_drag.get_or_insert_with(HashSet::new);
+        if self.before_drag.is_none() {
+            self.begin_drag();
+        }
+        let Some(before) = &self.before_drag else {
+            return;
+        };
         self.paths.clone_from(before);
         self.paths.extend(paths.iter().cloned());
     }
@@ -244,12 +244,11 @@ impl CernoApp {
     }
 
     /// The selection rectangle of the grid or the scenes: the cells it touches are selected
-    /// – instead of what was, or with `Ctrl` / `Shift` held at its start, besides. The
-    /// current photo stays; the filter *Selected* follows once the button is let go.
+    /// besides what was. The current photo stays; the filter *Selected* follows once the
+    /// button is let go.
     pub(super) fn marquee(&mut self, ctx: &egui::Context, drag: marquee::Drag) {
         if drag.phase == marquee::Phase::Start {
-            let add = ctx.input(|i| i.modifiers.command || i.modifiers.shift);
-            self.selection.begin_drag(add);
+            self.selection.begin_drag();
         }
         let paths: Vec<PathBuf> = drag
             .cells
@@ -392,21 +391,17 @@ mod tests {
         assert!(selection.is_empty());
     }
 
-    /// A rectangle starts from nothing, or with `Ctrl` / `Shift` from what was selected; while
-    /// it shrinks, what it left goes again.
+    /// A rectangle adds to what was selected; while it shrinks, what it left goes again.
     #[test]
     fn a_rectangle_selects_what_it_touches() {
         let all = paths(4);
         let mut selection = Selection::default();
         selection.insert(&all[0]);
-        selection.begin_drag(true);
+        selection.begin_drag();
         selection.drag_to(&all[2..4]);
         selection.drag_to(&all[2..3]);
         let mut now: Vec<&PathBuf> = selection.iter().collect();
         now.sort();
         assert_eq!(now, vec![&all[0], &all[2]]);
-        selection.begin_drag(false);
-        selection.drag_to(&all[1..2]);
-        assert_eq!(selection.iter().collect::<Vec<_>>(), vec![&all[1]]);
     }
 }

@@ -1,6 +1,7 @@
 //! The selection rectangle of the grid and the scene view (CER-89): a press anywhere in the
 //! cells – between them or on one – and a drag opens a frame, and the cells it touches are
-//! selected. A press without a drag stays a click on the cell under it.
+//! selected besides what was. A press without a drag stays a click on the cell under it; a
+//! click between the cells lets every photo go.
 //!
 //! The frame is kept in content coordinates, so it stays where it was begun while the view
 //! scrolls; near the top or bottom edge the view scrolls on by itself.
@@ -33,6 +34,8 @@ pub struct Drag {
 pub struct Tracked {
     pub drag: Option<Drag>,
     pub frame: Option<Rect>,
+    /// A click between the cells (not on one).
+    pub clicked: bool,
 }
 
 /// Senses a drag over the whole scrolled content (`origin` is its top left on screen,
@@ -48,13 +51,13 @@ pub fn track(
 ) -> Tracked {
     let id = Id::unique(("marquee", salt));
     let content = Rect::from_min_size(origin.to_pos2(), vec2(ui.max_rect().width(), height));
-    let response = ui.interact(content, id, Sense::drag());
+    let response = ui.interact(content, id, Sense::click_and_drag());
     let none = Tracked {
         drag: None,
         frame: None,
+        clicked: response.clicked(),
     };
-    // A drag-only widget is dragged from the press on: the frame waits until the pointer
-    // went far enough, so a click stays a click on the cell under it.
+    // The frame waits until the pointer went far enough, so a click stays a click.
     if response.drag_started() {
         let press = ui
             .input(|i| i.pointer.press_origin())
@@ -104,6 +107,7 @@ pub fn track(
             cells: hits(rect),
         }),
         frame: (phase != Phase::End).then(|| rect.translate(origin)),
+        clicked: false,
     }
 }
 

@@ -276,6 +276,8 @@ impl CernoApp {
         }
         if let Some(drag) = out.marquee {
             self.marquee(&ctx, drag);
+        } else if out.clear_selection {
+            self.click(&ctx, Command::ClearSelection);
         }
     }
 

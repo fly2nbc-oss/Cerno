@@ -235,6 +235,7 @@ pub fn draw(
                 .collect()
         });
         out.marquee = tracked.drag;
+        out.clear_selection = tracked.clicked;
         let painter = ui.painter().clone();
         for scene in layout.visible_scenes(viewport.top(), viewport.bottom()) {
             let line = layout.header(scene).translate(origin);
