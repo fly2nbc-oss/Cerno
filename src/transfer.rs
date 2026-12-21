@@ -326,86 +326,158 @@ pub fn run(
     progress.start(sources.len(), sizes.iter().sum());
     for (src, &size) in sources.iter().zip(&sizes) {
         progress.begin(src, size);
-        let rider = riders.get(src);
-        // No half pairs: a RAW whose name is taken there keeps its JPEG here too.
-        let rider_blocked = rider
-            .and_then(|raw| raw.file_name())
-            .is_some_and(|name| dest_dir.join(name).exists());
-        if rider_blocked {
-            outcome.skipped.push(src.to_owned());
-        } else if transfer_one(mode, src, dest_dir, files, &mut outcome).is_some()
-            && let Some(raw) = rider
-        {
-            let mut along = Outcome::new(mode);
-            transfer_one(mode, raw, dest_dir, files, &mut along);
-            outcome.riders.extend(along.done);
-            outcome.failed.extend(along.failed);
-        }
+        transfer_group(mode, src, riders.get(src), dest_dir, files, &mut outcome);
         progress.finish(size);
     }
     outcome
 }
 
-/// Copies or moves one file; where it went, when it did.
-fn transfer_one(
+/// One file of a group and where it goes; `main`: the photo or its RAW (held in `FileLocks`
+/// while it moves), not a sidecar.
+struct Part {
+    from: PathBuf,
+    to: PathBuf,
+    main: bool,
+}
+
+/// The files that go together: the photo, its sidecar, its RAW, the RAW's sidecar – each to
+/// its name in `dest_dir`.
+fn group(src: &Path, rider: Option<&PathBuf>, dest_dir: &Path) -> Option<Vec<Part>> {
+    let mut parts = Vec::new();
+    for file in std::iter::once(src).chain(rider.map(PathBuf::as_path)) {
+        let to = dest_dir.join(file.file_name()?);
+        let sidecar = sidecar_of(file, &to);
+        parts.push(Part {
+            from: file.to_owned(),
+            to,
+            main: true,
+        });
+        if let Some((from, to)) = sidecar {
+            parts.push(Part {
+                from,
+                to,
+                main: false,
+            });
+        }
+    }
+    Some(parts)
+}
+
+/// A photo's sidecar and where it goes when the photo goes to `dest` – under the name the
+/// destination's folder asks for, so it never lands on a RAW's of the same name there.
+fn sidecar_of(src: &Path, dest: &Path) -> Option<(PathBuf, PathBuf)> {
+    if !crate::sidecar::applies(src) {
+        return None;
+    }
+    let from = crate::sidecar::path_of(src);
+    from.is_file().then(|| {
+        let to = crate::sidecar::moved(src, &from, dest);
+        (from, to)
+    })
+}
+
+/// Copies or moves a photo with its RAW and their sidecars: all of them, or none (CER-92). A
+/// name taken at the destination – a sidecar's too, which would lend the photo foreign marks
+/// – skips the group; a file that fails takes back the ones already through. Only when that
+/// fails as well does the outcome name where each file is now.
+fn transfer_group(
     mode: Mode,
     src: &Path,
+    rider: Option<&PathBuf>,
     dest_dir: &Path,
     files: &FileLocks,
     outcome: &mut Outcome,
-) -> Option<PathBuf> {
-    let Some(name) = src.file_name() else {
+) {
+    let Some(parts) = group(src, rider, dest_dir) else {
         outcome
             .failed
             .push((src.to_owned(), "missing file name".to_owned()));
-        return None;
+        return;
     };
-    let dest = dest_dir.join(name);
-    if dest.exists() {
+    if parts.iter().any(|part| part.to.exists()) {
         outcome.skipped.push(src.to_owned());
-        return None;
+        return;
     }
-    // A move makes the file disappear, which counts as a write for everyone else.
-    let held = match mode {
-        Mode::Copy => files.hold(src),
-        Mode::Move | Mode::Rename => files.hold_write(src),
+    let mut through = 0;
+    let mut error = None;
+    for part in &parts {
+        // A move makes the file disappear, which counts as a write for everyone else.
+        let held = part.main.then(|| match mode {
+            Mode::Copy => files.hold(&part.from),
+            Mode::Move | Mode::Rename => files.hold_write(&part.from),
+        });
+        let result = apply(mode, &part.from, &part.to);
+        drop(held);
+        match result {
+            Ok(()) => {
+                log::info!(
+                    "{} {} → {}",
+                    verb(mode),
+                    part.from.display(),
+                    part.to.display()
+                );
+                through += 1;
+            }
+            Err(err) => {
+                log::warn!("could not {} {}: {err}", verb(mode), part.from.display());
+                error = Some(err);
+                break;
+            }
+        }
+    }
+    let Some(err) = error else {
+        outcome.done.push((src.to_owned(), parts[0].to.clone()));
+        if let Some(raw) = parts.iter().skip(1).find(|part| part.main) {
+            outcome.riders.push((raw.from.clone(), raw.to.clone()));
+        }
+        return;
     };
-    let result = apply(mode, src, &dest);
-    drop(held);
-    match result {
-        Ok(()) => {
-            log::info!("{} {} → {}", verb(mode), src.display(), dest.display());
-            carry_sidecar(mode, src, &dest);
-            outcome.done.push((src.to_owned(), dest.clone()));
-            Some(dest)
-        }
-        Err(err) => {
-            log::warn!("could not {} {}: {err}", verb(mode), src.display());
-            outcome.failed.push((src.to_owned(), err));
-            None
+    // Back as it was, the last one first.
+    let mut stuck = Vec::new();
+    for part in parts[..through].iter().rev() {
+        let back = match mode {
+            Mode::Copy => fs::remove_file(&part.to).map_err(|err| err.to_string()),
+            Mode::Move | Mode::Rename => move_file(&part.to, &part.from),
+        };
+        if let Err(back) = back {
+            log::warn!("could not take back {}: {back}", part.to.display());
+            stuck.push(part);
         }
     }
+    if mode == Mode::Move {
+        // What could not go back is where it went: the app follows it there.
+        for part in stuck.iter().filter(|part| part.main) {
+            if part.from == src {
+                outcome.done.push((part.from.clone(), part.to.clone()));
+            } else {
+                outcome.riders.push((part.from.clone(), part.to.clone()));
+            }
+        }
+    }
+    let err = match stuck.first() {
+        None => err,
+        Some(part) => format!(
+            "{err} – {} stayed at {}",
+            file_label(&part.from),
+            part.to.display()
+        ),
+    };
+    outcome.failed.push((src.to_owned(), err));
 }
 
-/// A RAW's or video's marks live in its XMP sidecar: it goes (or is copied) along – under the
-/// name the destination's folder asks for, so it never lands on a RAW's of the same name
-/// there. One already at the destination is left as it is.
-fn carry_sidecar(mode: Mode, src: &Path, dest: &Path) {
-    if !crate::sidecar::applies(src) {
-        return;
-    }
-    let from = crate::sidecar::path_of(src);
-    if !from.is_file() {
-        return;
-    }
-    let to = crate::sidecar::moved(src, &from, dest);
-    if to.exists() {
-        log::warn!("sidecar {} exists already – kept", to.display());
-        return;
-    }
-    if let Err(err) = apply(mode, &from, &to) {
-        log::warn!("could not {} {}: {err}", verb(mode), from.display());
-    }
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A RAW's or video's marks live in its XMP sidecar: it goes along with a rename. Its new name
+/// is checked before (`sidecar_of` in `run_renames`).
+fn carry_sidecar(mode: Mode, src: &Path, dest: &Path) -> Result<(), String> {
+    let Some((from, to)) = sidecar_of(src, dest) else {
+        return Ok(());
+    };
+    apply(mode, &from, &to)
 }
 
 fn verb(mode: Mode) -> &'static str {
@@ -424,8 +496,10 @@ fn apply(mode: Mode, src: &Path, dest: &Path) -> Result<(), String> {
 }
 
 /// Renames in the folder, step by step (`rename::order`): each photo with its rider and its
-/// sidecar. A name taken meanwhile skips the photo – a rider's name too (no half pairs); a
-/// photo already stepped aside under a temporary name goes back to its old one.
+/// sidecar. A name taken meanwhile skips the photo – a rider's or a sidecar's name too (no
+/// half pairs, no foreign marks); a rider that fails takes its photo back; a photo already
+/// stepped aside under a temporary name goes back to its old one. Only what could not go back
+/// is reported where it is (CER-92).
 fn run_renames(
     sources: &[PathBuf],
     steps: &[Step],
@@ -444,7 +518,12 @@ fn run_renames(
         left[step.origin] += 1;
     }
     let mut given_up = vec![false; sources.len()];
-    let taken = |to: &Path, from: &Path| to.exists() && !same_file(from, to);
+    let taken = |to: &Path, from: &Path| {
+        let file = to.exists() && !same_file(from, to);
+        let sidecar = sidecar_of(from, to)
+            .is_some_and(|(xmp, xmp_to)| xmp_to.exists() && !same_file(&xmp, &xmp_to));
+        file || sidecar
+    };
     for step in steps {
         let origin = step.origin;
         if given_up[origin] {
@@ -459,32 +538,54 @@ fn run_renames(
                 .as_deref()
                 .zip(rider_dest.as_deref())
                 .is_some_and(|(from, to)| taken(to, from));
-        let result = if blocked {
+        let mut result = if blocked {
             Err(None)
         } else {
             rename_with_sidecar(&step.from, &step.to, files).map_err(Some)
         };
+        if result.is_ok()
+            && let (Some(from), Some(to)) = (rider_at[origin].clone(), rider_dest)
+        {
+            match rename_with_sidecar(&from, &to, files) {
+                Ok(()) => rider_at[origin] = Some(to),
+                Err(err) => {
+                    // No half pair: the photo back to where it was before this step.
+                    if rename_with_sidecar(&step.to, &step.from, files).is_err() {
+                        at[origin] = step.to.clone();
+                    }
+                    result = Err(Some(err));
+                }
+            }
+        }
         if let Err(err) = result {
             given_up[origin] = true;
             // Stepped aside already: back to the old name.
-            if at[origin] != sources[origin] {
-                let _ = rename_with_sidecar(&at[origin], &sources[origin], files);
-                if let (Some(now), Some(old)) = (&rider_at[origin], riders.get(&sources[origin])) {
-                    let _ = rename_with_sidecar(now, old, files);
-                }
+            let source = &sources[origin];
+            if at[origin] != *source && rename_with_sidecar(&at[origin], source, files).is_ok() {
+                at[origin] = source.clone();
+            }
+            let old_rider = riders.get(source);
+            if let (Some(now), Some(old)) = (rider_at[origin].clone(), old_rider)
+                && now != *old
+                && rename_with_sidecar(&now, old, files).is_ok()
+            {
+                rider_at[origin] = Some(old.clone());
             }
             match err {
-                None => outcome.skipped.push(sources[origin].clone()),
-                Some(err) => outcome.failed.push((sources[origin].clone(), err)),
+                None => outcome.skipped.push(source.clone()),
+                Some(err) => outcome.failed.push((source.clone(), err)),
+            }
+            // What could not go back is where it is: the app follows it there.
+            if at[origin] != *source {
+                outcome.done.push((source.clone(), at[origin].clone()));
+            }
+            if let (Some(now), Some(old)) = (&rider_at[origin], old_rider)
+                && now != old
+            {
+                outcome.riders.push((old.clone(), now.clone()));
             }
             progress.finish(0);
             continue;
-        }
-        if let (Some(from), Some(to)) = (rider_at[origin].clone(), rider_dest) {
-            match rename_with_sidecar(&from, &to, files) {
-                Ok(()) => rider_at[origin] = Some(to),
-                Err(err) => outcome.failed.push((from, err)),
-            }
         }
         at[origin] = step.to.clone();
         left[origin] -= 1;
@@ -501,19 +602,28 @@ fn run_renames(
     outcome
 }
 
-/// One file to its new name in the same folder, its sidecar along.
+/// One file to its new name in the same folder, its sidecar along; a sidecar that can't go
+/// takes the file back.
 fn rename_with_sidecar(from: &Path, to: &Path, files: &FileLocks) -> Result<(), String> {
     let held = files.hold_write(from);
     let result = fs::rename(from, to).map_err(|err| err.to_string());
     drop(held);
-    match &result {
-        Ok(()) => {
-            log::info!("rename {} → {}", from.display(), to.display());
-            carry_sidecar(Mode::Rename, from, to);
-        }
-        Err(err) => log::warn!("could not rename {}: {err}", from.display()),
+    if let Err(err) = &result {
+        log::warn!("could not rename {}: {err}", from.display());
+        return result;
     }
-    result
+    log::info!("rename {} → {}", from.display(), to.display());
+    if let Err(err) = carry_sidecar(Mode::Rename, from, to) {
+        log::warn!("could not rename the sidecar of {}: {err}", from.display());
+        let held = files.hold_write(to);
+        if let Err(back) = fs::rename(to, from) {
+            log::warn!("could not take back {}: {back}", to.display());
+            return Ok(());
+        }
+        drop(held);
+        return Err(err);
+    }
+    Ok(())
 }
 
 /// The same file under another case (`IMG.jpg` → `img.jpg` on Windows), which `exists`
@@ -671,6 +781,84 @@ mod tests {
 
         fs::remove_dir_all(&src_dir).unwrap();
         fs::remove_dir_all(&dest_dir).unwrap();
+    }
+
+    /// A pair whose RAW fails on the way takes its JPEG back, for a copy and a move; a RAW
+    /// whose sidecar name is taken there stays with its JPEG – the marks lying there are
+    /// another photo's (CER-92).
+    #[test]
+    fn a_pair_that_fails_halfway_goes_back() {
+        for mode in [Mode::Copy, Mode::Move] {
+            let src_dir = temp_dir("half-src");
+            let dest_dir = temp_dir("half-dest");
+            let jpeg = write_old(&src_dir, "IMG_1.JPG", b"jpeg");
+            let gone = src_dir.join("IMG_1.CR3");
+            let marked = write_old(&src_dir, "IMG_2.JPG", b"jpeg 2");
+            let raw = write_old(&src_dir, "IMG_2.CR3", b"raw 2");
+            write_old(&src_dir, "IMG_2.xmp", b"raw 2's");
+            write_old(&dest_dir, "IMG_2.xmp", b"someone else's");
+            let riders = HashMap::from([(jpeg.clone(), gone), (marked.clone(), raw.clone())]);
+
+            let outcome = run(
+                mode,
+                &[jpeg.clone(), marked.clone()],
+                &riders,
+                &dest_dir,
+                &FileLocks::default(),
+                &Progress::default(),
+            );
+            assert!(
+                outcome.done.is_empty() && outcome.riders.is_empty(),
+                "{mode:?}"
+            );
+            assert_eq!(outcome.failed.len(), 1);
+            assert_eq!(outcome.failed[0].0, jpeg);
+            assert_eq!(outcome.skipped, std::slice::from_ref(&marked));
+            assert!(jpeg.exists() && marked.exists() && raw.exists());
+            assert_eq!(fs::read(src_dir.join("IMG_2.xmp")).unwrap(), b"raw 2's");
+            assert_eq!(
+                fs::read(dest_dir.join("IMG_2.xmp")).unwrap(),
+                b"someone else's"
+            );
+            assert_eq!(fs::read_dir(&dest_dir).unwrap().count(), 1, "{mode:?}");
+
+            fs::remove_dir_all(&src_dir).unwrap();
+            fs::remove_dir_all(&dest_dir).unwrap();
+        }
+    }
+
+    /// The same for a rename: a RAW that can't take its new name keeps the JPEG's old one,
+    /// and a sidecar name already taken skips the photo.
+    #[test]
+    fn a_renamed_pair_that_fails_halfway_goes_back() {
+        let dir = temp_dir("rename-half");
+        let jpeg = write_old(&dir, "IMG_1.JPG", b"jpeg");
+        let gone = dir.join("IMG_1.CR3");
+        let raw = write_old(&dir, "IMG_2.CR3", b"raw 2");
+        write_old(&dir, "IMG_2.xmp", b"raw 2's");
+        write_old(&dir, "B.xmp", b"someone else's");
+        let renames = vec![
+            (jpeg.clone(), dir.join("A.JPG")),
+            (raw.clone(), dir.join("B.CR3")),
+        ];
+        let riders = HashMap::from([(jpeg.clone(), gone)]);
+        let sources: Vec<PathBuf> = renames.iter().map(|(from, _)| from.clone()).collect();
+        let outcome = run_renames(
+            &sources,
+            &rename::order(&renames),
+            &riders,
+            &FileLocks::default(),
+            &Progress::default(),
+        );
+        assert!(outcome.done.is_empty() && outcome.riders.is_empty());
+        assert_eq!(outcome.failed.len(), 1);
+        assert_eq!(outcome.skipped, std::slice::from_ref(&raw));
+        assert!(jpeg.exists() && !dir.join("A.JPG").exists());
+        assert!(raw.exists() && !dir.join("B.CR3").exists());
+        assert_eq!(fs::read(dir.join("IMG_2.xmp")).unwrap(), b"raw 2's");
+        assert_eq!(fs::read(dir.join("B.xmp")).unwrap(), b"someone else's");
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A RAW's marks are in its sidecar: moving it takes `IMG_7.xmp` along; a JPEG's name twin

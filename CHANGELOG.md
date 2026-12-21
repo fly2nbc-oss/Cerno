@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Texts say what the keys do** – the shortcuts page names `Ctrl+A`, says `Esc` (not `Enter`) goes back to the photo, and uses `Strg` throughout in German; the tips say where this photo's actions are now (the details panel's *Edit* tab), that pins and the selection stay in Cerno, and that in the filter mode `0`–`9`, `X`, `V` and `S` only tick filters. A folder without photos says it has no supported photos or videos (not only "no JPEG or HEIC"), one pinned photo is no longer "1 photos", and a Live Photo's volume no longer offers `↑ ↓`, which browse there.
 - **Repairing the index ends** – when the photos' table itself was damaged, the repair went through every number between the lowest and the highest key, which for the photos' fingerprints could take practically forever; it now goes by the keys there are and names what it could not read.
 - **Two photos swapping names keep what is theirs** – when a rename swaps two names (`A` → `B`, `B` → `A`), each photo keeps its pin, its stars not yet written, its RAW and its kept original, and `Ctrl+Z` swaps them back; before, one photo could take the other's.
+- **A RAW + JPG pair is copied, moved or renamed whole or not at all** – when the RAW or a sidecar could not follow, the JPEG went alone; now the files already through go back, and the notice names the photo. A destination where the RAW's sidecar name (`IMG_1.xmp`) is already taken skips the photo instead of giving it another photo's marks.
 
 ## [1.20.0] – 2026-12-20
 
