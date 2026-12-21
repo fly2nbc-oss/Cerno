@@ -247,6 +247,7 @@ pub static TEXTS: Texts = Texts {
     selection_hint: "Strg+Klick wählt ein Foto aus oder ab, Umschalt+Klick einen Bereich, ein mit der Maus aufgezogener Rahmen im Raster oder in den Szenen alle Fotos darin, S das aktuelle Foto, Strg+A alle gezeigten. Solange Fotos ausgewählt sind, nehmen Kopieren, Verschieben, Löschen und Umbenennen nur sie. Die Auswahl gilt, bis ein anderer Ordner geöffnet wird; sie wird nirgends gespeichert.",
     selection_none: "Keine Fotos ausgewählt",
     selection_all_hidden: "Der Filter blendet alle ausgewählten Fotos aus",
+    drop_card_open: "Erst schließen, was offen ist (Esc) – dann den Ordner noch einmal aufs Fenster ziehen",
     selection_cleared: "Auswahl aufgehoben",
     selection_deleted: "Ein gelöschtes Foto lässt sich nicht auswählen",
     selection_clear_tooltip: "Klick oder Esc hebt die Auswahl auf",

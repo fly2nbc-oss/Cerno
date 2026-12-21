@@ -23,11 +23,27 @@ use crate::ui::help::Page;
 /// A window of this size: wide enough for every bar.
 const SCREEN: [f32; 2] = [1280.0, 860.0];
 
+/// A file dropped on the window: only its path is asked for.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|err| err.to_string())
+    }
+}
+
 pub(super) struct Harness {
     pub(super) app: CernoApp,
     pub(super) ctx: egui::Context,
     pub(super) dir: PathBuf,
     time: f64,
+    /// Dropped on the window in the next frame.
+    dropped: Option<PathBuf>,
 }
 
 fn no_writer(_: egui::Context, _: Arc<Db>, _: Arc<FileLocks>) -> RatingWriter {
@@ -97,6 +113,7 @@ impl Harness {
             ctx,
             dir,
             time: 0.0,
+            dropped: None,
         }
     }
 
@@ -127,6 +144,9 @@ impl Harness {
             events,
             ..Default::default()
         };
+        if let Some(path) = self.dropped.take() {
+            raw.dropped_files.push(Arc::new(Dropped(path)));
+        }
         if close {
             raw.viewports
                 .entry(egui::ViewportId::ROOT)
@@ -143,6 +163,12 @@ impl Harness {
             .remove(&egui::ViewportId::ROOT)
             .map(|viewport| viewport.commands)
             .unwrap_or_default()
+    }
+
+    /// One frame in which `path` is dropped on the window.
+    pub(super) fn drop_on_window(&mut self, path: &Path) {
+        self.dropped = Some(path.to_path_buf());
+        self.frame(Vec::new());
     }
 
     /// The whole window.

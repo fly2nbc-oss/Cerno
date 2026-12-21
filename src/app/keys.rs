@@ -4,6 +4,7 @@
 
 use eframe::egui::{self, Key};
 
+use crate::i18n;
 use crate::metadata::{Label, Rating};
 use crate::ui::folders::Tab;
 use crate::ui::help;
@@ -16,6 +17,7 @@ use super::command::{Advance, Command, Source, ZoomKeys};
 use super::filter_mode::Action;
 use super::folders::Action as FolderAction;
 use super::layer::Layer;
+use super::notice::Notice;
 use crate::ui::filter_bar::Step;
 use crate::view::FilterKind;
 
@@ -581,12 +583,30 @@ pub(super) struct Pressed {
 }
 
 impl CernoApp {
+    /// A folder or photo dropped on the window – not while a card is open or crop and
+    /// straighten is: a card's job (a rename, a question) belongs to the folder it was opened
+    /// in, and another folder's pairs would meet its photos (CER-92). An open list just closes.
+    fn open_dropped(&mut self, ctx: &egui::Context, path: &std::path::Path) {
+        if self.edits.session.is_some() {
+            self.notice = Some(Notice::hint(super::gate::Blocked::Editing.hint()));
+            return;
+        }
+        if self.layer.is_card() {
+            self.notice = Some(Notice::hint(i18n::t().drop_card_open));
+            return;
+        }
+        if self.layer.is_list() {
+            self.layer = Layer::None;
+        }
+        self.open(ctx, path);
+    }
+
     /// Carries out this frame's keys (see the help page for all).
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, frames: &[viewer::Frame]) {
         if let Some(path) =
             ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()))
         {
-            self.open(ctx, &path);
+            self.open_dropped(ctx, &path);
         }
         let tabs = std::mem::take(&mut self.pressed.tabs);
         // The faces grid closes with `F8` too – read here, before the grid draws: it would see

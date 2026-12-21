@@ -301,8 +301,10 @@ impl CernoApp {
             index,
             started,
         } = taken;
-        // Before anything of the folder being left changes: where it was left.
+        // Before anything of the folder being left changes: where it was left, and a comment
+        // still in its field – written with this folder's pairs, so its RAW gets it too.
         self.leave_folder();
+        self.commit_comment();
         let left = resume
             .then(|| self.left_at(dir.as_deref().filter(|_| !collection)?))
             .flatten();

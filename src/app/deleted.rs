@@ -58,8 +58,9 @@ pub(super) struct Deleted {
     pairs: Pairs,
     /// The scan of the open folder's `.originals`.
     scan: Option<mpsc::Receiver<Vec<originals::Deleted>>>,
-    /// Waiting to go back: a playing video closes its file first.
-    queued: Vec<PathBuf>,
+    /// Waiting to go back: a playing video closes its file first. Each knows where it goes,
+    /// so it outlasts another folder's scan (CER-92).
+    queued: Vec<Job>,
     /// Where to go when the photo put back leaves the view.
     after: Option<PathBuf>,
     restoring: Option<mpsc::Receiver<Restored>>,
@@ -124,7 +125,11 @@ impl CernoApp {
     /// Opening a folder: its deleted photos are looked for on a thread (a big `.originals`
     /// must not delay the first photo).
     pub(super) fn scan_deleted(&mut self) {
-        self.deleted = Deleted::default();
+        // Photos on their way back keep going, and the index hears of them, whichever folder
+        // is open by then (CER-92).
+        let deleted = std::mem::take(&mut self.deleted);
+        self.deleted.queued = deleted.queued;
+        self.deleted.restoring = deleted.restoring;
         // The pinned photos of every folder: the 🗑 box is a folder's.
         let Some(dir) = self.folder.dir.clone().filter(|_| !self.folder.collection) else {
             return;
@@ -190,9 +195,22 @@ impl CernoApp {
         self.folder.library = library;
     }
 
-    /// A deletion was carried out: the photo now lies at `aside`.
+    /// A deletion was carried out: the photo now lies at `aside` – among the 🗑 box's photos
+    /// when it was the open folder's; another folder's comes up when that one opens again.
     pub(super) fn add_deleted(&mut self, original: PathBuf, aside: PathBuf) {
-        self.deleted.add(aside, original, self.folder.modes());
+        if self.in_open_folder(&original) {
+            self.deleted.add(aside, original, self.folder.modes());
+        }
+    }
+
+    /// Whether `path` lies in the open folder – in a subfolder too while those are shown; never
+    /// in the pinned photos' collection.
+    pub(super) fn in_open_folder(&self, path: &Path) -> bool {
+        let (Some(dir), Some(parent)) = (self.folder.dir.as_deref(), path.parent()) else {
+            return false;
+        };
+        !self.folder.collection
+            && (parent == dir || (self.folder.subfolders && parent.starts_with(dir)))
     }
 
     /// `Ctrl+Z` or the menu on a deleted photo: it goes back into its folder.
@@ -245,8 +263,11 @@ impl CernoApp {
             self.stop_video();
         }
         for path in paths {
-            if !self.deleted.queued.contains(&path) {
-                self.deleted.queued.push(path);
+            if self.deleted.queued.iter().any(|job| job.aside == path) {
+                continue;
+            }
+            if let Some(job) = self.job_for(path) {
+                self.deleted.queued.push(job);
             }
         }
     }
@@ -281,23 +302,22 @@ impl CernoApp {
         }
     }
 
-    /// The queued photos, with where each one goes back to (a pair's RAW with it).
+    /// Where a deleted photo goes back to (a pair's RAW with it).
+    fn job_for(&self, aside: PathBuf) -> Option<Job> {
+        let original = self.deleted.original_of(&aside)?.to_path_buf();
+        let rider = self.deleted.pairs.companion(&aside).and_then(|raw| {
+            let from = self.deleted.original_of(raw)?;
+            Some((raw.to_path_buf(), from.to_path_buf()))
+        });
+        Some(Job {
+            aside,
+            original,
+            rider,
+        })
+    }
+
     fn take_queued(&mut self) -> Vec<Job> {
         std::mem::take(&mut self.deleted.queued)
-            .into_iter()
-            .filter_map(|aside| {
-                let original = self.deleted.original_of(&aside)?.to_path_buf();
-                let rider = self.deleted.pairs.companion(&aside).and_then(|raw| {
-                    let from = self.deleted.original_of(raw)?;
-                    Some((raw.to_path_buf(), from.to_path_buf()))
-                });
-                Some(Job {
-                    aside,
-                    original,
-                    rider,
-                })
-            })
-            .collect()
     }
 
     fn start_restore(&mut self, ctx: &egui::Context) {
@@ -337,7 +357,10 @@ impl CernoApp {
             }
             self.deleted.remove(aside);
             self.thumbs.invalidate(aside);
-            all.push(to.clone());
+            // Back in a folder left meanwhile: only the index follows (CER-92).
+            if self.in_open_folder(to) {
+                all.push(to.clone());
+            }
         }
         // Marks made in Cerno came back with them (`record_restore`).
         self.reload_pins();
@@ -351,6 +374,9 @@ impl CernoApp {
                 log::warn!("index: {err:#}");
             }
             self.deleted.remove(&rider.aside);
+            if !self.in_open_folder(&rider.to) {
+                continue;
+            }
             // A RAW or a Live Photo's clip, as it rode before.
             if library::format_of(&rider.to) == Some(library::Format::Video) {
                 if self.folder.live_mode {
@@ -488,4 +514,78 @@ fn run_restores(files: &crate::filelock::FileLocks, jobs: Vec<Job>) -> Restored 
         out.done.push((job.aside, job.original, to));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use super::super::harness::Harness;
+    use crate::originals;
+
+    /// A photo put back while another folder opens – the job still waiting for its turn, or
+    /// already running: it goes back all the same, the index and its pin follow, and only its
+    /// own folder shows it, once (CER-92).
+    #[test]
+    fn a_photo_put_back_while_another_folder_opens_comes_back() {
+        for running in [false, true] {
+            let mut h = Harness::new(3);
+            let ctx = h.ctx.clone();
+            let b = h.dir.join("B");
+            std::fs::create_dir_all(&b).unwrap();
+            std::fs::copy("tests/fixtures/tiny.jpg", b.join("IMG_9.jpg")).unwrap();
+            let photo = h.dir.join("IMG_2.jpg");
+            let key = |path: &PathBuf| path.to_string_lossy().into_owned();
+            h.app.db.set_pin(&key(&photo), true).unwrap();
+            let aside = originals::set_aside(&photo).unwrap();
+            h.app
+                .db
+                .record_deletion(&key(&photo), &key(&aside))
+                .unwrap();
+            let all: Vec<PathBuf> = h
+                .app
+                .folder
+                .all
+                .iter()
+                .filter(|p| **p != photo)
+                .cloned()
+                .collect();
+            h.app.folder.all = Arc::new(all);
+            h.app.scan_deleted();
+            let until = Instant::now() + Duration::from_secs(5);
+            while !h.app.is_deleted(&aside) && Instant::now() < until {
+                h.frame(Vec::new());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(h.app.is_deleted(&aside), "the scan found it");
+
+            h.app.restore(vec![aside.clone()]);
+            if running {
+                h.frame(Vec::new());
+                assert!(h.app.deleted.restoring.is_some(), "under way");
+            }
+            h.app.open(&ctx, &b);
+            let until = Instant::now() + Duration::from_secs(5);
+            while (h.app.deleted.restoring.is_some() || !h.app.deleted.queued.is_empty())
+                && Instant::now() < until
+            {
+                h.frame(Vec::new());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(photo.exists() && !aside.exists(), "running: {running}");
+            assert_eq!(
+                h.app.db.pins().unwrap(),
+                vec![key(&photo)],
+                "the pin follows"
+            );
+            assert!(!h.app.folder.all.contains(&photo), "not B's");
+
+            h.app.open(&ctx, &h.dir.clone());
+            let shown = h.app.folder.all.iter().filter(|p| **p == photo).count();
+            assert_eq!(shown, 1, "running: {running}");
+            let _ = std::fs::remove_dir_all(&h.dir);
+        }
+    }
 }

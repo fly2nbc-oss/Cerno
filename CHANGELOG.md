@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Repairing the index ends** – when the photos' table itself was damaged, the repair went through every number between the lowest and the highest key, which for the photos' fingerprints could take practically forever; it now goes by the keys there are and names what it could not read.
 - **Two photos swapping names keep what is theirs** – when a rename swaps two names (`A` → `B`, `B` → `A`), each photo keeps its pin, its stars not yet written, its RAW and its kept original, and `Ctrl+Z` swaps them back; before, one photo could take the other's.
 - **A RAW + JPG pair is copied, moved or renamed whole or not at all** – when the RAW or a sidecar could not follow, the JPEG went alone; now the files already through go back, and the notice names the photo. A destination where the RAW's sidecar name (`IMG_1.xmp`) is already taken skips the photo instead of giving it another photo's marks.
+- **Another folder opened meanwhile changes nothing of the last one's work** – a folder dropped on the window while a card is open (rename, a question) waits until it is closed, and says so; a comment still being typed is saved with its RAW before the folder changes; a deletion that ends after the switch no longer shows up in the new folder's 🗑 box; photos being put back keep going and their pins follow.
 
 ## [1.20.0] – 2026-12-20
 

@@ -449,6 +449,8 @@ pub struct Texts {
     pub selection_none: &'static str,
     /// Why *Pin selection* is greyed out: every selected photo is hidden by the filter.
     pub selection_all_hidden: &'static str,
+    /// A folder dropped on the window while a card is open (rename, a question …).
+    pub drop_card_open: &'static str,
     /// The selection was let go.
     pub selection_cleared: &'static str,
     /// A deleted photo (the bin box) takes no selection.

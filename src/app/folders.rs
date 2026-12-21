@@ -561,6 +561,75 @@ mod tests {
         assert!(first.exists(), "nothing set aside yet");
     }
 
+    /// The deletion ends while the other folder is open: the photo is set aside where it was,
+    /// and the other folder's 🗑 box knows nothing of it (CER-92).
+    #[test]
+    fn a_deletion_that_ends_in_another_folder_stays_out_of_it() {
+        let (mut h, _, b) = harness();
+        let ctx = h.ctx.clone();
+        let first = h.app.view.paths[0].clone();
+        h.press(Key::Delete, Modifiers::NONE);
+        h.app.folder_tab.pending = Some(b.clone());
+        h.app.open_pending_folder(&ctx);
+        h.settle();
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(6);
+        assert!(h.app.deletions.tick(later, || {}));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        // The photo stays hidden until the outcome is taken in.
+        while h.app.deletions.is_hidden(&first) && std::time::Instant::now() < until {
+            h.frame(Vec::new());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!h.app.deletions.is_hidden(&first), "the deletion ended");
+        assert!(!h.app.has_deleted(), "not B's");
+        assert!(!h.app.folder.all.contains(&first));
+    }
+
+    /// A folder dropped on the window while the rename card is open opens nothing – the
+    /// card's photos and their RAWs belong to the folder it was opened in (CER-92); once the
+    /// card is closed, the same drop opens it.
+    #[test]
+    fn a_folder_dropped_over_an_open_card_waits() {
+        let (mut h, _, b) = harness();
+        h.press(Key::F2, Modifiers::NONE);
+        assert_eq!(h.layer(), "rename");
+        h.drop_on_window(&b);
+        assert_eq!(h.layer(), "rename", "the card stays");
+        assert_eq!(h.app.folder.dir.as_deref(), Some(h.dir.as_path()));
+        assert!(h.app.notice.is_some(), "and says why");
+        h.press(Key::Escape, Modifiers::NONE);
+        h.drop_on_window(&b);
+        assert!(
+            h.app
+                .folder
+                .dir
+                .as_deref()
+                .is_some_and(|dir| folders::same(dir, &b))
+        );
+    }
+
+    /// A comment still in its field when another folder opens is taken first – with its own
+    /// folder's pairs, so its RAW gets it too (CER-92).
+    #[test]
+    fn a_comment_being_typed_is_kept_when_another_folder_opens() {
+        let (mut h, _, b) = harness();
+        let ctx = h.ctx.clone();
+        let first = h.app.view.paths[0].clone();
+        h.app.drafts.path = Some(first.clone());
+        h.app.drafts.base = Some(crate::metadata::Description::default());
+        h.app.drafts.comment = "Sunset".to_owned();
+        h.app.folder_tab.pending = Some(b);
+        h.app.open_pending_folder(&ctx);
+        assert_eq!(
+            h.app
+                .marks
+                .descriptions
+                .get(&first)
+                .map(|d| d.comment.as_str()),
+            Some("Sunset")
+        );
+    }
+
     /// A folder without photos shows the folder bar (in any view), and so does a grid the
     /// filter emptied: the way to another folder stays.
     #[test]

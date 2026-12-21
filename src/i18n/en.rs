@@ -253,6 +253,7 @@ pub static TEXTS: Texts = Texts {
     selection_hint: "Ctrl+click selects a photo or lets it go, Shift+click a range, a frame dragged in the grid or the scenes every photo it touches, S the current photo, Ctrl+A every photo shown. While photos are selected, copy, move, delete and rename take only them. The selection lasts until another folder is opened; it is saved nowhere.",
     selection_none: "No photos selected",
     selection_all_hidden: "The filter hides every selected photo",
+    drop_card_open: "Close what is open first (Esc) – then drop the folder onto the window again",
     selection_cleared: "Selection cleared",
     selection_deleted: "A deleted photo can't be selected",
     selection_clear_tooltip: "Click or Esc clears the selection",

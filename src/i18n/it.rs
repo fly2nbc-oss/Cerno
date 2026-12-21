@@ -228,6 +228,7 @@ pub static TEXTS: Texts = Texts {
     selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, un riquadro trascinato nella griglia o nelle scene tutte le foto che tocca, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina e rinomina prendono solo quelle. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
     selection_none: "Nessuna foto selezionata",
     selection_all_hidden: "Il filtro nasconde tutte le foto selezionate",
+    drop_card_open: "Chiudi prima ciò che è aperto (Esc), poi trascina di nuovo la cartella sulla finestra",
     selection_cleared: "Selezione annullata",
     selection_deleted: "Una foto eliminata non si può selezionare",
     selection_clear_tooltip: "Un clic o Esc annulla la selezione",
