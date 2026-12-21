@@ -284,3 +284,60 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// Marks on a pair and `Ctrl+Z` (CER-92).
+#[cfg(test)]
+mod mark_tests {
+    use eframe::egui::{Key, Modifiers};
+
+    use super::super::harness::Harness;
+    use super::super::undo::Entry;
+    use crate::metadata::{Label, Rating};
+
+    /// A pair's JPEG has five stars, its RAW two: `5` changes only the RAW and is recorded
+    /// all the same, and `Ctrl+Z` gives the RAW its two back – the entry before stays. The
+    /// same for a colour (CER-92).
+    #[test]
+    fn a_mark_that_changes_only_the_raw_can_be_taken_back() {
+        let mut h = Harness::new(2);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        let jpeg = h.app.view.paths[0].clone();
+        let raw = jpeg.with_extension("dng");
+        std::fs::write(&raw, b"raw").unwrap();
+        h.app.folder.pairs.insert(jpeg.clone(), raw.clone());
+        h.app.marks.ratings.insert(jpeg.clone(), Rating::Stars(5));
+        h.app.marks.labels.insert(jpeg.clone(), Some(Label::Red));
+        h.app
+            .folder
+            .raw_marks
+            .known
+            .insert(raw.clone(), (Rating::Stars(2), None));
+        h.app.marks.journal.push(Entry::Edit { path: jpeg.clone() });
+
+        h.press(Key::Num5, Modifiers::NONE);
+        assert_eq!(h.app.folder.raw_marks.known[&raw].0, Rating::Stars(5));
+        assert!(matches!(
+            h.app.marks.journal.newest(),
+            Some(Entry::Rating { .. })
+        ));
+        h.press(Key::Z, Modifiers::COMMAND);
+        assert_eq!(h.app.folder.raw_marks.known[&raw].0, Rating::Stars(2));
+        assert_eq!(h.app.marks.ratings.get(&jpeg), Some(&Rating::Stars(5)));
+        assert_eq!(
+            h.app.marks.journal.newest(),
+            Some(&Entry::Edit { path: jpeg.clone() }),
+            "the entry before stays"
+        );
+
+        let ctx = h.ctx.clone();
+        h.app.set_label(&ctx, Some(Label::Red), false);
+        assert_eq!(h.app.folder.raw_marks.known[&raw].1, Some(Label::Red));
+        assert!(matches!(
+            h.app.marks.journal.newest(),
+            Some(Entry::Label { .. })
+        ));
+        h.press(Key::Z, Modifiers::COMMAND);
+        assert_eq!(h.app.folder.raw_marks.known[&raw].1, None);
+    }
+}

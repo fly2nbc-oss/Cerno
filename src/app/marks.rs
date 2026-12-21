@@ -62,7 +62,10 @@ impl CernoApp {
     ) {
         let before = self.rating_of(&path, self.loaded(&path).as_deref());
         let raw = self.companion_marks(&path).map(|(raw, _)| raw);
-        if self.apply_rating(ctx, path.clone(), rating, advance) && before != rating {
+        // A pair whose RAW differs changes even when its JPEG has these stars already
+        // (CER-92): `Ctrl+Z` takes the RAW back too.
+        let changes = before != rating || raw.is_some_and(|raw| raw != rating);
+        if self.apply_rating(ctx, path.clone(), rating, advance) && changes {
             self.marks.journal.push(Entry::Rating {
                 path,
                 before,
@@ -136,7 +139,8 @@ impl CernoApp {
     fn label(&mut self, ctx: &egui::Context, path: PathBuf, label: Option<Label>, advance: bool) {
         let before = self.label_of(&path, self.loaded(&path).as_deref());
         let raw = self.companion_marks(&path).map(|(_, raw)| raw);
-        if self.apply_label(ctx, path.clone(), label, advance) && before != label {
+        let changes = before != label || raw.is_some_and(|raw| raw != label);
+        if self.apply_label(ctx, path.clone(), label, advance) && changes {
             self.marks.journal.push(Entry::Label { path, before, raw });
         }
     }

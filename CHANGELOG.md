@@ -20,6 +20,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **A RAW + JPG pair is copied, moved or renamed whole or not at all** – when the RAW or a sidecar could not follow, the JPEG went alone; now the files already through go back, and the notice names the photo. A destination where the RAW's sidecar name (`IMG_1.xmp`) is already taken skips the photo instead of giving it another photo's marks.
 - **Another folder opened meanwhile changes nothing of the last one's work** – a folder dropped on the window while a card is open (rename, a question) waits until it is closed, and says so; a comment still being typed is saved with its RAW before the folder changes; a deletion that ends after the switch no longer shows up in the new folder's 🗑 box; photos being put back keep going and their pins follow.
 - **Nothing written during an index repair is lost** – a pin, a setting or a score written while the repair copied the index went into the old file only; the repair now notices and copies once more before it swaps the files. While it runs, marks, pins and file actions wait and say why.
+- **`Ctrl+Z` takes back stars or a colour that changed only a pair's RAW** – pressing `5` on a JPEG with five stars whose RAW had two set the RAW to five without an undo entry, so `Ctrl+Z` took back an older action instead.
 
 ## [1.20.0] – 2026-12-20
 
