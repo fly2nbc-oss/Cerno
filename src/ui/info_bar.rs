@@ -687,8 +687,13 @@ impl Lead<'_> {
     fn show(self, ui: &Ui, painter: &Painter, at: Pos2, font: &FontId) -> (bool, f32) {
         let galley = painter.layout_no_wrap(self.label, font.clone(), self.colour);
         let area = Rect::from_min_size(pos2(at.x, at.y - galley.size().y / 2.0), galley.size());
+        // Only where it shows: in a narrow bar it never takes a click meant for a button.
         let response = ui
-            .interact(area.expand(2.0), ui.scope_id().with(self.id), Sense::CLICK)
+            .interact(
+                area.expand(2.0).intersect(painter.clip_rect()),
+                ui.scope_id().with(self.id),
+                Sense::CLICK,
+            )
             .on_hover_cursor(CursorIcon::PointingHand)
             .on_hover_text(self.tooltip);
         let colour = match self.hover {
@@ -1800,8 +1805,9 @@ mod tests {
         assert_eq!(rated, Some(Rating::Stars(3)));
     }
 
-    /// In a narrow window no button of the right-end block lies over a star: a click on any
-    /// of them rates nothing (CER-92, the narrowest window is 640 points).
+    /// In a narrow window no button of the right-end block lies over a star or a lead of the
+    /// facts line: a click on any of them rates nothing and opens nothing (CER-92, the
+    /// narrowest window is 640 points).
     #[test]
     fn a_narrow_bar_keeps_the_stars_off_the_buttons() {
         use eframe::egui::{Event, Modifiers, PointerButton};
@@ -1821,7 +1827,6 @@ mod tests {
                     target.left_bottom(),
                     target.right_top(),
                 ] {
-                    let ctx = crate::theme::test_context();
                     let press = |pressed| Event::PointerButton {
                         pos: at,
                         button: PointerButton::Primary,
@@ -1832,26 +1837,38 @@ mod tests {
                         rating: Rating::Unrated,
                         ..bar(false)
                     };
-                    for events in [
-                        vec![Event::PointerMoved(at)],
-                        vec![press(true)],
-                        vec![press(false)],
-                    ] {
-                        let mut output = ctx.run_ui(
-                            RawInput {
-                                screen_rect: Some(Rect::from_min_size(
-                                    pos2(0.0, 0.0),
-                                    vec2(width, 400.0),
-                                )),
-                                events,
-                                ..Default::default()
-                            },
-                            |ui| {
-                                let out = info_bar(ui, rect, &unrated);
-                                assert_eq!(out.rating, None, "{width}: {at:?}");
-                            },
-                        );
-                        output.textures_delta.clear();
+                    // Every lead at once: they run as far as the buttons.
+                    let leads = InfoBar {
+                        filtered: Some(340),
+                        unsaved: 2,
+                        selected: (12, 3),
+                        rating: Rating::Unrated,
+                        ..bar(false)
+                    };
+                    for shown in [&unrated, &leads] {
+                        let ctx = crate::theme::test_context();
+                        for events in [
+                            vec![Event::PointerMoved(at)],
+                            vec![press(true)],
+                            vec![press(false)],
+                        ] {
+                            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 400.0));
+                            let mut output = ctx.run_ui(
+                                RawInput {
+                                    screen_rect: Some(screen),
+                                    events,
+                                    ..Default::default()
+                                },
+                                |ui| {
+                                    let out = info_bar(ui, rect, shown);
+                                    assert_eq!(out.rating, None, "{width}: {at:?}");
+                                    let opened =
+                                        out.show_filters || out.show_unsaved || out.clear_selection;
+                                    assert!(!opened, "{width}: {at:?} reached a lead");
+                                },
+                            );
+                            output.textures_delta.clear();
+                        }
                     }
                 }
             }
@@ -1941,6 +1958,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// At 640 points the stars stand left of the buttons with room for the reject mark and
+    /// still leave the name `NAME_MIN` in every language (the tests run in English only).
+    #[test]
+    fn the_narrowest_bar_leaves_the_name_room_in_every_language() {
+        let ctx = crate::theme::test_context();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(640.0, INFO_HEIGHT));
+        let reach = block(rect).switcher.left() - 8.0;
+        let stars_width = 5.0 * STAR_SIZE + 4.0 * STAR_GAP;
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            for lang in crate::i18n::Lang::ALL {
+                let t = lang.texts();
+                let rejected = ui
+                    .painter()
+                    .layout_no_wrap(
+                        t.rejected.to_owned(),
+                        FontId::proportional(text::SMALL),
+                        tokens::MUTED,
+                    )
+                    .size()
+                    .x;
+                let stars_left =
+                    reach - REJECT_OFFSET - REJECT_TEXT - rejected * 1.05 - stars_width;
+                let name = stars_left - DOT_REACH - 12.0 - (rect.left() + 12.0);
+                assert!(name >= NAME_MIN, "{}: {name}", t.rejected);
+            }
+        });
+        output.textures_delta.clear();
     }
 
     /// At 640 points a lead in the facts line is in sight and answers its click.

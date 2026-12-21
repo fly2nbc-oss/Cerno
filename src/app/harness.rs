@@ -1758,9 +1758,9 @@ mod tests {
         assert_eq!(h.app.current, 1, "the right arrow");
     }
 
-    /// The grid in a narrow window with the details panel over it (CER-92): its cells, scroll
-    /// bar and wheel stay left of the panel – a click, a frame drawn or the wheel on the
-    /// panel reach no cell.
+    /// The grid and the scenes in a narrow window with the details panel over them (CER-92):
+    /// their cells, scroll bar and wheel stay left of the panel – a click, a frame drawn or the
+    /// wheel on the panel reach no cell.
     #[test]
     fn the_grid_stays_clear_of_the_details_panel() {
         use crate::ui::details::DetailsMode;
@@ -1807,6 +1807,15 @@ mod tests {
             h.frame(Vec::new());
         }
         assert_ne!(picked(&mut h), first, "the wheel on the grid");
+        // The scenes take the grid's way.
+        h.press(Key::F7, NONE);
+        h.settle();
+        let current = h.app.current;
+        h.click_at(pos2(panel.left() + 30.0, top + 80.0));
+        assert_eq!(
+            h.app.current, current,
+            "a click on the panel over the scenes"
+        );
     }
 
     /// Two photos side by side or four in two rows share what the details panel leaves in a
@@ -1901,8 +1910,9 @@ mod tests {
     }
 
     /// At 640 points the menu bar and the details panel take turns: the one switched on last
-    /// shows; `F10`, `Ctrl+Tab`, `Tab` and the bar's button bring the other back instead of
-    /// switching it off, and both stay on (CER-92).
+    /// shows; `F10`, `Ctrl+F9`, `Ctrl+Tab`, `Tab` and the bar's button bring the other back
+    /// instead of switching it off, and both stay on; the folder mode ends when its tab gives
+    /// way (CER-92).
     #[test]
     fn the_bars_take_turns_in_a_narrow_window() {
         use crate::app::frame::MIN_WINDOW;
@@ -1937,6 +1947,18 @@ mod tests {
         assert_eq!(shows(&h), (false, true), "Tab brings the panel");
         assert!(h.app.bars.side_bar, "the menu bar stays on");
         assert_eq!(h.app.db.setting("side_bar").as_deref(), Some("1"));
+        // The folder mode brings the folder tab; it ends when the tab gives way.
+        h.press(Key::F9, Modifiers::COMMAND);
+        h.settle();
+        assert_eq!(shows(&h), (true, false), "Ctrl+F9 brings the folder tab");
+        assert!(h.app.folder_tab.is_on());
+        h.press(Key::Tab, Modifiers::COMMAND);
+        h.settle();
+        assert_eq!(shows(&h), (false, true));
+        assert!(
+            !h.app.folder_tab.is_on(),
+            "the folder mode ends out of sight"
+        );
         // A wider window has room for both again.
         let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 600.0));
         let layout = h.app.layout(window);
