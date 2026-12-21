@@ -319,7 +319,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 - Session maps (`Marks::ratings`, `labels`, `descriptions`) override the index until the writer flushed. A mark remembers the next path before the rebuild.
 
 ### Keyboard details
-- `Tab` never reaches egui: `raw_input_hook` removes it (else `Space` would click a focused widget).
+- `Tab` never reaches egui: `raw_input_hook` removes it (else `Space` would click a focused widget). A click gives a `Sense::click()` widget no focus in egui 0.37 (`info_bar::tests::a_clicked_star_keeps_no_focus`, CER-92 E7), so `Sense::click()` and `Sense::CLICK` behave alike here – check that test again after an egui update.
 - Key tests run `read_keys` headless (`app::keys::tests::read`); send `Event::ModifiersChanged` along with the key.
 - Digits (plain, Shift, Alt) are read by **physical** key (`keys::digit_key`, `alt_digit`) – layouts differ (AZERTY, German `Shift+0` = `=`). Key repeats don't rate.
 - While a text field has the cursor, `handle_keys` does nothing.

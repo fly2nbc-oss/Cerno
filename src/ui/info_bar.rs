@@ -1600,6 +1600,50 @@ mod tests {
         assert!(seen.iter().any(|(panel, ..)| *panel == Some(Panel::Bottom)));
     }
 
+    /// A clicked star keeps no keyboard focus, so the next `Space` (next photo) clicks
+    /// nothing (CER-92, E7: tested before changing the sense).
+    #[test]
+    fn a_clicked_star_keeps_no_focus() {
+        let rect = bar_rect();
+        let stars_left = rect.center().x - (5.0 * STAR_SIZE + 4.0 * STAR_GAP) / 2.0;
+        let third = pos2(
+            stars_left + 2.0 * (STAR_SIZE + STAR_GAP) + STAR_SIZE / 2.0,
+            rect.top() + 19.0,
+        );
+        let (_, focused) = click(&bar(false), third);
+        assert!(!focused);
+        // And the click is the star's: it rates.
+        use eframe::egui::{Event, Modifiers, PointerButton};
+        let ctx = crate::theme::test_context();
+        let press = |pressed| Event::PointerButton {
+            pos: third,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let unrated = InfoBar {
+            rating: Rating::Unrated,
+            ..bar(false)
+        };
+        let mut rated = None;
+        for events in [
+            vec![Event::PointerMoved(third)],
+            vec![press(true)],
+            vec![press(false)],
+        ] {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 400.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| rated = rated.or(info_bar(ui, rect, &unrated).rating),
+            );
+            output.textures_delta.clear();
+        }
+        assert_eq!(rated, Some(Rating::Stars(3)));
+    }
+
     /// In a narrow window no button of the right-end block lies over a star: a click on any
     /// of them rates nothing (CER-92, the narrowest window is 640 points).
     #[test]
