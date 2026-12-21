@@ -223,9 +223,14 @@ fn fresh(events: &[egui::Event], key: Key) -> bool {
 
 /// `key` pressed now with exactly `modifiers` – not a repeat of a held key.
 fn fresh_with(events: &[egui::Event], key: Key, with: egui::Modifiers) -> bool {
+    fresh_if(events, key, |modifiers| modifiers == with)
+}
+
+/// `key` pressed now with modifiers `with` accepts – not a repeat of a held key.
+fn fresh_if(events: &[egui::Event], key: Key, with: impl Fn(egui::Modifiers) -> bool) -> bool {
     events.iter().any(|event| {
         matches!(event, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers, .. }
-            if *k == key && *modifiers == with)
+            if *k == key && with(*modifiers))
     })
 }
 
@@ -261,31 +266,30 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         last: i.key_pressed(Key::End),
         rating,
         rate_and_next,
-        reject: plain && i.key_pressed(Key::X),
-        reject_and_next: i.modifiers.shift_only() && i.key_pressed(Key::X),
-        pin: plain && i.key_pressed(Key::V),
-        pin_and_next: i.modifiers.shift_only() && i.key_pressed(Key::V),
+        // What marks, deletes or chooses counts a fresh press only: a key held a moment too
+        // long would go on with the photos moving up behind it (CER-92).
+        reject: fresh(&i.events, Key::X),
+        reject_and_next: fresh_with(&i.events, Key::X, egui::Modifiers::SHIFT),
+        pin: fresh(&i.events, Key::V),
+        pin_and_next: fresh_with(&i.events, Key::V, egui::Modifiers::SHIFT),
         // `Alt` alone, like `Alt+C`: `AltGr` is `Ctrl+Alt`.
         open_pins: i.modifiers == egui::Modifiers::ALT && i.key_pressed(Key::V),
-        clear_pins: i.modifiers.command
-            && i.modifiers.shift
-            && !i.modifiers.alt
-            && i.key_pressed(Key::V),
-        select: plain && i.key_pressed(Key::S),
-        select_and_next: i.modifiers.shift_only() && i.key_pressed(Key::S),
+        clear_pins: fresh_if(&i.events, Key::V, |m| m.command && m.shift && !m.alt),
+        select: fresh(&i.events, Key::S),
+        select_and_next: fresh_with(&i.events, Key::S, egui::Modifiers::SHIFT),
         select_all: i.modifiers.command_only() && i.key_pressed(Key::A),
         label,
         label_and_next: shifted_label(&i.events),
-        delete: plain && i.key_pressed(Key::Delete),
+        delete: fresh(&i.events, Key::Delete),
         compare: plain && i.key_pressed(Key::C),
         quad: i.modifiers.shift_only() && i.key_pressed(Key::C),
         // `Alt` alone: `AltGr` is `Ctrl+Alt`. A letter counts by its meaning, like `C` and
         // `Shift+C` – the C key has the same place on QWERTY, QWERTZ and AZERTY.
         split: i.modifiers == egui::Modifiers::ALT && i.key_pressed(Key::C),
-        keep_left: plain && i.key_pressed(Key::A),
-        keep_right: plain && i.key_pressed(Key::D),
-        keep_left_and_next: i.modifiers.shift_only() && i.key_pressed(Key::A),
-        keep_right_and_next: i.modifiers.shift_only() && i.key_pressed(Key::D),
+        keep_left: fresh(&i.events, Key::A),
+        keep_right: fresh(&i.events, Key::D),
+        keep_left_and_next: fresh_with(&i.events, Key::A, egui::Modifiers::SHIFT),
+        keep_right_and_next: fresh_with(&i.events, Key::D, egui::Modifiers::SHIFT),
         play: plain && i.key_pressed(Key::Enter),
         space: plain && i.key_pressed(Key::Space),
         video: super::video::VideoKeys {
@@ -1097,6 +1101,52 @@ mod tests {
         assert!(keys.next && !keys.rotate_cw);
         let keys = read(vec![key(Key::Z, Key::Z, ctrl)], ctrl);
         assert!(keys.undo && !keys.toggle_zoom);
+    }
+
+    /// A key held down marks, deletes or chooses once: its repeats would take the photos that
+    /// move up behind it (`Del`, `X`, `V`, `S`, `A`, `D`, with and without Shift). The arrows
+    /// still repeat.
+    #[test]
+    fn held_keys_act_once() {
+        type Pick = fn(&KeyInput) -> bool;
+        let cases: [(Key, Modifiers, Pick); 13] = [
+            (Key::Delete, Modifiers::NONE, |k| k.delete),
+            (Key::X, Modifiers::NONE, |k| k.reject),
+            (Key::X, Modifiers::SHIFT, |k| k.reject_and_next),
+            (Key::V, Modifiers::NONE, |k| k.pin),
+            (Key::V, Modifiers::SHIFT, |k| k.pin_and_next),
+            (Key::V, Modifiers::COMMAND | Modifiers::SHIFT, |k| {
+                k.clear_pins
+            }),
+            (Key::S, Modifiers::NONE, |k| k.select),
+            (Key::S, Modifiers::SHIFT, |k| k.select_and_next),
+            (Key::A, Modifiers::NONE, |k| k.keep_left),
+            (Key::A, Modifiers::SHIFT, |k| k.keep_left_and_next),
+            (Key::D, Modifiers::NONE, |k| k.keep_right),
+            (Key::D, Modifiers::SHIFT, |k| k.keep_right_and_next),
+            (Key::ArrowRight, Modifiers::NONE, |k| k.next),
+        ];
+        for (code, modifiers, pick) in cases {
+            let ctx = crate::theme::test_context();
+            keep_zoom_keys(&ctx);
+            let frame = |events: Vec<Event>| {
+                let mut keys = None;
+                let mut all = vec![Event::ModifiersChanged(modifiers)];
+                all.extend(events);
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        events: all,
+                        ..Default::default()
+                    },
+                    |ui| keys = Some(ui.ctx().input(read_keys)),
+                );
+                output.textures_delta.clear();
+                keys.expect("one frame")
+            };
+            assert!(pick(&frame(vec![key(code, code, modifiers)])), "{code:?}");
+            let held = pick(&frame(vec![key(code, code, modifiers)]));
+            assert_eq!(held, code == Key::ArrowRight, "{code:?} {modifiers:?} held");
+        }
     }
 
     /// Plain Space plays and pauses a video (a held key not again) and moves on elsewhere;
