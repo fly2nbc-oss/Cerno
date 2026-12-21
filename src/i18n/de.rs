@@ -189,6 +189,8 @@ pub static TEXTS: Texts = Texts {
     top_purposes: ["Highlights", "Vorschau", "Diashow", "Fotobuch", "Galerie"],
     top_tooltip: "Fotos, Videos oder beides – oder nur die besten Fotos, nach deinen Sternen (sonst die Vorhersage), Ästhetik und Schärfe, aus jeder Serie zuerst das beste. Abgelehnte und unscharfe Fotos und Dubletten zählen nicht. Die Auswahl bleibt, bis sich ein Filter ändert oder du „Reihenfolge aktualisieren“ wählst. An den Fotos wird nichts geändert.",
     bulk_delete_top: "Nicht bei „Top“ – das wären die besten Fotos",
+    top_only_deleted: "Nicht, solange nur „Gelöschte“ angehakt ist – gelöschte Fotos zählen nie zu den besten",
+    deleted_with_top: "Nicht bei „Top“ – gelöschte Fotos zählen nie zu den besten",
     filter_similar: "≈ Ähnliche",
     filter_mode_hint: "←/→ wählen · Leertaste: an/aus oder öffnen · 0–9, X, V, S anhaken · Rücktaste: alle zeigen · Esc: fertig",
     folder_mode_hint: "↑/↓ wählen · →/← auf-/zuklappen · Enter: öffnen · Alt+↑: übergeordneter Ordner · Esc: fertig",

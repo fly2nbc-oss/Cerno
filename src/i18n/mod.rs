@@ -394,6 +394,10 @@ pub struct Texts {
     pub top_tooltip: &'static str,
     /// Why the action menu's delete row is greyed out while Top N is on.
     pub bulk_delete_top: &'static str,
+    /// Top N greyed out while only the bin box is ticked of its group.
+    pub top_only_deleted: &'static str,
+    /// The bin box greyed out while Top N is on and it would stand alone in its group.
+    pub deleted_with_top: &'static str,
     /// The filter bar's last box: only photos like the chosen one.
     pub filter_similar: &'static str,
     /// The filter mode's keys (`Ctrl+F`), under the box its frame stands on.

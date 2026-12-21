@@ -15,7 +15,7 @@ use eframe::egui::{self, Rect};
 use crate::i18n;
 use crate::ui::filter_bar::{self, Cursor, Slot, Step};
 use crate::ui::palette;
-use crate::view::{FilterKind, Media, Scope, SortKey};
+use crate::view::{FilterKind, Scope, SortKey};
 
 use super::CernoApp;
 use super::command::Command;
@@ -179,7 +179,7 @@ impl CernoApp {
 
     /// `Space` / `Enter` on a box: what a click on it does – a list below the box for the
     /// three choices, else the box ticked or unticked. A box greyed out says why.
-    fn activate_slot(&mut self, ctx: &egui::Context, slot: Slot) {
+    pub(super) fn activate_slot(&mut self, ctx: &egui::Context, slot: Slot) {
         let t = i18n::t();
         let open = |app: &mut Self, choices| {
             let at = app.filter_mode.rect;
@@ -207,9 +207,15 @@ impl CernoApp {
             }
             Slot::WithoutRejected => self.change_options(ctx, |o| o.toggle_hide_rejected()),
             Slot::Filter(FilterKind::Deleted)
-                if !self.has_deleted() && !self.options.filter.contains(FilterKind::Deleted) =>
+                if !self.options.filter.contains(FilterKind::Deleted)
+                    && (!self.has_deleted() || self.options.deleted_excluded()) =>
             {
-                self.notice = Some(Notice::hint(t.filter_deleted_none));
+                let reason = if self.has_deleted() {
+                    t.deleted_with_top
+                } else {
+                    t.filter_deleted_none
+                };
+                self.notice = Some(Notice::hint(reason));
             }
             Slot::Filter(kind) => self.change_options(ctx, |o| o.toggle_filter(kind)),
             Slot::Similar => self.toggle_similar(ctx),
@@ -237,11 +243,15 @@ impl CernoApp {
                             Some(purpose) => format!("{}  ·  {purpose}", scope.label()),
                             None => scope.label(),
                         };
-                        let choosable =
-                            has_videos || scope != Scope::Media(Media::Videos) || scope == current;
+                        let reason = crate::ui::filter_bar::scope_block(
+                            scope,
+                            current,
+                            &self.options,
+                            has_videos,
+                        );
                         Row::new(Command::SetScope(scope), label, None)
                             .choice(scope == current)
-                            .disabled((!choosable).then_some(t.media_no_videos))
+                            .disabled(reason)
                     })
                     .collect()
             }

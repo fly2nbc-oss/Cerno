@@ -202,6 +202,8 @@ pub static TEXTS: Texts = Texts {
     ],
     top_tooltip: "Photos, vidéos ou les deux – ou seulement les meilleures photos, selon vos étoiles (sinon la prédiction), l'esthétique et la netteté, la meilleure de chaque série d'abord. Les photos rejetées ou floues et les doublons ne comptent pas. La sélection reste jusqu'à ce qu'un filtre change ou que vous choisissiez « Actualiser l'ordre ». Rien n'est modifié dans les photos.",
     bulk_delete_top: "Pas avec Top – ce sont les meilleures photos",
+    top_only_deleted: "Pas tant que seul « Supprimées » est coché – les photos supprimées ne sont jamais parmi les meilleures",
+    deleted_with_top: "Pas avec Top – les photos supprimées ne sont jamais parmi les meilleures",
     filter_similar: "≈ Semblables",
     filter_mode_hint: "←/→ choisir · Espace : cocher ou ouvrir · 0–9, X, V, S cocher · Retour arrière : tout afficher · Esc : terminé",
     folder_mode_hint: "↑/↓ choisir · →/← déplier/replier · Entrée : ouvrir · Alt+↑ : dossier parent · Esc : terminé",

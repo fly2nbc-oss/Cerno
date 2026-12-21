@@ -161,6 +161,18 @@ impl ViewOptions {
         } != Self::default()
     }
 
+    /// Top N picks among the folder's photos, never deleted ones: with only the 🗑 box ticked
+    /// of its group nothing could show, so Top N is greyed out (the owner's decision E5 of
+    /// 2026-12-21, CER-92).
+    pub fn top_excluded(&self) -> bool {
+        self.filter.only_deleted()
+    }
+
+    /// The other way round: while Top N is on, the 🗑 box alone in its group is greyed out.
+    pub fn deleted_excluded(&self) -> bool {
+        self.top.is_some() && !self.filter.contains(FilterKind::Deleted) && !self.filter.rates()
+    }
+
     /// Whether anything hides photos: a box, "without ✕", "similar photos", photos / videos
     /// only, one camera, the file list or Top N – every field but the sort is a filter, so one
     /// added later counts without a line here.

@@ -195,6 +195,8 @@ pub static TEXTS: Texts = Texts {
     ],
     top_tooltip: "Photos, videos or both – or only the best photos, by your stars (else the prediction), aesthetics and sharpness, the best of each series first. Rejected and blurry photos and duplicates don't count. The choice stays until a filter changes or you choose Refresh order. Nothing in the photos changes.",
     bulk_delete_top: "Not with Top – these are the best photos",
+    top_only_deleted: "Not while only Deleted is ticked – deleted photos are never among the best",
+    deleted_with_top: "Not with Top – deleted photos are never among the best",
     filter_similar: "≈ Similar",
     filter_mode_hint: "←/→ choose · Space: tick or open · 0–9, X, V, S tick · Backspace: show all · Esc: done",
     folder_mode_hint: "↑/↓ choose · →/← unfold/fold · Enter: open · Alt+↑: parent folder · Esc: done",

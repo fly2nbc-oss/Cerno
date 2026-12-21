@@ -165,6 +165,16 @@ impl PhotoFilter {
             && !self.pinned
     }
 
+    /// Of the rating group only the 🗑 box is ticked: only deleted photos can show.
+    pub fn only_deleted(self) -> bool {
+        self.deleted && !self.rates()
+    }
+
+    /// A box of the rating group other than 🗑 is ticked.
+    pub fn rates(self) -> bool {
+        self.stars.iter().any(|on| *on) || self.unrated || self.rejected
+    }
+
     /// Any colour box is ticked, so changing a label can hide the current photo.
     pub fn has_colour(self) -> bool {
         self.colours.iter().any(|on| *on)

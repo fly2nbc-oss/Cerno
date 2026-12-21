@@ -171,6 +171,39 @@ mod tests {
         h
     }
 
+    /// The filter mode says why the 🗑 box can't be ticked while Top N is on, and Top N is
+    /// greyed out in its list while only the 🗑 box is ticked (CER-92, E5).
+    #[test]
+    fn the_filter_mode_says_why_top_and_deleted_exclude_each_other() {
+        use crate::app::command::Command;
+        use crate::ui::filter_bar::Slot;
+        use crate::view::Scope;
+        let mut h = Harness::new(2);
+        h.settle();
+        let ctx = h.ctx.clone();
+        let original = h.dir.join("IMG_9.jpg");
+        h.app
+            .add_deleted(original, h.dir.join(".originals").join("IMG_9.jpg"));
+        h.app.change_options(&ctx, |o| o.top = Some(10));
+        h.app.activate_slot(&ctx, Slot::Filter(FilterKind::Deleted));
+        assert!(!h.app.options.filter.contains(FilterKind::Deleted));
+        let hint = h.app.notice.as_ref().map(|n| n.text.clone());
+        assert_eq!(hint.as_deref(), Some(crate::i18n::t().deleted_with_top));
+
+        h.app.change_options(&ctx, |o| {
+            o.top = None;
+            o.filter.set(FilterKind::Deleted, true);
+        });
+        let rows = h
+            .app
+            .filter_choice_rows(crate::app::filter_mode::Choices::Scope);
+        let top = rows
+            .iter()
+            .find(|row| matches!(row.action, Command::SetScope(Scope::Top(_))))
+            .expect("a Top row");
+        assert_eq!(top.disabled, Some(crate::i18n::t().top_only_deleted));
+    }
+
     /// A photo opened directly that the saved filter hides is shown, the filter set aside with
     /// a hint naming the photo and the way back; a folder opened keeps its filter (CER-92, E3).
     #[test]

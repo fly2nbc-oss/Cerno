@@ -1223,3 +1223,33 @@ fn the_whole_filter_goes_aside_and_comes_back() {
         }
     );
 }
+
+/// Top N never picks a deleted photo: with only the 🗑 box ticked of the rating group it is
+/// greyed out, and while it is on the 🗑 box alone is – in either order nothing is left to
+/// show. Beside another rating box both stay choosable (CER-92, E5).
+#[test]
+fn top_and_only_deleted_exclude_each_other() {
+    let mut options = ViewOptions::default();
+    assert!(!options.top_excluded() && !options.deleted_excluded());
+    options.filter.set(FilterKind::Deleted, true);
+    assert!(options.top_excluded(), "only deleted ticked");
+    options.filter.set(FilterKind::Stars(5), true);
+    assert!(!options.top_excluded(), "five stars beside it");
+
+    let mut options = ViewOptions {
+        top: Some(10),
+        ..ViewOptions::default()
+    };
+    assert!(
+        options.deleted_excluded(),
+        "Top on, nothing else of the group"
+    );
+    options.filter.set(FilterKind::Rejected, true);
+    assert!(!options.deleted_excluded(), "rejected beside it");
+    options.filter.set(FilterKind::Rejected, false);
+    options.filter.set(FilterKind::Deleted, true);
+    assert!(
+        !options.deleted_excluded(),
+        "ticked already: it can be switched off"
+    );
+}

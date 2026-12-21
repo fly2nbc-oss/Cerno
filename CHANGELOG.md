@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 - **`Delete` takes the selection** – while selected photos are shown, `Delete` sets them aside together, as *Delete selection* in the menu does, and the countdown names how many; `Esc` brings them all back. Without a selection it deletes the photo shown as before; `F2` always renames the photo shown.
 - **Narrow windows keep room for the photo** – the window can no longer be made smaller than 640 × 420 points (was 480 × 320, where the menu bar and the details panel left no photo at all); below 900 points the details panel lies over the photo instead of pushing it aside, and the stars in the info bar keep clear of the buttons at its right end, so a click on *Scenes* can no longer set three stars.
+- **Top N and *Deleted* alone say that they exclude each other** – with only the bin box ticked, Top N showed an empty view (deleted photos are never among the best). Now Top N is greyed out with the reason while only *Deleted* is ticked, and the bin box while Top N is on.
 
 ### Fixed
 

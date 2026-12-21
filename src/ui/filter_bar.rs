@@ -301,8 +301,16 @@ pub fn toolbar(
                                         }
                                         for &kind in *group {
                                             let on = options.filter.contains(kind);
-                                            let response =
-                                                filter_box(ui, kind, on, info.has_deleted);
+                                            let deleted = match () {
+                                                _ if !info.has_deleted => {
+                                                    Some(t.filter_deleted_none)
+                                                }
+                                                _ if options.deleted_excluded() => {
+                                                    Some(t.deleted_with_top)
+                                                }
+                                                _ => None,
+                                            };
+                                            let response = filter_box(ui, kind, on, deleted);
                                             left.place(ui, Slot::Filter(kind), &response);
                                             if response.clicked() {
                                                 options.toggle_filter(kind);
@@ -432,15 +440,14 @@ fn scope_box(ui: &mut Ui, options: &mut ViewOptions, has_videos: bool) -> Respon
                 if scope == Scope::Top(TOP_LEVELS[0]) {
                     ui.separator();
                 }
-                let choosable =
-                    has_videos || scope != Scope::Media(Media::Videos) || scope == current;
+                let reason = scope_block(scope, current, options, has_videos);
                 let text = match scope.purpose() {
                     Some(purpose) => format!("{}  ·  {purpose}", scope.label()),
                     None => scope.label(),
                 };
                 let row = ui
-                    .add_enabled(choosable, Button::selectable(scope == current, text))
-                    .on_disabled_hover_text(t.media_no_videos);
+                    .add_enabled(reason.is_none(), Button::selectable(scope == current, text))
+                    .on_disabled_hover_text(reason.unwrap_or_default());
                 if row.clicked() {
                     scope.apply(options);
                 }
@@ -457,6 +464,27 @@ fn scope_box(ui: &mut Ui, options: &mut ViewOptions, has_videos: bool) -> Respon
         );
     }
     response
+}
+
+/// Why a choice of the scope box can't be chosen now: "Videos only" in a folder without
+/// videos, Top N while only the 🗑 box is ticked of its group (CER-92, E5) – never the current
+/// choice, which has to be switched back.
+pub fn scope_block(
+    scope: Scope,
+    current: Scope,
+    options: &ViewOptions,
+    has_videos: bool,
+) -> Option<&'static str> {
+    let t = i18n::t();
+    if scope == current {
+        None
+    } else if scope == Scope::Media(Media::Videos) && !has_videos {
+        Some(t.media_no_videos)
+    } else if matches!(scope, Scope::Top(_)) && options.top_excluded() {
+        Some(t.top_only_deleted)
+    } else {
+        None
+    }
 }
 
 /// Only the photos of one camera: "All cameras", then the folder's cameras with their photo
@@ -609,7 +637,8 @@ fn separator(ui: &mut Ui) {
 /// One filter as a chip – rejected (`X`) and no stars (`0`) as symbols, like the keys that set
 /// them – or a colour as a square. The 🗑 box is greyed out while the folder has no deleted
 /// photos, unless it is on and has to be switched off.
-fn filter_box(ui: &mut Ui, kind: FilterKind, on: bool, has_deleted: bool) -> Response {
+/// `deleted`: why the 🗑 box can't be ticked now, if it can't.
+fn filter_box(ui: &mut Ui, kind: FilterKind, on: bool, deleted: Option<&str>) -> Response {
     let t = i18n::t();
     match kind {
         // Colours as small squares: five names would not fit next to the rest.
@@ -626,11 +655,10 @@ fn filter_box(ui: &mut Ui, kind: FilterKind, on: bool, has_deleted: bool) -> Res
             chip(ui, on, Face::Rejected).on_hover_text(format!("{} (X)", kind.label()))
         }
         FilterKind::Deleted => {
-            let enabled = has_deleted || on;
-            let tooltip = if enabled {
-                t.filter_deleted_tooltip
-            } else {
-                t.filter_deleted_none
+            let enabled = deleted.is_none() || on;
+            let tooltip = match deleted {
+                Some(reason) if !on => reason,
+                _ => t.filter_deleted_tooltip,
             };
             chip_with(ui, on, Face::Deleted, enabled)
                 .on_hover_text(format!("{}\n{tooltip}", kind.label()))
