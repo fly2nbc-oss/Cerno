@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.21.0] – 2026-12-21
+
 ### Changed
 
 - **`Delete` takes the selection** – while selected photos are shown, `Delete` sets them aside together, as *Delete selection* in the menu does, and the countdown names how many; `Esc` brings them all back. Without a selection it deletes the photo shown as before; `F2` always renames the photo shown.
