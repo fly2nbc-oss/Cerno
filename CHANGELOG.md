@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **`Ctrl+Z` takes back stars or a colour that changed only a pair's RAW** – pressing `5` on a JPEG with five stars whose RAW had two set the RAW to five without an undo entry, so `Ctrl+Z` took back an older action instead.
 - **A failed first write leaves no empty sidecar** – the first mark on a RAW, BMP or video creates its `.xmp`; when ExifTool failed right after, an empty one stayed and from then on hid the RAW's own stars and keywords. The new sidecar is now filled under a name of its own and only then takes its place.
 - **Marks survive a `Ctrl+Z` of an edit whose mark write fails** – putting back a photo's original writes its later stars, colour and comment again; when that failed, they were gone. They now wait among the marks not saved and are tried again.
+- **Edit elsewhere notices every save of the other program** – a star given in Cerno while the program was open could make its next save look like Cerno's own, so the photo was not reloaded and dropped marks were not put back. And a save that dropped the comment and keywords after you had browsed on gets them back from when the program was started.
 
 ## [1.20.0] – 2026-12-20
 

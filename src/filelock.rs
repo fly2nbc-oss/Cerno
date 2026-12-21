@@ -15,6 +15,8 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 
 use anyhow::{Context as _, Result, bail};
 
+use crate::db::FileStamp;
+
 /// The largest photo read whole: a huge file with a photo's extension (a disk image renamed
 /// `.jpg`) would otherwise end Cerno for want of memory. A 200 MP 16-bit TIFF is 1.2 GB.
 pub const MAX_FILE_BYTES: u64 = 2 << 30;
@@ -33,6 +35,9 @@ struct State {
     queued: HashSet<PathBuf>,
     /// Finished writes per path.
     generation: HashMap<PathBuf, u64>,
+    /// How the file looked right after the last finished write: a change from it is someone
+    /// else's (`app::external`).
+    written: HashMap<PathBuf, FileStamp>,
 }
 
 /// Releases the path on drop; a write also bumps its generation then.
@@ -44,10 +49,16 @@ pub struct Held<'a> {
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
+        // Looked at before the state is locked: nobody waits on a file's metadata.
+        let stamp = self.write.then(|| FileStamp::of(&self.path).ok()).flatten();
         let mut state = self.locks.lock();
         state.held.remove(&self.path);
         if self.write {
             *state.generation.entry(self.path.clone()).or_insert(0) += 1;
+            match stamp {
+                Some(stamp) => state.written.insert(self.path.clone(), stamp),
+                None => state.written.remove(&self.path),
+            };
         }
         drop(state);
         self.locks.released.notify_all();
@@ -122,6 +133,15 @@ impl FileLocks {
     pub fn generation(&self, path: &Path) -> u64 {
         self.lock().generation.get(path).copied().unwrap_or(0)
     }
+
+    /// The generation of `path` and how the file looked right after that write.
+    pub fn last_write(&self, path: &Path) -> (u64, Option<FileStamp>) {
+        let state = self.lock();
+        (
+            state.generation.get(path).copied().unwrap_or(0),
+            state.written.get(path).copied(),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +149,26 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::time::Duration;
+
+    /// A finished write notes how it left the file; a failed one notes nothing (CER-92).
+    #[test]
+    fn a_write_notes_the_stamp_it_left() {
+        let dir = std::env::temp_dir().join(format!("cerno-filelock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.jpg");
+        std::fs::write(&path, b"one").unwrap();
+        let locks = FileLocks::default();
+        assert_eq!(locks.last_write(&path), (0, None));
+        {
+            let _held = locks.hold_write(&path);
+            std::fs::write(&path, b"three").unwrap();
+        }
+        assert_eq!(locks.last_write(&path), (1, FileStamp::of(&path).ok()));
+        assert_eq!(locks.last_write(&path).1.map(|s| s.size), Some(5));
+        locks.hold_write(&path).unchanged();
+        assert_eq!(locks.last_write(&path).0, 1, "a failed write");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_write_is_busy_and_bumps_the_generation() {

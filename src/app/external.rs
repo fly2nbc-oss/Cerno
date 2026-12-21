@@ -17,6 +17,7 @@ use crate::filelock::FileLocks;
 use crate::i18n;
 use crate::library;
 use crate::loader::Lookup;
+use crate::metadata::Description;
 
 use super::CernoApp;
 use super::gate::Change;
@@ -70,6 +71,9 @@ pub(super) struct Watched {
     stamp: Option<FileStamp>,
     /// Cerno's own writes (a star) change the file too; they bump this.
     generation: u64,
+    /// The comment and keywords the photo had when the program got it: what a save that
+    /// drops them gets back, when the photo has long left the loader by then (CER-92).
+    description: Description,
     until: Instant,
 }
 
@@ -78,8 +82,9 @@ pub(super) struct Watched {
 pub(super) struct Launched {
     path: PathBuf,
     editor: Option<Editor>,
-    /// The file's stamp and write generation just before the program got it.
-    result: Result<(Option<FileStamp>, u64)>,
+    /// The file's stamp, write generation and comment and keywords just before the program
+    /// got it.
+    result: Result<(Option<FileStamp>, u64, Description)>,
 }
 
 impl CernoApp {
@@ -223,11 +228,16 @@ impl CernoApp {
         }
         // A video playing here would keep its file open in the other program's way.
         self.stop_video();
+        let image = match self.loader.get(self.current) {
+            Lookup::Ready(image) => Some(image),
+            _ => None,
+        };
+        let known = self.description_of(&path, image.as_deref());
         let (tx, rx) = mpsc::channel();
         let db = Arc::clone(&self.db);
         let files = Arc::clone(&self.files);
         std::thread::spawn(move || {
-            let result = keep_and_start(&db, &files, &path, editor.as_ref());
+            let result = keep_and_start(&db, &files, &path, editor.as_ref(), known);
             let _ = tx.send(Launched {
                 path,
                 editor,
@@ -265,24 +275,28 @@ impl CernoApp {
         let mut saved = Vec::new();
         for watched in &mut self.external.watched {
             // Mid-write the file already differs while the generation is still the old one:
-            // a busy photo waits, and a write that started or ended meanwhile counts as ours.
-            let generation = self.files.generation(&watched.path);
+            // a busy photo waits, and so does one whose write started or ended meanwhile.
+            let (generation, ours) = self.files.last_write(&watched.path);
             let stamp = FileStamp::of(&watched.path).ok();
             if self.files.busy(&watched.path) || self.files.generation(&watched.path) != generation
             {
                 continue;
             }
-            if stamp.is_none() || stamp == watched.stamp {
-                continue;
+            if stamp.is_some()
+                && stamp != watched.stamp
+                && saved_by_another(watched.generation, generation, stamp, ours)
+            {
+                saved.push((watched.path.clone(), watched.description.clone()));
             }
-            if generation == watched.generation {
-                saved.push(watched.path.clone());
+            // A write of Cerno's that left the stamp as it was still counts (CER-92): else
+            // the program's next save would look like it.
+            if stamp.is_some() {
+                watched.stamp = stamp;
             }
-            watched.stamp = stamp;
             watched.generation = generation;
         }
-        for path in saved {
-            self.saved_elsewhere(&path);
+        for (path, description) in saved {
+            self.saved_elsewhere(&path, description);
         }
         ctx.request_repaint_after(CHECK_EVERY);
     }
@@ -295,12 +309,13 @@ impl CernoApp {
         } = launched;
         let t = i18n::t();
         match result {
-            Ok((stamp, generation)) => {
+            Ok((stamp, generation, description)) => {
                 self.external.watched.retain(|w| w.path != path);
                 self.external.watched.push(Watched {
                     path,
                     stamp,
                     generation,
+                    description,
                     until: Instant::now() + WATCH_FOR,
                 });
                 if let Some(editor) = editor {
@@ -317,8 +332,9 @@ impl CernoApp {
 
     /// Another program saved `path`: the writer gets the marks Cerno showed until now (read
     /// before anything reloads), and only once they are back is the photo reloaded
-    /// (`reload_saved`) – a reload first would show the file without them.
-    fn saved_elsewhere(&mut self, path: &Path) {
+    /// (`reload_saved`) – a reload first would show the file without them. `started`: the
+    /// comment and keywords when the program got the photo, for one no longer loaded.
+    fn saved_elsewhere(&mut self, path: &Path, started: Description) {
         let image = self
             .view
             .iter()
@@ -331,7 +347,7 @@ impl CernoApp {
         let label = self.label_of(path, image.as_deref());
         let description = self
             .description_of(path, image.as_deref())
-            .unwrap_or_default();
+            .unwrap_or(started);
         if let Err(err) = self.db.forget_file(&path.to_string_lossy()) {
             log::warn!("index: {err:#}");
         }
@@ -349,17 +365,44 @@ impl CernoApp {
     }
 }
 
+/// The watched file differs from how it was last seen: another program saved it unless
+/// Cerno wrote since (`generation` moved) and the file is still as that write left it
+/// (`ours`) – a save after Cerno's own write is the program's too (CER-92).
+fn saved_by_another(
+    seen: u64,
+    generation: u64,
+    stamp: Option<FileStamp>,
+    ours: Option<FileStamp>,
+) -> bool {
+    generation == seen || stamp != ours
+}
+
 /// Keeps the first original, notes how the file looks, then starts the program.
 fn keep_and_start(
     db: &Db,
     files: &FileLocks,
     path: &Path,
     editor: Option<&Editor>,
-) -> Result<(Option<FileStamp>, u64)> {
+    known: Option<Description>,
+) -> Result<(Option<FileStamp>, u64, Description)> {
     let seen = {
         let _held = files.hold(path);
         crate::originals::keep(db, path)?;
-        (FileStamp::of(path).ok(), files.generation(path))
+        // Not shown yet (still loading): read from the file – a sidecar's where it has one.
+        let description = known.unwrap_or_else(|| {
+            if crate::sidecar::applies(path) {
+                crate::metadata::read_sidecar(path).description
+            } else {
+                std::fs::read(path)
+                    .map(|bytes| crate::metadata::read(&bytes).description)
+                    .unwrap_or_default()
+            }
+        });
+        (
+            FileStamp::of(path).ok(),
+            files.generation(path),
+            description,
+        )
     };
     match editor {
         Some(editor) => external::open(editor, path)?,
@@ -373,4 +416,26 @@ pub(super) fn extension(path: &Path) -> String {
     path.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The watcher's question for each poll: did another program save? `A`, `B`: the file's
+    /// stamps; `A'`: how a write of Cerno's left it (CER-92).
+    #[test]
+    fn a_save_after_cernos_own_write_is_the_programs() {
+        let stamp = |size| Some(FileStamp { size, mtime_ns: 1 });
+        let (a, a2, b) = (stamp(1), stamp(2), stamp(3));
+        // Seen at generation 0; the program saved, Cerno wrote nothing: its save.
+        assert!(saved_by_another(0, 0, b, None));
+        // Cerno wrote (generation 1) and the file is as that write left it: Cerno's.
+        assert!(!saved_by_another(0, 1, a2, a2));
+        // Cerno wrote and the program saved after it, both between two polls: the program's.
+        assert!(saved_by_another(0, 1, b, a2));
+        // (A, 0) → (A, 1) → (B, 1): Cerno's write left A as it was and was taken in, so the
+        // program's save to B is the program's.
+        assert!(saved_by_another(1, 1, b, a));
+    }
 }
