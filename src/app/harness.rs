@@ -1846,4 +1846,49 @@ mod tests {
             Some(crate::recent::format(&h.app.folder.recent))
         );
     }
+
+    /// *Refresh order* is reachable from the keyboard: with new scores under a score-dependent
+    /// order the filter mode's `End` and `←` reach it, and `Enter` refreshes the order (CER-92,
+    /// E6).
+    #[test]
+    fn the_filter_mode_reaches_refresh_order() {
+        use crate::view::SortKey;
+        let mut h = Harness::new(3);
+        let ctx = h.ctx.clone();
+        h.app.change_options(&ctx, |o| o.sort = SortKey::Taken);
+        // An hour apart: no series, which would order its photos by sharpness.
+        const HOUR: i64 = 3_600_000;
+        for (n, hours) in [(1, 3), (2, 1), (3, 2)] {
+            h.app
+                .board
+                .put_taken(&h.dir.join(format!("IMG_{n}.jpg")), hours * HOUR);
+        }
+        h.settle();
+        assert!(h.app.order_stale(), "new capture times arrived");
+        let order = |h: &Harness| -> Vec<String> {
+            h.app
+                .view
+                .iter()
+                .map(|p| crate::library::file_name_lossy(p))
+                .collect()
+        };
+        assert_eq!(order(&h), ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]);
+
+        h.press(Key::F, Modifiers::COMMAND);
+        assert!(h.app.filter_mode.is_on());
+        h.press(Key::End, NONE);
+        assert_eq!(h.app.filter_mode.cursor, Some(Slot::Sort));
+        h.press(Key::ArrowLeft, NONE);
+        assert_eq!(h.app.filter_mode.cursor, Some(Slot::Refresh));
+        h.press(Key::Enter, NONE);
+        assert!(!h.app.order_stale(), "the order is fresh");
+        assert_eq!(order(&h), ["IMG_2.jpg", "IMG_3.jpg", "IMG_1.jpg"]);
+        assert!(h.app.filter_mode.is_on(), "the mode stays");
+        h.settle();
+        assert_eq!(
+            h.app.filter_mode.cursor,
+            Some(Slot::Similar),
+            "the box went, the frame steps back one"
+        );
+    }
 }
