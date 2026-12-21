@@ -45,6 +45,9 @@ pub static TEXTS: Texts = Texts {
     pins_none: "No photo pinned",
     confirm_clear_pins_title: "Unpin every photo?",
     confirm_clear_pins_text: |n| {
+        if n == 1 {
+            return "One photo is pinned. The pin goes; the photo and its stars stay.".to_owned();
+        }
         format!(
             "{n} photos of every folder are pinned. The pins go; the photos and their stars stay."
         )
@@ -444,7 +447,7 @@ pub static TEXTS: Texts = Texts {
     writer_stopped: "Marks are no longer written into the files – an internal error (crash.log in the data folder). Please restart Cerno.",
     internal_error: "Internal error – the command was stopped, Cerno goes on (details in crash.log in the data folder).",
     cannot_open: |path, err| format!("Cannot open {path}: {err}"),
-    no_photos_in: |dir| format!("No JPEG or HEIC files in {dir}"),
+    no_photos_in: |dir| format!("No supported photos or videos in {dir}"),
     rating_not_saved: |name| format!("Mark not saved: {name} – Cerno tries again"),
     open_folder: "Open folder",
     transfer_copy_cmd: "Copy everything the current filter shows to …",
@@ -703,6 +706,7 @@ pub static TEXTS: Texts = Texts {
     video_play_pause: "Play / pause (Space)",
     video_mute: "Sound on / off",
     video_volume: "Volume (↑ ↓)",
+    video_volume_live: "Volume",
     video_no_zoom: "Videos are not zoomed",
     video_no_compare: "Videos can't be compared",
     video_no_sound: "No sound: Cerno found no audio output – the video plays silently",
@@ -853,7 +857,9 @@ pub static TEXTS: Texts = Texts {
                 "In the grid (F6) ↑ ↓ move a row, + − change the size, Enter opens the photo.",
                 "In the scenes (F7) every scene starts a new row; PgUp PgDn jump from scene to scene.",
                 "Crop and straighten (R): the wheel or , and . turn the photo, Shift is finer. Draw a frame or move it with the arrows, +/− change its size, A changes the ratio, X turns it landscape/portrait. Enter saves both at once.",
-                "The menu bar (F10 or the button at the bottom right) holds what acts on this photo, the photos on screen and the view, and the settings – all with the mouse.",
+                "The menu bar (F10 or the button at the bottom right) holds what acts on the photos on screen and the view, and the settings – all with the mouse. What acts on this photo is on the details panel's Edit tab (Tab).",
+                "Pins (V) and the selection (S, Ctrl+A) stay in Cerno; neither goes into the file. The selection ends with the folder, pins stay.",
+                "In the filter mode (Ctrl+F) 0–9, X, V and S only tick filters on or off – the photos stay as they are.",
                 "On the description tab Enter puts the cursor into the keyword field.",
             ],
         ),
@@ -891,7 +897,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Stars (0: none)"),
                 ("6 – 9", "Red, yellow, green, blue"),
                 ("X", "Reject"),
-                ("V, S", "Pin / select – in Cerno only"),
+                ("V, S, Ctrl+A", "Pin / select / select all shown"),
                 ("Alt+V, Ctrl+Shift+V", "Pinned of every folder / unpin all"),
                 ("Shift+…", "Same, then the next photo"),
                 ("Del", "Delete – Esc brings it back"),
@@ -901,7 +907,7 @@ pub static TEXTS: Texts = Texts {
             "Views",
             &[
                 ("F5 – F8", "Photo · grid · scenes · faces"),
-                ("Esc, Enter", "Back to the photo"),
+                ("Esc", "Back to the photo"),
                 ("F11", "Full screen"),
             ],
         ),

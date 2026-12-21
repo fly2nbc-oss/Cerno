@@ -320,6 +320,9 @@ impl CernoApp {
     /// The playing video's frame over the photo slot `area`, and its bar. `false` when this
     /// slot shows no playing video (the poster and the play pill stay).
     pub(super) fn draw_video(&mut self, ui: &egui::Ui, area: Rect, path: &Path) -> bool {
+        // The video keys reach a video shown alone; a Live Photo's clip leaves the arrows to
+        // browsing.
+        let arrows = self.current_video() == Some(path);
         let Some(session) = &mut self.videos.session else {
             return false;
         };
@@ -377,6 +380,7 @@ impl CernoApp {
                 volume: self.videos.volume,
                 muted: self.videos.muted,
                 opacity,
+                arrows,
             },
             Id::unique("video-controls"),
         );

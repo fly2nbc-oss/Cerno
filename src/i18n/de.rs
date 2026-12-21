@@ -40,11 +40,14 @@ pub static TEXTS: Texts = Texts {
     cmd_clear_pins: |n| format!("Vormerkungen aufheben ({n})"),
     cmd_open_pins: |n| format!("Vorgemerkte Fotos aller Ordner ({n})"),
     pins_title: "Vorgemerkte Fotos",
-    pins_hint: "Vorgemerkte Fotos aller Ordner – ein Ordner öffnen beendet die Sammlung",
+    pins_hint: "Vorgemerkte Fotos aller Ordner – wenn du einen Ordner öffnest, endet die Sammlung",
     pins_folder_only: "Geht nur in einem Ordner, nicht in den vorgemerkten Fotos",
     pins_none: "Kein Foto vorgemerkt",
     confirm_clear_pins_title: "Alle Vormerkungen aufheben?",
     confirm_clear_pins_text: |n| {
+        if n == 1 {
+            return "Ein Foto ist vorgemerkt. Die Vormerkung geht, das Foto und seine Sterne bleiben.".to_owned();
+        }
         format!(
             "{n} Fotos aller Ordner sind vorgemerkt. Die Vormerkungen gehen, die Fotos und ihre Sterne bleiben."
         )
@@ -447,7 +450,7 @@ pub static TEXTS: Texts = Texts {
     writer_stopped: "Markierungen werden nicht mehr in die Dateien geschrieben – ein interner Fehler (crash.log im Datenordner). Bitte Cerno neu starten.",
     internal_error: "Interner Fehler – der Befehl wurde abgebrochen, Cerno läuft weiter (Details in crash.log im Datenordner).",
     cannot_open: |path, err| format!("{path} lässt sich nicht öffnen: {err}"),
-    no_photos_in: |dir| format!("Keine JPEG- oder HEIC-Dateien in {dir}"),
+    no_photos_in: |dir| format!("Keine unterstützten Fotos oder Videos in {dir}"),
     rating_not_saved: |name| {
         format!("Markierung nicht gespeichert: {name} – Cerno versucht es erneut")
     },
@@ -710,6 +713,7 @@ pub static TEXTS: Texts = Texts {
     video_play_pause: "Abspielen / Pause (Leertaste)",
     video_mute: "Ton an / aus",
     video_volume: "Lautstärke (↑ ↓)",
+    video_volume_live: "Lautstärke",
     video_no_zoom: "Videos werden nicht gezoomt",
     video_no_compare: "Videos lassen sich nicht vergleichen",
     video_no_sound: "Kein Ton: Cerno hat kein Audioausgabegerät gefunden – das Video läuft stumm",
@@ -862,7 +866,9 @@ pub static TEXTS: Texts = Texts {
                 "Im Raster (F6) rücken ↑ ↓ eine Reihe, + − ändern die Größe, Enter öffnet das Foto.",
                 "In den Szenen (F7) beginnt jede Szene eine neue Reihe; Bild↑ Bild↓ springen von Szene zu Szene.",
                 "Zuschneiden und ausrichten (R): Mausrad oder , und . drehen das Foto, Umschalt feiner. Rahmen aufziehen oder mit den Pfeilen schieben, +/− ändern die Größe, A wechselt das Format, X dreht Quer/Hoch. Enter speichert beides auf einmal.",
-                "Die Menüleiste (F10 oder der Knopf unten rechts) hält, was auf dieses Foto, die sichtbaren Fotos und die Ansicht wirkt, dazu die Einstellungen – alles mit der Maus.",
+                "Die Menüleiste (F10 oder der Knopf unten rechts) hält, was auf die sichtbaren Fotos und die Ansicht wirkt, dazu die Einstellungen – alles mit der Maus. Was auf dieses Foto wirkt, steht in den Details (Tab) im Reiter Bearbeiten.",
+                "Vormerken (V) und Auswählen (S, Strg+A) bleiben in Cerno, nichts davon kommt in die Datei. Die Auswahl endet mit dem Ordner, Vormerkungen bleiben.",
+                "Im Filtermodus (Strg+F) schalten 0–9, X, V und S nur Filter ein oder aus – die Fotos bleiben, wie sie sind.",
                 "In der Beschreibung setzt Enter den Cursor ins Stichwortfeld.",
             ],
         ),
@@ -900,7 +906,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Sterne (0: keine)"),
                 ("6 – 9", "Rot, Gelb, Grün, Blau"),
                 ("X", "Ablehnen"),
-                ("V, S", "Vormerken / auswählen – nur in Cerno"),
+                ("V, S, Strg+A", "Vormerken / auswählen / alle gezeigten"),
                 (
                     "Alt+V, Strg+Umschalt+V",
                     "Vorgemerkte aller Ordner / alle aufheben",
@@ -913,7 +919,7 @@ pub static TEXTS: Texts = Texts {
             "Ansichten",
             &[
                 ("F5 – F8", "Foto · Raster · Szenen · Gesichter"),
-                ("Esc, Enter", "Zurück zum Foto"),
+                ("Esc", "Zurück zum Foto"),
                 ("F11", "Vollbild"),
             ],
         ),
@@ -939,7 +945,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F10, Alt+1", "Menüleiste"),
                 ("F9", "Ordner in der linken Leiste"),
-                ("Ctrl+F9", "Ordner mit der Tastatur"),
+                ("Strg+F9", "Ordner mit der Tastatur"),
                 ("Tab, Alt+2", "Detailansicht"),
                 ("F, Alt+3", "Filterleiste"),
                 ("F4, Alt+4", "Filmstreifen"),

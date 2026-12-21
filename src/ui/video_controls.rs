@@ -28,6 +28,8 @@ pub struct Controls {
     pub muted: bool,
     /// 1 shown, 0 faded out (then it takes no clicks either).
     pub opacity: f32,
+    /// `↑` / `↓` set the volume – on a video, not on a Live Photo's clip (the arrows browse).
+    pub arrows: bool,
 }
 
 /// What was pressed this frame.
@@ -222,7 +224,11 @@ pub fn show(ui: &Ui, area: Rect, controls: &Controls, id: Id) -> ControlsOutput 
             Sense::click_and_drag(),
         )
         .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(t.video_volume);
+        .on_hover_text(if controls.arrows {
+            t.video_volume
+        } else {
+            t.video_volume_live
+        });
     let mut level = if controls.muted { 0.0 } else { controls.volume };
     if let Some(pointer) = volume.interact_pointer_pos()
         && (volume.dragged() || volume.clicked())

@@ -650,6 +650,8 @@ pub struct Texts {
     pub video_play_pause: &'static str,
     pub video_mute: &'static str,
     pub video_volume: &'static str,
+    /// The volume's tooltip while a Live Photo's clip plays: the arrows still browse there.
+    pub video_volume_live: &'static str,
     /// Zoom keys or compare on a video.
     pub video_no_zoom: &'static str,
     pub video_no_compare: &'static str,
@@ -1033,6 +1035,17 @@ mod tests {
         }
     }
 
+    /// One pinned photo is no plural with a "1" in front.
+    #[test]
+    fn one_photo_is_one() {
+        for lang in Lang::ALL {
+            let t = lang.texts();
+            let one = (t.confirm_clear_pins_text)(1);
+            assert!(!one.contains('1'), "{lang:?}: {one}");
+            assert!((t.confirm_clear_pins_text)(3).contains('3'), "{lang:?}");
+        }
+    }
+
     /// Every language keeps the values it is given (a template that drops one is a bug).
     #[test]
     fn texts_show_their_values() {
@@ -1284,6 +1297,12 @@ mod tests {
             let t = lang.texts();
             for ((_, rows), (_, en_rows)) in t.help_keys.iter().zip(&en.help_keys) {
                 assert_eq!(rows.len(), en_rows.len(), "{lang:?}");
+                // The language's own name for the key: no `Ctrl+F9` among the `Strg+…`.
+                if t.key_ctrl != "Ctrl" {
+                    for (keys, _) in rows.iter() {
+                        assert!(!keys.contains("Ctrl+"), "{lang:?} {keys}");
+                    }
+                }
                 for ((keys, _), (en_keys, _)) in rows.iter().zip(en_rows.iter()) {
                     let caps: Vec<&str> = keys.split(", ").collect();
                     let en_caps: Vec<&str> = en_keys.split(", ").collect();

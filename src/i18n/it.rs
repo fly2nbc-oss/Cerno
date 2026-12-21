@@ -45,6 +45,10 @@ pub static TEXTS: Texts = Texts {
     pins_none: "Nessuna foto fissata",
     confirm_clear_pins_title: "Sbloccare tutte le foto?",
     confirm_clear_pins_text: |n| {
+        if n == 1 {
+            return "Una foto è fissata. Non lo sarà più; la foto e le sue stelle restano."
+                .to_owned();
+        }
         format!(
             "{n} foto di tutte le cartelle sono fissate. Non lo saranno più; le foto e le loro stelle restano."
         )
@@ -425,7 +429,7 @@ pub static TEXTS: Texts = Texts {
     writer_stopped: "I contrassegni non vengono più scritti nei file – errore interno (crash.log nella cartella dei dati). Riavvia Cerno.",
     internal_error: "Errore interno – il comando è stato interrotto, Cerno continua (dettagli in crash.log nella cartella dei dati).",
     cannot_open: |path, err| format!("Impossibile aprire {path}: {err}"),
-    no_photos_in: |dir| format!("Nessun file JPEG o HEIC in {dir}"),
+    no_photos_in: |dir| format!("Nessuna foto o video supportato in {dir}"),
     rating_not_saved: |name| format!("Contrassegno non salvato: {name} – Cerno riprova"),
     open_folder: "Apri cartella",
     transfer_copy_cmd: "Copia tutto ciò che mostra il filtro attuale in …",
@@ -688,6 +692,7 @@ pub static TEXTS: Texts = Texts {
     video_play_pause: "Riproduci / pausa (Spazio)",
     video_mute: "Audio sì / no",
     video_volume: "Volume (↑ ↓)",
+    video_volume_live: "Volume",
     video_no_zoom: "I video non si ingrandiscono",
     video_no_compare: "I video non si possono confrontare",
     video_no_sound: "Nessun audio: Cerno non ha trovato un'uscita audio; il video viene riprodotto senza suono",
@@ -840,7 +845,9 @@ pub static TEXTS: Texts = Texts {
                 "Nella griglia (F6) ↑ ↓ cambiano riga, + − la dimensione, Invio apre la foto.",
                 "Nelle scene (F7) ogni scena inizia una riga; Pag su e Pag giù saltano da una scena all'altra.",
                 "Ritaglia e raddrizza (R): la rotella o , e . ruotano la foto, Maiusc più fine. Traccia una cornice o spostala con le frecce, +/− ne cambiano la dimensione, A cambia le proporzioni, X la mette orizzontale/verticale. Invio salva entrambi in una volta.",
-                "La barra dei menu (F10 o il pulsante in basso a destra) raccoglie ciò che agisce su questa foto, sulle foto visibili e sulla vista, più le impostazioni – tutto con il mouse.",
+                "La barra dei menu (F10 o il pulsante in basso a destra) raccoglie ciò che agisce sulle foto visibili e sulla vista, più le impostazioni – tutto con il mouse. Ciò che agisce su questa foto è nella scheda Modifica dei dettagli (Tab).",
+                "Le foto fissate (V) e la selezione (S, Ctrl+A) restano in Cerno; nulla finisce nel file. La selezione termina con la cartella, le foto fissate restano.",
+                "Nella modalità filtri (Ctrl+F) 0–9, X, V e S attivano o disattivano solo i filtri – le foto restano come sono.",
                 "Nella descrizione, Invio porta il cursore nel campo delle parole chiave.",
             ],
         ),
@@ -878,7 +885,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Stelle (0: nessuna)"),
                 ("6 – 9", "Rosso, giallo, verde, blu"),
                 ("X", "Rifiuta"),
-                ("V, S", "Fissa / seleziona – solo in Cerno"),
+                ("V, S, Ctrl+A", "Fissa / seleziona / tutte le mostrate"),
                 ("Alt+V, Ctrl+Maiusc+V", "Fissate di tutte / sblocca tutte"),
                 ("Maiusc+…", "Idem, poi foto successiva"),
                 ("Canc", "Elimina – Esc la recupera"),
@@ -888,7 +895,7 @@ pub static TEXTS: Texts = Texts {
             "Viste",
             &[
                 ("F5 – F8", "Foto · griglia · scene · volti"),
-                ("Esc, Invio", "Torna alla foto"),
+                ("Esc", "Torna alla foto"),
                 ("F11", "Schermo intero"),
             ],
         ),

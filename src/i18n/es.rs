@@ -45,6 +45,10 @@ pub static TEXTS: Texts = Texts {
     pins_none: "Ninguna foto fijada",
     confirm_clear_pins_title: "¿Desfijar todas las fotos?",
     confirm_clear_pins_text: |n| {
+        if n == 1 {
+            return "Hay una foto fijada. Deja de estarlo; la foto y sus estrellas se quedan."
+                .to_owned();
+        }
         format!(
             "{n} fotos de todas las carpetas están fijadas. Dejan de estarlo; las fotos y sus estrellas se quedan."
         )
@@ -453,7 +457,7 @@ pub static TEXTS: Texts = Texts {
     writer_stopped: "Las marcas ya no se escriben en los archivos – error interno (crash.log en la carpeta de datos). Reinicia Cerno.",
     internal_error: "Error interno – se detuvo el comando, Cerno sigue funcionando (detalles en crash.log de la carpeta de datos).",
     cannot_open: |path, err| format!("No se puede abrir {path}: {err}"),
-    no_photos_in: |dir| format!("No hay archivos JPEG ni HEIC en {dir}"),
+    no_photos_in: |dir| format!("No hay fotos ni vídeos compatibles en {dir}"),
     rating_not_saved: |name| format!("Marca no guardada: {name} – Cerno lo vuelve a intentar"),
     open_folder: "Abrir carpeta",
     transfer_copy_cmd: "Copia todo lo que muestra el filtro actual a …",
@@ -718,6 +722,7 @@ pub static TEXTS: Texts = Texts {
     video_play_pause: "Reproducir / pausa (Espacio)",
     video_mute: "Sonido sí / no",
     video_volume: "Volumen (↑ ↓)",
+    video_volume_live: "Volumen",
     video_no_zoom: "Los vídeos no se amplían",
     video_no_compare: "Los vídeos no se pueden comparar",
     video_no_sound: "Sin sonido: Cerno no encontró ninguna salida de audio; el vídeo se reproduce sin sonido",
@@ -868,7 +873,9 @@ pub static TEXTS: Texts = Texts {
                 "En la cuadrícula (F6), ↑ ↓ cambian de fila, + − el tamaño, Intro abre la foto.",
                 "En las escenas (F7), cada escena empieza una fila; Re Pág y Av Pág saltan de escena en escena.",
                 "Recortar y enderezar (R): la rueda o , y . giran la foto, Mayús más fino. Traza un marco o muévelo con las flechas, +/− cambian su tamaño, A cambia la proporción, X lo pone horizontal/vertical. Intro guarda ambos a la vez.",
-                "La barra de menú (F10 o el botón abajo a la derecha) reúne lo que actúa sobre esta foto, las fotos visibles y la vista, y los ajustes – todo con el ratón.",
+                "La barra de menú (F10 o el botón abajo a la derecha) reúne lo que actúa sobre las fotos visibles y la vista, y los ajustes – todo con el ratón. Lo que actúa sobre esta foto está en la pestaña Editar de los detalles (Tab).",
+                "Las fotos fijadas (V) y la selección (S, Ctrl+A) se quedan en Cerno; nada se escribe en el archivo. La selección termina con la carpeta, las fijadas se quedan.",
+                "En el modo de filtros (Ctrl+F), 0–9, X, V y S solo marcan o desmarcan filtros – las fotos se quedan como están.",
                 "En la descripción, Intro lleva el cursor al campo de palabras clave.",
             ],
         ),
@@ -906,7 +913,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Estrellas (0: ninguna)"),
                 ("6 – 9", "Rojo, amarillo, verde, azul"),
                 ("X", "Rechazar"),
-                ("V, S", "Fijar / seleccionar – solo en Cerno"),
+                ("V, S, Ctrl+A", "Fijar / seleccionar / todas"),
                 ("Alt+V, Ctrl+Mayús+V", "Fijadas de todas / desfijar todas"),
                 ("Mayús+…", "Igual, y pasar a la siguiente"),
                 ("Supr", "Eliminar – Esc la recupera"),
@@ -916,7 +923,7 @@ pub static TEXTS: Texts = Texts {
             "Vistas",
             &[
                 ("F5 – F8", "Foto · cuadrícula · escenas · caras"),
-                ("Esc, Intro", "Volver a la foto"),
+                ("Esc", "Volver a la foto"),
                 ("F11", "Pantalla completa"),
             ],
         ),

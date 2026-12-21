@@ -45,6 +45,10 @@ pub static TEXTS: Texts = Texts {
     pins_none: "Aucune photo épinglée",
     confirm_clear_pins_title: "Tout désépingler ?",
     confirm_clear_pins_text: |n| {
+        if n == 1 {
+            return "Une photo est épinglée. L'épingle s'en va, la photo et ses étoiles restent."
+                .to_owned();
+        }
         format!(
             "{n} photos de tous les dossiers sont épinglées. Les épingles s'en vont, les photos et leurs étoiles restent."
         )
@@ -476,7 +480,7 @@ pub static TEXTS: Texts = Texts {
     writer_stopped: "Les marques ne sont plus écrites dans les fichiers – erreur interne (crash.log dans le dossier de données). Veuillez redémarrer Cerno.",
     internal_error: "Erreur interne – la commande a été interrompue, Cerno continue (détails dans crash.log du dossier de données).",
     cannot_open: |path, err| format!("Impossible d'ouvrir {path} : {err}"),
-    no_photos_in: |dir| format!("Aucun fichier JPEG ou HEIC dans {dir}"),
+    no_photos_in: |dir| format!("Aucune photo ni vidéo prise en charge dans {dir}"),
     rating_not_saved: |name| format!("Marque non enregistrée : {name} – Cerno réessaie"),
     open_folder: "Ouvrir un dossier",
     transfer_copy_cmd: "Copier tout ce que le filtre actuel affiche vers …",
@@ -739,6 +743,7 @@ pub static TEXTS: Texts = Texts {
     video_play_pause: "Lecture / pause (Espace)",
     video_mute: "Son activé / coupé",
     video_volume: "Volume (↑ ↓)",
+    video_volume_live: "Volume",
     video_no_zoom: "Les vidéos ne se zooment pas",
     video_no_compare: "Les vidéos ne se comparent pas",
     video_no_sound: "Pas de son : Cerno n'a trouvé aucune sortie audio – la vidéo est lue sans le son",
@@ -891,7 +896,9 @@ pub static TEXTS: Texts = Texts {
                 "Dans la grille (F6), ↑ ↓ changent de ligne, + − la taille, Entrée ouvre la photo.",
                 "Dans les scènes (F7), chaque scène commence une ligne ; Pg préc et Pg suiv sautent de scène en scène.",
                 "Recadrer et redresser (R) : la molette ou , et . tournent la photo, Maj plus fin. Tracer un cadre ou le déplacer avec les flèches, +/− changent sa taille, A change le format, X passe en paysage/portrait. Entrée enregistre les deux d'un coup.",
-                "La barre de menu (F10 ou le bouton en bas à droite) réunit ce qui agit sur cette photo, les photos affichées et la vue, plus les réglages – tout à la souris.",
+                "La barre de menu (F10 ou le bouton en bas à droite) réunit ce qui agit sur les photos affichées et la vue, plus les réglages – tout à la souris. Ce qui agit sur cette photo se trouve dans l'onglet Modifier des détails (Tab).",
+                "Les épingles (V) et la sélection (S, Ctrl+A) restent dans Cerno ; rien n'est écrit dans le fichier. La sélection prend fin avec le dossier, les épingles restent.",
+                "En mode filtres (Ctrl+F), 0–9, X, V et S ne font que cocher ou décocher des filtres – les photos restent telles quelles.",
                 "Dans la description, Entrée place le curseur dans le champ des mots-clés.",
             ],
         ),
@@ -929,7 +936,7 @@ pub static TEXTS: Texts = Texts {
                 ("0 – 5", "Étoiles (0 : aucune)"),
                 ("6 – 9", "Rouge, jaune, vert, bleu"),
                 ("X", "Rejeter"),
-                ("V, S", "Épingler / sélectionner – Cerno seul"),
+                ("V, S, Ctrl+A", "Épingler / sélectionner / toutes"),
                 (
                     "Alt+V, Ctrl+Maj+V",
                     "Épinglées de partout / tout désépingler",
@@ -942,7 +949,7 @@ pub static TEXTS: Texts = Texts {
             "Vues",
             &[
                 ("F5 – F8", "Photo · grille · scènes · visages"),
-                ("Esc, Entrée", "Retour à la photo"),
+                ("Esc", "Retour à la photo"),
                 ("F11", "Plein écran"),
             ],
         ),

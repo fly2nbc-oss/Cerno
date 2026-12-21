@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Cards fit small windows** – a card higher than the window (*Models & data*, the marks not saved, …) scrolls inside itself instead of running over its edge, a click on its lower part no longer closes it, and it no longer keeps the window redrawing all the time.
 - **The index check waits for an open card** – when *Check and compact* finds damage while another card is open (a name being typed in *Rename*, …), the repair question waits until that card is closed, and an `Enter` pressed as the question appears no longer starts the repair.
 - **Selection counts agree** – after `Ctrl+A` the notice counts the selected photos a filter hides, as the info bar does, and *Pin selection* is greyed out with the reason while the filter hides every selected photo.
+- **Texts say what the keys do** – the shortcuts page names `Ctrl+A`, says `Esc` (not `Enter`) goes back to the photo, and uses `Strg` throughout in German; the tips say where this photo's actions are now (the details panel's *Edit* tab), that pins and the selection stay in Cerno, and that in the filter mode `0`–`9`, `X`, `V` and `S` only tick filters. A folder without photos says it has no supported photos or videos (not only "no JPEG or HEIC"), one pinned photo is no longer "1 photos", and a Live Photo's volume no longer offers `↑ ↓`, which browse there.
 
 ## [1.20.0] – 2026-12-20
 
