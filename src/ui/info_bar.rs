@@ -210,9 +210,19 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     );
     let note_reach = NOTE_OFFSET + NOTE_ICON + note.size().x;
     let centre_half = (laid.width.max(widest) / 2.0).max(stars_width / 2.0 + note_reach) + 8.0;
-    let centre = rect.center().x;
-    for (area, tooltip) in paint_meters(painter, centre, row2, laid) {
-        if let Some(tooltip) = tooltip {
+    // In the middle – unless the window is so narrow that the stars would reach under the
+    // buttons on the right: then just left of them, so no click on a button is a star, and
+    // the scores are cut where the buttons begin (CER-92).
+    let centre = rect
+        .center()
+        .x
+        .min(buttons_left - 8.0 - stars_width / 2.0 - STAR_GAP);
+    let room = Rect::from_min_max(rect.min, pos2(buttons_left - 8.0, rect.max.y));
+    for (area, tooltip) in paint_meters(&painter.with_clip_rect(room), centre, row2, laid) {
+        let area = area.intersect(room);
+        if let Some(tooltip) = tooltip
+            && area.is_positive()
+        {
             ui.interact(area, ui.scope_id().with(("meter", tooltip)), Sense::hover())
                 .on_hover_text(tooltip);
         }
@@ -1588,6 +1598,64 @@ mod tests {
         );
         let (seen, _) = click(&bar(false), filmstrip);
         assert!(seen.iter().any(|(panel, ..)| *panel == Some(Panel::Bottom)));
+    }
+
+    /// In a narrow window no button of the right-end block lies over a star: a click on any
+    /// of them rates nothing (CER-92, the narrowest window is 640 points).
+    #[test]
+    fn a_narrow_bar_keeps_the_stars_off_the_buttons() {
+        use eframe::egui::{Event, Modifiers, PointerButton};
+        for width in [640.0, 760.0] {
+            let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, INFO_HEIGHT));
+            let places = block(rect);
+            let targets = places
+                .views
+                .iter()
+                .chain(&places.panels)
+                .chain([&places.help]);
+            for target in targets {
+                // Its corners too: the whole button, not only its middle.
+                for at in [
+                    target.center(),
+                    target.left_top(),
+                    target.left_bottom(),
+                    target.right_top(),
+                ] {
+                    let ctx = crate::theme::test_context();
+                    let press = |pressed| Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    };
+                    let unrated = InfoBar {
+                        rating: Rating::Unrated,
+                        ..bar(false)
+                    };
+                    for events in [
+                        vec![Event::PointerMoved(at)],
+                        vec![press(true)],
+                        vec![press(false)],
+                    ] {
+                        let mut output = ctx.run_ui(
+                            RawInput {
+                                screen_rect: Some(Rect::from_min_size(
+                                    pos2(0.0, 0.0),
+                                    vec2(width, 400.0),
+                                )),
+                                events,
+                                ..Default::default()
+                            },
+                            |ui| {
+                                let out = info_bar(ui, rect, &unrated);
+                                assert_eq!(out.rating, None, "{width}: {at:?}");
+                            },
+                        );
+                        output.textures_delta.clear();
+                    }
+                }
+            }
+        }
     }
 
     /// The facts line leaves out whole parts instead of running under the scores.

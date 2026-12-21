@@ -30,6 +30,12 @@ pub(super) struct Layout {
     pub(super) side_bar: Option<Rect>,
 }
 
+/// Below this width (points) the details panel lies over the photo.
+pub(super) const NARROW: f32 = 900.0;
+/// The smallest window (`main.rs`): the menu bar and the details panel still leave the photo
+/// room (CER-92, E2).
+pub(crate) const MIN_WINDOW: [f32; 2] = [640.0, 420.0];
+
 impl CernoApp {
     /// The info bar always shows (once there is a photo); the filter bar also when a filter
     /// hides everything, so it can be changed back – and then as long as the pointer is on it,
@@ -71,9 +77,13 @@ impl CernoApp {
             area.min.x = r.max.x;
             r
         });
+        // In a narrow window the details panel lies over the photo instead of taking its room
+        // (the owner's decision E2 of 2026-12-21, CER-92): the photo keeps its width.
         let details = (info.is_some() && self.bars.details != DetailsMode::Off).then(|| {
             let r = Rect::from_min_max(pos2(area.max.x - details::WIDTH, area.min.y), area.max);
-            area.max.x = r.min.x;
+            if window.width() >= NARROW {
+                area.max.x = r.min.x;
+            }
             r
         });
         Layout {

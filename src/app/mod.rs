@@ -88,6 +88,9 @@ use notice::Notice;
 /// meant "the download dialog was declined", which also ends the hint.
 const CLIP_OFFER_SHOWN: &str = "clip_download_declined";
 
+/// The smallest window: see `frame::MIN_WINDOW`.
+pub(crate) use frame::MIN_WINDOW;
+
 pub struct CernoApp {
     db: Arc<Db>,
     /// Who reads or writes which photo (writer, loader, copy/move, edit render).

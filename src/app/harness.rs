@@ -1660,6 +1660,29 @@ mod tests {
         assert_eq!(h.app.pins.len(), 1, "asked first");
     }
 
+    /// The smallest window with the menu bar and the details panel on still leaves the photo
+    /// room, the panel over the photo; from `NARROW` on the panel takes its own room. The bars
+    /// never overlap (CER-92, E2).
+    #[test]
+    fn a_narrow_window_keeps_room_for_the_photo() {
+        use crate::app::frame::{MIN_WINDOW, NARROW};
+        use crate::ui::details::DetailsMode;
+        let mut h = Harness::new(2);
+        h.settle();
+        h.app.bars.side_bar = true;
+        h.app.set_details(DetailsMode::On);
+        for width in [MIN_WINDOW[0], 760.0, NARROW, 1280.0] {
+            let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, MIN_WINDOW[1]));
+            let layout = h.app.layout(window);
+            let (side, details) = (layout.side_bar.unwrap(), layout.details.unwrap());
+            assert!(layout.area.width() >= 300.0, "{width}: {:?}", layout.area);
+            assert!(side.max.x <= details.min.x, "{width}: the bars overlap");
+            assert!(layout.area.height() > 0.0, "{width}");
+            let over = layout.area.max.x > details.min.x;
+            assert_eq!(over, width < NARROW, "{width}: the panel over the photo");
+        }
+    }
+
     /// `Del` with selected photos shown sets them aside together, the photo on screen not
     /// among them; `Esc` brings all back. Without a selection it takes the photo shown
     /// (CER-92, E1).

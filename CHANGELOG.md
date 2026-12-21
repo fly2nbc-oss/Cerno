@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 ### Changed
 
 - **`Delete` takes the selection** – while selected photos are shown, `Delete` sets them aside together, as *Delete selection* in the menu does, and the countdown names how many; `Esc` brings them all back. Without a selection it deletes the photo shown as before; `F2` always renames the photo shown.
+- **Narrow windows keep room for the photo** – the window can no longer be made smaller than 640 × 420 points (was 480 × 320, where the menu bar and the details panel left no photo at all); below 900 points the details panel lies over the photo instead of pushing it aside, and the stars in the info bar keep clear of the buttons at its right end, so a click on *Scenes* can no longer set three stars.
 
 ### Fixed
 
