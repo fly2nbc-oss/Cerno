@@ -142,13 +142,27 @@ const ADDED_IMAGE_COLUMNS: &[(&str, &str)] = &[
 /// Columns added to `files` after the first release.
 /// `keywords` (since `metadata::VERSION` 4, CER-68): the file's keywords, one per line; NULL
 /// until read, empty for none.
-const ADDED_FILE_COLUMNS: &[(&str, &str)] = &[("label", "TEXT"), ("keywords", "TEXT")];
+/// `taken_ms` … `metadata_version` (since 1.21, CER-92): what belongs to the file, not to its
+/// pixels – two copies with the same pixels and another capture time, camera or end are two
+/// files. `images` keeps its older columns of the same names; they stand in for a row whose
+/// file was not read again yet (`metadata_version` 0).
+const ADDED_FILE_COLUMNS: &[(&str, &str)] = &[
+    ("label", "TEXT"),
+    ("keywords", "TEXT"),
+    ("taken_ms", "INTEGER"),
+    ("camera", "TEXT"),
+    ("camera_serial", "TEXT"),
+    ("truncated", "INTEGER"),
+    ("metadata_version", "INTEGER NOT NULL DEFAULT 0"),
+];
 
 /// Everything `ImageRecord` needs, in the order `image_from_row` reads it.
 const IMAGE_COLUMNS: &str = "i.sharpness, i.sharpness_version, i.aesthetic, i.aesthetic_model,
     i.aesthetic25, i.aesthetic25_model, i.highlights, i.shadows, i.exposure_version,
     i.eyes, i.faces, i.faces_version, i.thumbnail IS NOT NULL, i.embedding,
     i.taken_ms, i.metadata_version, i.camera, i.truncated, i.camera_serial";
+/// How many columns `IMAGE_COLUMNS` names: what a query reads after them starts there.
+const IMAGE_COLUMN_COUNT: usize = 19;
 
 /// Cheap identity check for a file: if size or mtime changed, the fingerprint is recomputed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,8 +210,8 @@ pub struct Scores {
     pub truncated: Option<bool>,
 }
 
-/// What was computed from an image's pixels. Capture time lives here too, so a renamed file
-/// keeps it.
+/// What was computed from an image's pixels – and, read through `files` (`lookup`), the
+/// file's own capture time, camera and end (CER-92).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct ImageRecord {
     pub scores: Scores,

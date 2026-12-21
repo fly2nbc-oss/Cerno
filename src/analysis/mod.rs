@@ -823,6 +823,7 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
             )?;
             shared.db.put_keywords(&key, &meta.description.keywords)?;
             shared.db.put_metadata(
+                &key,
                 record.fingerprint,
                 meta.camera.taken_ms,
                 meta.camera.model.as_deref(),
@@ -831,9 +832,11 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
             )?;
             let mut scores = record.image.scores;
             if let Some(truncated) = truncated {
-                shared.db.put_truncated(record.fingerprint, truncated)?;
-                scores.truncated = Some(truncated);
+                shared
+                    .db
+                    .put_truncated(&key, record.fingerprint, truncated)?;
             }
+            scores.truncated = truncated;
             shared.board.set(
                 path,
                 Known {
@@ -921,12 +924,12 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
     if !shared.thumbs.contains(path) {
         shared.thumbs.insert(path, tw, th, &thumb);
     }
-    if let Some(truncated) = truncated
-        && record.scores.truncated != Some(truncated)
-    {
-        shared.db.put_truncated(fingerprint, truncated)?;
-        record.scores.truncated = Some(truncated);
+    // Always: `put_file` just wrote the file's row anew, and the end is the file's (CER-92).
+    if let Some(truncated) = truncated {
+        shared.db.put_truncated(&key, fingerprint, truncated)?;
     }
+    // Not the fingerprint's: a JPEG of the same pixels says nothing about this file.
+    record.scores.truncated = truncated;
 
     if record.scores.sharpness.is_none() || record.sharpness_version != sharpness::VERSION {
         let value = sharpness::measure(rgb, w, h);
@@ -1015,6 +1018,7 @@ fn analyze(shared: &Shared, path: &Path) -> Result<Outcome> {
         lap("v2.5", &mut timings);
     }
     shared.db.put_metadata(
+        &key,
         fingerprint,
         meta.camera.taken_ms,
         meta.camera.model.as_deref(),

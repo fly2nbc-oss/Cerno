@@ -143,7 +143,7 @@ fn migrates_an_index_from_the_first_release() {
     assert_eq!(record.label, None);
     assert_eq!(record.image.camera, None);
     assert_eq!(record.image.camera_serial, None);
-    db.put_metadata(9, Some(1_000), Some("Pixel 7a"), None, 2)
+    db.put_metadata("old.jpg", 9, Some(1_000), Some("Pixel 7a"), None, 2)
         .unwrap();
     assert_eq!(db.image(9).unwrap().taken_ms, Some(1_000));
     assert_eq!(db.image(9).unwrap().camera.as_deref(), Some("Pixel 7a"));
@@ -151,9 +151,9 @@ fn migrates_an_index_from_the_first_release() {
     db.put_faces(9, None, 0, 1).unwrap();
     assert_eq!(db.image(9).unwrap().scores.faces, Some(0));
     assert_eq!(record.image.scores.truncated, None, "not checked yet");
-    db.put_truncated(9, true).unwrap();
+    db.put_truncated("old.jpg", 9, true).unwrap();
     assert_eq!(db.image(9).unwrap().scores.truncated, Some(true));
-    db.put_truncated(9, false).unwrap();
+    db.put_truncated("old.jpg", 9, false).unwrap();
     let record = db.lookup("old.jpg", STAMP).unwrap().unwrap();
     assert_eq!(record.image.scores.truncated, Some(false));
 }
@@ -164,15 +164,69 @@ fn migrates_an_index_from_the_first_release() {
 fn the_body_serial_is_stored_with_the_model() {
     let db = Db::open_in_memory().unwrap();
     db.put_thumbnail(5, b"jpeg").unwrap();
-    db.put_metadata(5, Some(7), Some("ILCE-7M4"), Some("04821"), 3)
+    db.put_metadata("a.arw", 5, Some(7), Some("ILCE-7M4"), Some("04821"), 3)
         .unwrap();
     let image = db.image(5).unwrap();
     assert_eq!(image.camera.as_deref(), Some("ILCE-7M4"));
     assert_eq!(image.camera_serial.as_deref(), Some("04821"));
     assert_eq!(image.metadata_version, 3);
-    db.put_metadata(5, Some(7), Some("ILCE-7M4"), None, 3)
+    db.put_metadata("a.arw", 5, Some(7), Some("ILCE-7M4"), None, 3)
         .unwrap();
     assert_eq!(db.image(5).unwrap().camera_serial, None);
+}
+
+/// Two copies with the same pixels (one fingerprint) but their own capture time, camera
+/// and end keep each their own, whichever is read last; a row from before these moved to
+/// `files` shows the fingerprint's until its file is read again (CER-92).
+#[test]
+fn copies_with_the_same_pixels_keep_their_own_file_facts() {
+    let dir = Path::new("photos");
+    let (a, b, c) = (dir.join("a.jpg"), dir.join("b.jpg"), dir.join("c.jpg"));
+    let key = |path: &Path| path.to_string_lossy().into_owned();
+    for order in [[&a, &b], [&b, &a]] {
+        let db = Db::open_in_memory().unwrap();
+        db.put_thumbnail(9, b"jpeg").unwrap();
+        for path in order {
+            db.put_file(&key(path), STAMP, 9, Rating::Unrated, None)
+                .unwrap();
+            let (taken, camera, cut) = if *path == a {
+                (1_000, "ILCE-7M4", false)
+            } else {
+                (2_000, "Pixel 7a", true)
+            };
+            db.put_metadata(&key(path), 9, Some(taken), Some(camera), None, 5)
+                .unwrap();
+            db.put_truncated(&key(path), 9, cut).unwrap();
+        }
+        let first = db.lookup(&key(&a), STAMP).unwrap().unwrap().image;
+        let second = db.lookup(&key(&b), STAMP).unwrap().unwrap().image;
+        assert_eq!(
+            (first.taken_ms, first.camera.as_deref()),
+            (Some(1_000), Some("ILCE-7M4"))
+        );
+        assert_eq!(
+            (second.taken_ms, second.camera.as_deref()),
+            (Some(2_000), Some("Pixel 7a"))
+        );
+        assert_eq!(first.scores.truncated, Some(false), "{order:?}");
+        assert_eq!(second.scores.truncated, Some(true), "{order:?}");
+        assert_eq!((first.metadata_version, second.metadata_version), (5, 5));
+        let under = db.records_under(dir).unwrap();
+        assert_eq!(under[&key(&a)].1.image.taken_ms, Some(1_000));
+        assert_eq!(under[&key(&b)].1.image.scores.truncated, Some(true));
+
+        // A row of an older index: the file's columns are empty.
+        db.put_file(&key(&c), STAMP, 9, Rating::Unrated, None)
+            .unwrap();
+        let old = db.lookup(&key(&c), STAMP).unwrap().unwrap().image;
+        assert!(old.taken_ms.is_some(), "the fingerprint's stands in");
+        assert_eq!(old.metadata_version, 0, "and the file is read again");
+    }
+}
+
+#[test]
+fn the_image_columns_are_counted() {
+    assert_eq!(IMAGE_COLUMNS.split(',').count(), IMAGE_COLUMN_COUNT);
 }
 
 /// Stars count with their number, rejections as 0; a deleted photo is no example.

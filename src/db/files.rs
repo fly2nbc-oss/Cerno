@@ -7,7 +7,8 @@ impl Db {
     pub fn lookup(&self, path: &str, stamp: FileStamp) -> Result<Option<FileRecord>> {
         let conn = self.conn();
         let mut stmt = conn.prepare_cached(&format!(
-            "SELECT f.fingerprint, f.rating, f.label, f.keywords, {IMAGE_COLUMNS}
+            "SELECT f.fingerprint, f.rating, f.label, f.keywords, {IMAGE_COLUMNS},
+                    {FILE_FACTS}
              FROM files f LEFT JOIN images i ON i.fingerprint = f.fingerprint
              WHERE f.path = ?1 AND f.size = ?2 AND f.mtime_ns = ?3"
         ))?;
@@ -27,7 +28,7 @@ impl Db {
         let conn = self.conn();
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT f.path, f.size, f.mtime_ns, f.fingerprint, f.rating, f.label, f.keywords,
-                    {IMAGE_COLUMNS}
+                    {IMAGE_COLUMNS}, {FILE_FACTS}
              FROM files f LEFT JOIN images i ON i.fingerprint = f.fingerprint
              WHERE f.path >= ?1 AND f.path < ?2"
         ))?;
@@ -176,46 +177,85 @@ impl Db {
         Ok(())
     }
 
-    /// Capture time, camera model and body serial number for a fingerprint. The images row
-    /// already exists (the thumbnail does).
+    /// Capture time, camera model and body serial number of the file at `path` (its row
+    /// exists: `put_file` came first), and of its fingerprint for older readers.
     pub fn put_metadata(
         &self,
+        path: &str,
         fingerprint: u64,
         taken_ms: Option<i64>,
         camera: Option<&str>,
         serial: Option<&str>,
         version: i64,
     ) -> Result<()> {
-        self.conn()
-            .prepare_cached(
-                "UPDATE images SET taken_ms = ?2, camera = ?3, camera_serial = ?4,
-                     metadata_version = ?5
-                 WHERE fingerprint = ?1",
-            )?
-            .execute(params![
-                fingerprint as i64,
-                taken_ms,
-                camera,
-                serial,
-                version
-            ])?;
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.prepare_cached(
+            "UPDATE files SET taken_ms = ?2, camera = ?3, camera_serial = ?4,
+                 metadata_version = ?5
+             WHERE path = ?1",
+        )?
+        .execute(params![path, taken_ms, camera, serial, version])?;
+        tx.prepare_cached(
+            "UPDATE images SET taken_ms = ?2, camera = ?3, camera_serial = ?4,
+                 metadata_version = ?5
+             WHERE fingerprint = ?1",
+        )?
+        .execute(params![
+            fingerprint as i64,
+            taken_ms,
+            camera,
+            serial,
+            version
+        ])?;
+        tx.commit()?;
         Ok(())
     }
 
-    /// Whether a JPEG ends inside its image data (`jpeg_info::is_complete`).
-    pub fn put_truncated(&self, fingerprint: u64, truncated: bool) -> Result<()> {
-        self.conn()
-            .prepare_cached(
-                "INSERT INTO images (fingerprint, truncated) VALUES (?1, ?2)
-                 ON CONFLICT(fingerprint) DO UPDATE SET truncated = excluded.truncated",
-            )?
-            .execute(params![fingerprint as i64, truncated])?;
+    /// Whether the JPEG at `path` ends inside its image data (`jpeg_info::is_complete`) – a
+    /// copy cut short has the same thumbnail, so the same fingerprint, as the whole file.
+    pub fn put_truncated(&self, path: &str, fingerprint: u64, truncated: bool) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.prepare_cached("UPDATE files SET truncated = ?2 WHERE path = ?1")?
+            .execute(params![path, truncated])?;
+        tx.prepare_cached(
+            "INSERT INTO images (fingerprint, truncated) VALUES (?1, ?2)
+             ON CONFLICT(fingerprint) DO UPDATE SET truncated = excluded.truncated",
+        )?
+        .execute(params![fingerprint as i64, truncated])?;
+        tx.commit()?;
         Ok(())
     }
 }
 
-/// A `FileRecord` from `fingerprint, rating, label, keywords, IMAGE_COLUMNS` at `first`.
+/// What belongs to the file itself, read after `IMAGE_COLUMNS` (CER-92).
+const FILE_FACTS: &str = "f.taken_ms, f.camera, f.camera_serial, f.truncated, f.metadata_version";
+
+/// A `FileRecord` from `fingerprint, rating, label, keywords, IMAGE_COLUMNS, FILE_FACTS` at
+/// `first`. The file's own capture time, camera and end win over its fingerprint's; a row
+/// whose file was not read again since they moved to `files` keeps the fingerprint's for now,
+/// with metadata version 0, so the analysis reads the file once more.
 fn file_from_row(row: &Row, first: usize) -> rusqlite::Result<FileRecord> {
+    let mut record = file_row(row, first)?;
+    let at = first + 4 + IMAGE_COLUMN_COUNT;
+    let version = row.get::<_, Option<i64>>(at + 4)?.unwrap_or(0);
+    let image = &mut record.image;
+    if version != 0 {
+        image.taken_ms = row.get(at)?;
+        image.camera = row.get(at + 1)?;
+        image.camera_serial = row.get(at + 2)?;
+    }
+    image.metadata_version = version;
+    if let Some(truncated) = row.get::<_, Option<bool>>(at + 3)? {
+        image.scores.truncated = Some(truncated);
+    } else if version != 0 {
+        image.scores.truncated = None;
+    }
+    Ok(record)
+}
+
+fn file_row(row: &Row, first: usize) -> rusqlite::Result<FileRecord> {
     Ok(FileRecord {
         fingerprint: row.get::<_, i64>(first)? as u64,
         rating: row

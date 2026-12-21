@@ -272,7 +272,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 - Otherwise decode at 2048 px once and compute only what is missing: thumbnail → **fingerprint (FNV-1a over thumbnail pixels + full size)** → sharpness → exposure → faces → CLIP → SigLIP. Bumping one module's `VERSION` re-runs just that module.
 - Metadata fast path: when only `metadata_version` is stale (or `files.keywords` is NULL), read metadata without decoding.
 - **DB migration is additive only** (`PRAGMA table_info` + `ADD COLUMN`). Never drop or recreate tables – the index holds the user's rating history.
-- Records are keyed by fingerprint (renames keep scores). The writer updates the file size in `files` after each write so our own writes don't trigger re-fingerprinting.
+- Records are keyed by fingerprint (renames keep scores). Capture time, camera, body serial and a JPEG's end belong to the file: `files` columns with their own `metadata_version` (CER-92), read over the `images` ones, which stand in for a row whose file wasn't read again yet. The writer updates the file size in `files` after each write so our own writes don't trigger re-fingerprinting.
 - `Analyzer::preload` fills the ScoreBoard when a folder opens (only when `depends_on_scores`). With score-dependent sort/filter the bar offers *Refresh order*; in name order marks refresh themselves (`refresh_marks`).
 
 ### Start-up and exit
