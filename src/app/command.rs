@@ -127,8 +127,12 @@ pub(super) enum Command {
     OpenRecent(usize),
     AutoAdvance,
 
-    // This photo (the details panel's *Edit* tab).
+    /// `Del`: the photo shown, or the selected photos shown while there are any.
     DeleteCurrent,
+
+    // This photo (the details panel's *Edit* tab).
+    /// *Delete*: the photo shown alone, even while others are selected.
+    DeletePhoto,
     Crop,
     /// A quarter turn; `true` clockwise.
     Rotate(bool),
@@ -413,6 +417,7 @@ impl CernoApp {
                 self.db.put_flag("auto_advance", self.marks.auto_advance);
             }
             Command::DeleteCurrent => self.delete_current(ctx),
+            Command::DeletePhoto => self.delete_photo(ctx),
             // Crop and straighten needs the photo alone: the four-up view and the split view end
             // first (from the menu bar too – up to 1.11 its rows opened the session unseen
             // behind the four).

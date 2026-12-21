@@ -547,7 +547,7 @@ impl CernoApp {
             ),
             Item::Row(
                 Row::new(
-                    Command::DeleteCurrent,
+                    Command::DeletePhoto,
                     t.selection_delete,
                     Some(t.key_delete.to_owned()),
                 )

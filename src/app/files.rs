@@ -271,6 +271,12 @@ impl CernoApp {
             self.delete_selection(ctx);
             return;
         }
+        self.delete_photo(ctx);
+    }
+
+    /// The Edit tab's *Delete*: the photo shown alone, selected photos or not – the tab acts
+    /// on the photo shown.
+    pub(super) fn delete_photo(&mut self, ctx: &egui::Context) {
         let Some(path) = self.view.get(self.current).cloned() else {
             return;
         };

@@ -1715,6 +1715,55 @@ mod tests {
         assert_eq!(h.app.view.len(), 3, "the photo shown alone");
     }
 
+    /// The details panel's Edit tab acts on the photo shown: its *Delete* row takes that photo
+    /// alone while others are selected; `Del` still takes the selection (CER-92).
+    #[test]
+    fn the_edit_tabs_delete_row_takes_the_photo_shown() {
+        use crate::ui::side_bar::Item;
+        let mut h = Harness::new(4);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        h.press(Key::S, Modifiers::SHIFT);
+        h.press(Key::S, Modifiers::SHIFT);
+        assert_eq!(h.app.selected_shown().len(), 2);
+        let names = |h: &Harness| -> Vec<String> {
+            h.app
+                .view
+                .iter()
+                .map(|p| crate::library::file_name_lossy(p))
+                .collect()
+        };
+        assert_eq!(
+            h.app.view.get(h.app.current),
+            Some(&h.dir.join("IMG_3.jpg"))
+        );
+        let delete = h
+            .app
+            .edit_tab_content()
+            .top
+            .into_iter()
+            .find_map(|item| match item {
+                Item::Row(row) if row.label == crate::i18n::t().selection_delete => {
+                    Some(row.action)
+                }
+                _ => None,
+            })
+            .expect("the Edit tab's Delete row");
+        let ctx = h.ctx.clone();
+        h.app.click(&ctx, delete);
+        assert_eq!(names(&h), ["IMG_1.jpg", "IMG_2.jpg", "IMG_4.jpg"]);
+        assert_eq!(h.app.selected_shown().len(), 2, "the selection stays");
+        h.press(Key::Escape, NONE);
+        assert_eq!(h.app.view.len(), 4);
+
+        h.press(Key::Delete, NONE);
+        assert_eq!(
+            names(&h),
+            ["IMG_3.jpg", "IMG_4.jpg"],
+            "Del takes the selection"
+        );
+    }
+
     /// *Unpin all* inside the collection leaves no photo behind to act on: back to the photo
     /// and folder it was opened from, as `Alt+V` off does (CER-92, E4).
     #[test]
