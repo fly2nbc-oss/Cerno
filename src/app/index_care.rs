@@ -42,6 +42,8 @@ enum Outcome {
 #[derive(Default)]
 pub(super) struct IndexCare {
     job: Option<(Step, Receiver<Outcome>)>,
+    /// The work is through, its outcome waits for an open card to close.
+    ready: Option<Outcome>,
     /// How many problems the last check found – for the repair card.
     pub(super) damage: usize,
 }
@@ -57,6 +59,11 @@ impl CernoApp {
                 Step::Repairing => t.index_repairing,
             }),
         }
+    }
+
+    /// Whether the index is being rebuilt: every change waits (`Blocked::Repairing`).
+    pub(super) fn index_repairing(&self) -> bool {
+        matches!(self.index_care.job, Some((Step::Repairing, _)))
     }
 
     /// *Check and compact*: check, and only when sound keep a copy and compact.
@@ -95,12 +102,17 @@ impl CernoApp {
         self.start(Step::Repairing, move || {
             maintenance::back_up(&path)?;
             let rebuilt = path.with_file_name("cerno-rebuilt.db");
+            // What the app writes while the rebuild reads is caught at the swap (CER-92).
+            let mark = db.changes();
             let lost = maintenance::rebuild(&path, &rebuilt)?;
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            db.replace_file(&rebuilt, &maintenance::damaged_name(&path, now))?;
-            Ok(Outcome::Repaired(lost))
+            let damaged = maintenance::damaged_name(&path, now);
+            let again = db.replace_file(&rebuilt, &damaged, mark, || {
+                maintenance::rebuild(&path, &rebuilt)
+            })?;
+            Ok(Outcome::Repaired(again.unwrap_or(lost)))
         });
     }
 
@@ -126,24 +138,35 @@ impl CernoApp {
 
     /// Each frame: the outcome once the work is through.
     pub(super) fn poll_index_care(&mut self, ctx: &egui::Context) {
-        let Some((_, rx)) = &self.index_care.job else {
+        if let Some((step, rx)) = &self.index_care.job {
+            let outcome = match rx.try_recv() {
+                Ok(outcome) => outcome,
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => Outcome::Failed("the worker ended".into()),
+            };
+            // A new file is in place: what the app keeps of the index is read from it.
+            if *step == Step::Repairing {
+                self.reload_pins();
+                self.load_camera_offsets();
+            }
+            self.index_care.job = None;
+            self.index_care.ready = Some(outcome);
+        }
+        if self.index_care.ready.is_none() {
             return;
-        };
+        }
         // Another card is open (a rename being typed, the marks not saved …): the outcome
         // waits for it, so the repair question never takes its place or its Enter.
         if !matches!(self.layer, Layer::None | Layer::Models) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
             return;
         }
-        let outcome = match rx.try_recv() {
-            Ok(outcome) => outcome,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(std::time::Duration::from_millis(200));
-                return;
-            }
-            Err(TryRecvError::Disconnected) => Outcome::Failed("the worker ended".into()),
+        let Some(outcome) = self.index_care.ready.take() else {
+            return;
         };
-        self.index_care.job = None;
         let t = i18n::t();
         match outcome {
             Outcome::Compacted { before, after } => {
@@ -219,5 +242,28 @@ mod tests {
         h.press(Key::Enter, Modifiers::NONE);
         assert_eq!(h.layer(), "confirm", "not repaired by that Enter");
         assert!(h.app.index_care.job.is_none());
+    }
+
+    /// While the index is rebuilt a pin waits and says why – it would go into the old file;
+    /// once the new file is in place the pins are read from it and `V` pins again (CER-92).
+    #[test]
+    fn nothing_is_pinned_while_the_index_is_repaired() {
+        let mut h = Harness::new(2);
+        h.settle();
+        let first = h.app.view.paths[0].clone();
+        let (tx, rx) = mpsc::channel();
+        h.app.index_care.job = Some((Step::Repairing, rx));
+        h.press(Key::V, Modifiers::NONE);
+        assert!(!h.app.is_pinned(&first));
+        assert!(h.app.db.pins().unwrap().is_empty());
+        assert_eq!(
+            h.app.notice.as_ref().map(|n| n.text.as_str()),
+            Some(i18n::t().busy_repairing)
+        );
+        tx.send(Outcome::Repaired(Vec::new())).unwrap();
+        h.frame(Vec::new());
+        assert!(!h.app.index_repairing());
+        h.press(Key::V, Modifiers::NONE);
+        assert!(h.app.is_pinned(&first));
     }
 }

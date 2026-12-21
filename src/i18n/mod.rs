@@ -669,6 +669,8 @@ pub struct Texts {
     pub busy_copying: &'static str,
     pub busy_moving: &'static str,
     pub busy_renaming: &'static str,
+    /// Every change waits while the index is being repaired.
+    pub busy_repairing: &'static str,
     /// Why a deleted photo takes no mark or edit.
     pub busy_deleted: &'static str,
     /// Straighten, crop, quarter turns and Ctrl+Z are off while the index is the in-memory fallback.

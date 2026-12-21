@@ -406,8 +406,17 @@ impl CernoApp {
             self.analyzer.taste_changed();
             self.scan_raw_marks();
         }
-        // Nothing deleted is left: the 🗑 box would only show an empty view.
-        if self.deleted.is_empty() && self.options.filter.contains(FilterKind::Deleted) {
+        // Nothing deleted is left: the 🗑 box would only show an empty view – asked only of
+        // the folder the photos went back to, once its own scan is in.
+        let here = restored
+            .done
+            .iter()
+            .any(|(_, _, to)| self.in_open_folder(to));
+        if here
+            && self.deleted.scan.is_none()
+            && self.deleted.is_empty()
+            && self.options.filter.contains(FilterKind::Deleted)
+        {
             self.options.filter.set(FilterKind::Deleted, false);
             self.save_options();
         }

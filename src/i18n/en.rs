@@ -718,6 +718,7 @@ pub static TEXTS: Texts = Texts {
     busy_copying: "This photo is being copied – possible again in a moment",
     busy_moving: "This photo is being moved",
     busy_renaming: "Being renamed",
+    busy_repairing: "The index is being repaired – possible again in a moment",
     busy_deleted: "Deleted photo – put it back first (Ctrl+Z)",
     edit_needs_index: "Editing needs the index, which could not be opened",
     exiftool_missing: "Stars, colours and editing need ExifTool – Menu bar › Settings › Models & data",

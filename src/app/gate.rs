@@ -60,6 +60,9 @@ pub(super) enum Blocked {
     ExifToolOld,
     /// ExifTool is being downloaded.
     ExifToolLoading,
+    /// The index is being rebuilt (*Models & data ▸ Index*): every change waits, so none goes
+    /// into the old file while the new one is made (CER-92).
+    Repairing,
 }
 
 impl Blocked {
@@ -77,6 +80,7 @@ impl Blocked {
             Self::NoExifTool => t.exiftool_missing,
             Self::ExifToolOld => t.exiftool_too_old,
             Self::ExifToolLoading => t.exiftool_loading,
+            Self::Repairing => t.busy_repairing,
         }
     }
 
@@ -114,6 +118,8 @@ struct Activity {
     deleted: bool,
     /// ExifTool, which writes marks and edits.
     tool: Tool,
+    /// The index is being repaired.
+    repairing: bool,
 }
 
 fn blocked(change: Change, now: Activity) -> Option<Blocked> {
@@ -124,7 +130,12 @@ fn blocked(change: Change, now: Activity) -> Option<Blocked> {
         no_index,
         deleted,
         tool,
+        repairing,
     } = now;
+    // Every change reaches the index; while it is rebuilt, none goes in.
+    if repairing {
+        return Some(Blocked::Repairing);
+    }
     // A deleted photo is only looked at – and put back, which is all that may happen to it.
     match (change, deleted) {
         (Change::Restore, _) => return None,
@@ -196,6 +207,7 @@ impl CernoApp {
                 no_index: self.db.is_in_memory(),
                 deleted: path.is_some_and(|p| self.is_deleted(p)),
                 tool: self.exiftool_tool(),
+                repairing: self.index_repairing(),
             },
         )
         .or_else(|| {
@@ -318,6 +330,16 @@ mod tests {
         }
         for change in [Mark, Delete, Transfer] {
             assert_eq!(blocked(change, no_index), None);
+        }
+        // While the index is rebuilt, nothing at all – not even going back.
+        let repairing = Activity {
+            repairing: true,
+            ..idle
+        };
+        for change in [
+            Mark, Delete, Edit, Rewrite, External, Transfer, Restore, Rename, Pin,
+        ] {
+            assert_eq!(blocked(change, repairing), Some(Blocked::Repairing));
         }
         // A deleted photo takes nothing but going back – not even while another one is
         // being written.

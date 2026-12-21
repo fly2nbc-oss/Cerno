@@ -266,14 +266,37 @@ impl Db {
         self.path.as_deref()
     }
 
+    /// How many rows the app's connection has changed so far: the mark a repair takes before
+    /// it rebuilds (`replace_file`).
+    pub fn changes(&self) -> u64 {
+        self.conn().total_changes()
+    }
+
     /// Puts `rebuilt` in the index file's place: the connection is closed, the damaged file
     /// moved to `damaged` (never deleted), `rebuilt` moved in, and opened. When a rename
     /// fails the old file is opened again and nothing is lost.
-    pub fn replace_file(&self, rebuilt: &Path, damaged: &Path) -> Result<()> {
+    ///
+    /// Whatever the app changed since `mark` (`changes`) – a pin, a setting, the analysis'
+    /// scores – went into the old file after the rebuild read it (CER-92): then `again`
+    /// rebuilds while the connection is held, so nothing more comes in between, and its
+    /// outcome is returned.
+    pub fn replace_file<T>(
+        &self,
+        rebuilt: &Path,
+        damaged: &Path,
+        mark: u64,
+        again: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
         let Some(path) = self.path.clone() else {
             bail!("the index is in memory");
         };
         let mut conn = self.conn();
+        let rebuilt_again = if conn.total_changes() == mark {
+            None
+        } else {
+            log::info!("index: changed during the repair – rebuilt once more");
+            Some(again()?)
+        };
         // Closing the app's connection writes the WAL back and releases the file.
         let old = std::mem::replace(&mut *conn, Connection::open_in_memory()?);
         if let Err((_, err)) = old.close() {
@@ -295,7 +318,7 @@ impl Db {
             return Err(err).context("cannot move the rebuilt index into place");
         }
         *conn = Self::connect(&path)?;
-        Ok(())
+        Ok(rebuilt_again)
     }
 }
 
@@ -509,7 +532,11 @@ mod tests {
 
         let db = Db::open(&path).unwrap();
         let damaged = damaged_name(&path, 1);
-        db.replace_file(&rebuilt, &damaged).unwrap();
+        let mark = db.changes();
+        let again = db
+            .replace_file(&rebuilt, &damaged, mark, || rebuild(&path, &rebuilt))
+            .unwrap();
+        assert!(again.is_none(), "nothing changed meanwhile");
         assert!(damaged.is_file(), "the damaged file is kept");
         assert!(!rebuilt.exists());
         let pins: i64 = db
@@ -518,6 +545,33 @@ mod tests {
             .unwrap();
         assert_eq!(pins, 1);
         assert!(check(&path).unwrap().is_empty());
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A pin and a setting written after the rebuild read the old file, before the swap:
+    /// the swap rebuilds once more and keeps both (CER-92).
+    #[test]
+    fn what_is_written_during_a_repair_is_kept() {
+        let dir = folder("during");
+        let path = dir.join("cerno.db");
+        filled(&path, 4);
+        let db = Db::open(&path).unwrap();
+        let rebuilt = dir.join("cerno-rebuilt.db");
+        let mark = db.changes();
+        let first = rebuild(&path, &rebuilt).unwrap();
+        db.set_pin("/photos/IMG_1.jpg", true).unwrap();
+        db.put_setting("language", "de");
+        let again = db
+            .replace_file(&rebuilt, &damaged_name(&path, 2), mark, || {
+                rebuild(&path, &rebuilt)
+            })
+            .unwrap();
+        assert_eq!(again, Some(first), "rebuilt once more, nothing lost");
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        assert!(db.pins().unwrap().contains(&"/photos/IMG_1.jpg".to_owned()));
+        assert_eq!(db.setting("language").as_deref(), Some("de"));
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();
     }
