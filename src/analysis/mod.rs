@@ -1277,6 +1277,72 @@ mod tests {
         );
     }
 
+    /// `tests/fixtures/tiny.jpg` with an EXIF capture time: the same pixels, another file.
+    fn tiny_taken_at(path: &Path, time: &str) {
+        use exif::experimental::Writer;
+        use exif::{Field, In, Tag, Value};
+        let field = Field {
+            tag: Tag::DateTimeOriginal,
+            ifd_num: In::PRIMARY,
+            value: Value::Ascii(vec![time.as_bytes().to_vec()]),
+        };
+        let mut writer = Writer::new();
+        writer.push_field(&field);
+        let mut tiff = std::io::Cursor::new(Vec::new());
+        writer.write(&mut tiff, false).unwrap();
+        let mut segment = b"Exif\0\0".to_vec();
+        segment.extend_from_slice(tiff.get_ref());
+        let jpeg = std::fs::read("tests/fixtures/tiny.jpg").unwrap();
+        let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        bytes.extend_from_slice(&u16::try_from(segment.len() + 2).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&segment);
+        bytes.extend_from_slice(&jpeg[2..]);
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    /// Two copies with the same pixels – one fingerprint – and another capture time each keep
+    /// their own through the whole analysis, on the board and in the index, in either order;
+    /// the board's value is the file's, not the first copy's (CER-92).
+    #[test]
+    fn copies_with_the_same_pixels_keep_their_own_capture_time() {
+        for order in [[0, 1], [1, 0]] {
+            let dir = std::env::temp_dir().join(format!(
+                "cerno-analysis-copies-{}-{}",
+                std::process::id(),
+                order[0]
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let paths = [dir.join("a.jpg"), dir.join("b.jpg")];
+            tiny_taken_at(&paths[0], "2026:08:23 19:15:46");
+            tiny_taken_at(&paths[1], "2026:08:23 21:15:46");
+
+            let shared = shared_without_threads();
+            for &i in &order {
+                assert_eq!(analyze(&shared, &paths[i]).unwrap(), Outcome::Done);
+            }
+            let taken = |path: &Path| shared.board.get(path).and_then(|known| known.taken_ms);
+            let (a, b) = (taken(&paths[0]), taken(&paths[1]));
+            assert!(a.is_some(), "{order:?}");
+            assert_eq!(
+                b.zip(a).map(|(b, a)| b - a),
+                Some(2 * 3_600_000),
+                "{order:?}"
+            );
+            let row = |path: &Path| {
+                shared
+                    .db
+                    .lookup(&path.to_string_lossy(), FileStamp::of(path).unwrap())
+                    .unwrap()
+                    .unwrap()
+            };
+            assert_eq!(row(&paths[0]).fingerprint, row(&paths[1]).fingerprint);
+            assert_eq!(row(&paths[0]).image.taken_ms, a, "{order:?}");
+            assert_eq!(row(&paths[1]).image.taken_ms, b, "{order:?}");
+            std::fs::remove_dir_all(&dir).ok();
+        }
+    }
+
     /// CER-83: an online-only photo is not read – no index row, nothing on the board – while
     /// the same photo on the disk is analysed; once its flag went (`revisit`), it is.
     #[test]
