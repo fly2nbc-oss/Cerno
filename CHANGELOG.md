@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **A key held down acts once** – `Del`, `X`, `V`, `S` (also with `Shift`) and `A` / `D` in compare no longer repeat while held, so a key pressed a moment too long can't delete, reject or pin the photos that move up behind it. The arrows still repeat.
 - **Cards fit small windows** – a card higher than the window (*Models & data*, the marks not saved, …) scrolls inside itself instead of running over its edge, a click on its lower part no longer closes it, and it no longer keeps the window redrawing all the time.
 - **The index check waits for an open card** – when *Check and compact* finds damage while another card is open (a name being typed in *Rename*, …), the repair question waits until that card is closed, and an `Enter` pressed as the question appears no longer starts the repair.
+- **Selection counts agree** – after `Ctrl+A` the notice counts the selected photos a filter hides, as the info bar does, and *Pin selection* is greyed out with the reason while the filter hides every selected photo.
 
 ## [1.20.0] – 2026-12-20
 

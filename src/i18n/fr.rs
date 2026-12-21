@@ -262,6 +262,7 @@ pub static TEXTS: Texts = Texts {
     filter_selected: "Sélectionnées",
     selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, un cadre tracé à la souris dans la grille ou les scènes toutes les photos qu'il touche, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer et renommer ne prennent qu'elles. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
     selection_none: "Aucune photo sélectionnée",
+    selection_all_hidden: "Le filtre masque toutes les photos sélectionnées",
     selection_cleared: "Sélection effacée",
     selection_deleted: "Une photo supprimée ne peut pas être sélectionnée",
     selection_clear_tooltip: "Un clic ou Échap efface la sélection",

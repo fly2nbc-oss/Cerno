@@ -447,6 +447,8 @@ pub struct Texts {
     pub selection_hint: &'static str,
     /// Nothing is selected: the box and the rows on the selection are greyed out.
     pub selection_none: &'static str,
+    /// Why *Pin selection* is greyed out: every selected photo is hidden by the filter.
+    pub selection_all_hidden: &'static str,
     /// The selection was let go.
     pub selection_cleared: &'static str,
     /// A deleted photo (the bin box) takes no selection.

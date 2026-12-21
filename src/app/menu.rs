@@ -586,7 +586,7 @@ impl CernoApp {
     }
 
     /// The selection's own rows (CER-89): select every photo shown, let it go, pin it.
-    fn selection_rows(&self) -> Vec<palette::Row<Command>> {
+    pub(super) fn selection_rows(&self) -> Vec<palette::Row<Command>> {
         use palette::Row;
         let t = i18n::t();
         let none = (!self.has_selection()).then_some(t.selection_none);
@@ -604,9 +604,17 @@ impl CernoApp {
                 Some("Esc".to_owned()),
             )
             .disabled(none),
+            // It pins the selected photos shown: with only hidden ones there is nothing.
             Row::new(Command::PinSelection, t.cmd_pin_selection, None)
                 .hint(t.pin_filter_hint)
-                .disabled(none.or_else(|| self.menu_block(Change::Pin, None))),
+                .disabled(
+                    none.or_else(|| {
+                        self.selected_shown()
+                            .is_empty()
+                            .then_some(t.selection_all_hidden)
+                    })
+                    .or_else(|| self.menu_block(Change::Pin, None)),
+                ),
         ]
     }
 

@@ -291,9 +291,10 @@ impl CernoApp {
             return;
         }
         self.selection.extend(&shown);
+        // The same counts as the info bar: selected photos a filter hides stay selected.
         self.notice = Some(Notice::hint((i18n::t().selected_count)(
             self.selected_shown().len(),
-            0,
+            self.selected_hidden(),
         )));
         self.selection_changed(ctx, false);
     }

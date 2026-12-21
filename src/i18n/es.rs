@@ -239,6 +239,7 @@ pub static TEXTS: Texts = Texts {
     filter_selected: "Seleccionadas",
     selection_hint: "Ctrl+clic selecciona una foto o la quita, Mayús+clic un rango, un marco arrastrado en la cuadrícula o las escenas todas las fotos que toca, S la foto actual, Ctrl+A todas las fotos mostradas. Mientras haya fotos seleccionadas, copiar, mover, eliminar y renombrar solo toman esas. La selección dura hasta que se abre otra carpeta; no se guarda en ninguna parte.",
     selection_none: "No hay fotos seleccionadas",
+    selection_all_hidden: "El filtro oculta todas las fotos seleccionadas",
     selection_cleared: "Selección borrada",
     selection_deleted: "Una foto eliminada no se puede seleccionar",
     selection_clear_tooltip: "Un clic o Esc borra la selección",

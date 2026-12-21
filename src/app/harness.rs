@@ -1511,6 +1511,37 @@ mod tests {
         assert_eq!(h.app.bulk_targets().len(), 1);
     }
 
+    /// `Ctrl+A` while a selected photo is hidden: the notice counts it as the info bar does.
+    /// With only hidden photos selected, *Pin selection* is greyed out with the reason.
+    #[test]
+    fn select_all_counts_the_hidden_ones_too() {
+        let mut h = Harness::new(3);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        h.press(Key::S, NONE);
+        h.press(Key::ArrowRight, NONE);
+        h.press(Key::X, NONE);
+        // Only the rejected photo shows: the selected first one is hidden.
+        h.app.options.filter.set(FilterKind::Rejected, true);
+        h.app.rebuild_view(&h.ctx.clone(), None);
+        assert_eq!(h.app.view.len(), 1);
+        let pin_row = |h: &Harness| {
+            h.app
+                .selection_rows()
+                .into_iter()
+                .find(|row| row.action == Command::PinSelection)
+                .and_then(|row| row.disabled)
+        };
+        assert_eq!(pin_row(&h), Some(crate::i18n::t().selection_all_hidden));
+        h.press(Key::A, Modifiers::COMMAND);
+        let notice = h.app.notice.as_ref().map(|n| n.text.clone());
+        assert_eq!(notice, Some((crate::i18n::t().selected_count)(1, 1)));
+        assert_eq!(pin_row(&h), None);
+        h.app.options.filter.set(FilterKind::Rejected, false);
+        h.app.rebuild_view(&h.ctx.clone(), None);
+        assert_eq!(h.app.selected_shown().len(), 2, "both stay selected");
+    }
+
     /// `V` marks in Cerno alone, `Shift+V` marks and moves on (a marked photo is only passed),
     /// the box shows the marked photos, `Ctrl+Z` takes the newest mark back, and the index
     /// keeps them all (CER-74).
