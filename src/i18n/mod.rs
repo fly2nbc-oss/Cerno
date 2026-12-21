@@ -491,6 +491,8 @@ pub struct Texts {
     pub filter_aside_mark: fn(&str) -> String,
     pub filter_aside_hint: fn(&str) -> String,
     pub filter_aside_none: fn(&str) -> String,
+    /// A photo opened directly that the filter hides: the filter went aside (name, key).
+    pub filter_aside_opened: fn(&str, &str) -> String,
     /// The info bar while marks could not be written into their files: how many files (ticket CER-57); also the title of its card.
     pub unsaved_fact: fn(usize) -> String,
     /// Its tooltip.
@@ -1105,6 +1107,11 @@ mod tests {
                 "{name}"
             );
             assert!((t.rename_progress)(12, 340).contains("12 / 340"), "{name}");
+            let opened = (t.filter_aside_opened)("IMG_1.jpg", "Shift+F");
+            assert!(
+                opened.contains("IMG_1.jpg") && opened.contains("Shift+F"),
+                "{name}"
+            );
             assert!((t.star_tooltip)(4).contains('4'), "{name}");
             assert!((t.personal_hint)(2.4).contains("2.4"), "{name}");
             assert!((t.zoom)(250.0).contains("250"), "{name}");

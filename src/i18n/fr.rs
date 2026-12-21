@@ -324,6 +324,9 @@ pub static TEXTS: Texts = Texts {
         )
     },
     filter_aside_none: |key| format!("Aucun filtre actif – {key} n'a rien à désactiver."),
+    filter_aside_opened: |name, key| {
+        format!("Filtre désactivé un instant pour afficher {name} – {key} le rétablit.")
+    },
     unsaved_fact: |n| {
         if n == 1 {
             "1 marque non enregistrée".to_owned()

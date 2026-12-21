@@ -280,6 +280,9 @@ pub static TEXTS: Texts = Texts {
         )
     },
     filter_aside_none: |key| format!("Nessun filtro attivo – {key} non ha niente da disattivare."),
+    filter_aside_opened: |name, key| {
+        format!("Filtro spento per un momento per mostrare {name} – {key} lo riattiva.")
+    },
     unsaved_fact: |n| {
         if n == 1 {
             "1 contrassegno non salvato".to_owned()

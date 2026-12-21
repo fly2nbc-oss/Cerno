@@ -290,14 +290,17 @@ pub static TEXTS: Texts = Texts {
             "Ein Filter blendet Fotos aus. Ein Klick oder F zeigt die Filterleiste, {key} schaltet ihn kurz aus."
         )
     },
-    filter_aside_set: |key| format!("Filter aus – alle Fotos. {key} holt ihn zurück."),
-    filter_aside_mark: |key| format!("Filter aus – {key}"),
+    filter_aside_set: |key| format!("Filter kurz aus – alle Fotos. {key} schaltet ihn wieder an."),
+    filter_aside_mark: |key| format!("Filter kurz aus – {key}"),
     filter_aside_hint: |key| {
         format!(
-            "Der Filter ist beiseitegelegt: alle Fotos sind zu sehen. Ein Klick oder {key} holt ihn zurück."
+            "Der Filter ist kurz aus: alle Fotos sind zu sehen. Ein Klick oder {key} schaltet ihn wieder an."
         )
     },
     filter_aside_none: |key| format!("Kein Filter aktiv – {key} hat nichts auszuschalten."),
+    filter_aside_opened: |name, key| {
+        format!("Filter kurz aus, damit {name} zu sehen ist – {key} schaltet ihn wieder an.")
+    },
     unsaved_fact: |n| {
         if n == 1 {
             "1 Markierung nicht gespeichert".to_owned()

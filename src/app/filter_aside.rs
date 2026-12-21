@@ -2,7 +2,9 @@
 //! back exactly as it was with the same key or a click on the info bar's mark (ticket CER-60,
 //! the user's decisions). Setting a filter meanwhile discards it (`options_changed`), and so
 //! does another folder (`open`, the user's answer of 2026-11-09: it lapses, every photo of
-//! the new folder shows). While aside it is what is saved (`save_options`), so a restart in
+//! the new folder shows). A photo opened directly that the saved filter hides sets it aside
+//! on its own, with a hint (CER-92, E3; German UI *Filter kurz aus*). While aside it is what
+//! is saved (`save_options`), so a restart in
 //! the same folder brings it back; once it lapses, the filter of now is saved.
 
 use std::collections::HashSet;
@@ -65,17 +67,7 @@ impl CernoApp {
             let keep = shown.filter(|p| view.contains(p)).or(before);
             self.set_view(ctx, view, keep);
         } else if self.options.is_filtered() {
-            self.browse.filter_aside = Some(FilterAside {
-                options: self.options.set_filters_aside(),
-                similar_to: self.browse.similar_to.take(),
-                top_pick: std::mem::take(&mut self.browse.top_pick),
-                top_pick_for: self.browse.top_pick_for.take(),
-                name_list: self.name_list.take_applied(),
-                keywords: self.keywords.take_applied(),
-                shown: self.view.get(self.current).cloned(),
-            });
-            // The 🗑 box went aside too: the deleted photos leave what is looked at.
-            self.sync_library();
+            self.set_filter_aside(self.view.get(self.current).cloned());
             self.rebuild_view(ctx, None);
             self.notice = Some(Notice::hint((i18n::t().filter_aside_set)(
                 &i18n::with_shift("F"),
@@ -85,6 +77,38 @@ impl CernoApp {
                 &i18n::with_shift("F"),
             )));
         }
+    }
+
+    /// The whole filter aside, without building the view; `shown` is the photo to come back
+    /// to.
+    fn set_filter_aside(&mut self, shown: Option<PathBuf>) {
+        self.browse.filter_aside = Some(FilterAside {
+            options: self.options.set_filters_aside(),
+            similar_to: self.browse.similar_to.take(),
+            top_pick: std::mem::take(&mut self.browse.top_pick),
+            top_pick_for: self.browse.top_pick_for.take(),
+            name_list: self.name_list.take_applied(),
+            keywords: self.keywords.take_applied(),
+            shown,
+        });
+        // The 🗑 box went aside too: the deleted photos leave what is looked at.
+        self.sync_library();
+    }
+
+    /// A photo opened directly (start, dropped, *Open with*) that the saved filter hides: the
+    /// filter goes aside, so the photo asked for shows and not another one, and the hint says
+    /// so and how it comes back (CER-92, E3). Whether it went aside.
+    pub(super) fn set_filter_aside_for(&mut self, opened: &Path) -> bool {
+        if !self.options.is_filtered() || !self.folder.all_index.contains_key(opened) {
+            return false;
+        }
+        self.set_filter_aside(None);
+        let name = self.photo_name(opened);
+        self.notice = Some(Notice::hint((i18n::t().filter_aside_opened)(
+            &name,
+            &i18n::with_shift("F"),
+        )));
+        true
     }
 
     /// The filter set aside back in place – options, the similar photo, Top N's pick, the file
@@ -145,6 +169,42 @@ mod tests {
             .change_options(&ctx, |o| o.toggle_filter(FilterKind::Stars(4)));
         assert_eq!(shown(&h), ["IMG_2.jpg"]);
         h
+    }
+
+    /// A photo opened directly that the saved filter hides is shown, the filter set aside with
+    /// a hint naming the photo and the way back; a folder opened keeps its filter (CER-92, E3).
+    #[test]
+    fn a_photo_opened_directly_shows_though_the_filter_hides_it() {
+        let mut h = Harness::new(3);
+        h.settle();
+        h.press(Key::ArrowRight, Modifiers::NONE);
+        h.press(Key::V, Modifiers::NONE);
+        let ctx = h.ctx.clone();
+        h.app
+            .change_options(&ctx, |o| o.toggle_filter(FilterKind::Pinned));
+        assert_eq!(shown(&h), ["IMG_2.jpg"]);
+
+        let dir = h.dir.clone();
+        h.app.open(&ctx, &dir.join("IMG_1.jpg"));
+        assert_eq!(current(&h), "IMG_1.jpg", "the photo asked for");
+        assert_eq!(shown(&h).len(), 3);
+        assert!(h.app.browse.filter_aside.is_some());
+        let hint = h
+            .app
+            .notice
+            .as_ref()
+            .map(|n| n.text.clone())
+            .unwrap_or_default();
+        assert!(hint.contains("IMG_1") && hint.contains("Shift+F"), "{hint}");
+        h.press(Key::F, SHIFT);
+        assert_eq!(shown(&h), ["IMG_2.jpg"], "and back");
+
+        // A photo the filter shows, or a folder: the filter stays as it is.
+        h.app.open(&ctx, &dir.join("IMG_2.jpg"));
+        assert!(h.app.browse.filter_aside.is_none());
+        h.app.open(&ctx, &dir);
+        assert!(h.app.browse.filter_aside.is_none());
+        assert_eq!(shown(&h), ["IMG_2.jpg"]);
     }
 
     /// `Shift+F` shows every photo with the photo on screen kept, and again brings back exactly

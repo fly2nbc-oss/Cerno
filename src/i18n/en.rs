@@ -299,6 +299,9 @@ pub static TEXTS: Texts = Texts {
         )
     },
     filter_aside_none: |key| format!("No filter is on – {key} has nothing to set aside."),
+    filter_aside_opened: |name, key| {
+        format!("Filter off for now, so {name} shows – {key} brings it back.")
+    },
     unsaved_fact: |n| {
         if n == 1 {
             "1 mark not saved".to_owned()

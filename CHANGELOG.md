@@ -28,6 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **A photo that could not be read for a moment is read again** – when another program held the file briefly (a virus scan, a sync), the photo stayed an error, and zoomed in to 100 % only the enlarged preview showed, without a word. Cerno now tries again after two seconds, three times in all, and says when the full resolution stays out.
 - **The update check asks at most once a day, also without network** – a check that got no answer was tried again at every start of the day. A try now counts whether it was answered or not; *Check now* in About Cerno still asks at once.
 - **Renaming thousands of photos no longer freezes the window first** – planning the order took seconds for a few thousand photos (a second for 4 000), with the window standing still. It now takes milliseconds, and a rename that runs longer than half a second shows its progress bar.
+- **A photo opened directly is the one that shows** – when the saved filter hid it (only pinned photos, say), Cerno showed the first photo the filter let through, without a word, and a star set at once went to that one. Now the filter is switched off for now, the photo asked for shows, and a hint names it and `Shift+F` to bring the filter back. In German the feature is now called *Filter kurz aus* throughout.
 
 ## [1.20.0] – 2026-12-20
 

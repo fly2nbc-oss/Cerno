@@ -303,6 +303,9 @@ pub static TEXTS: Texts = Texts {
     filter_aside_none: |key| {
         format!("No hay ningún filtro activo – {key} no tiene nada que apartar.")
     },
+    filter_aside_opened: |name, key| {
+        format!("Filtro desactivado un momento para mostrar {name}; {key} lo recupera.")
+    },
     unsaved_fact: |n| {
         if n == 1 {
             "1 marca no guardada".to_owned()

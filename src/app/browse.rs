@@ -405,7 +405,14 @@ impl CernoApp {
         self.view = View::default();
         let building = Instant::now();
         // Built once, then started at the right photo: the loader decodes that one first.
-        let view = self.build_view();
+        let mut view = self.build_view();
+        if let Some(opened) = &start
+            && !view.contains(opened)
+            && !self.notice.as_ref().is_some_and(|notice| notice.error)
+            && self.set_filter_aside_for(opened)
+        {
+            view = self.build_view();
+        }
         let resumed = left.and_then(|left| self.resume_index(&view, left));
         let keep = start.or_else(|| resumed.and_then(|at| view.get(at).cloned()));
         self.set_view(ctx, view, keep);
