@@ -21,6 +21,9 @@ pub(super) const SETTING: &str = "update_check";
 const ASKED: &str = "update_asked";
 /// When the last check got an answer, and which version was the latest then.
 const CHECKED: &str = "update_checked_ms";
+/// When the last automatic check started, answered or not: a failed one (no network, a
+/// proxy) counts too, so a day still means one request (CER-92).
+const TRIED: &str = "update_tried_ms";
 const LATEST: &str = "update_latest";
 /// The newer version the hint was shown for.
 const TOLD: &str = "update_told";
@@ -80,6 +83,11 @@ impl Updates {
     }
 }
 
+/// The later of the last answer and the last automatic try.
+fn last_try(checked: Option<i64>, tried: Option<i64>) -> Option<i64> {
+    checked.max(tried)
+}
+
 impl CernoApp {
     /// Each frame: the first start's question, a finished check, a hint that waits, the
     /// automatic check once it is due.
@@ -108,12 +116,14 @@ impl CernoApp {
             ctx.request_repaint_after(AFTER_FIRST_PHOTO - waited);
             return;
         }
-        let last = self.db.setting(CHECKED).and_then(|ms| ms.parse().ok());
-        if !update::due(true, last, crate::db::now_ms()) {
-            self.updates.looked = true;
+        let read = |key| self.db.setting(key).and_then(|ms| ms.parse().ok());
+        let last = last_try(read(CHECKED), read(TRIED));
+        let now = crate::db::now_ms();
+        self.updates.looked = true;
+        if !update::due(true, last, now) {
             return;
         }
-        self.updates.looked = true;
+        self.db.put_setting(TRIED, &now.to_string());
         self.start_update_check(ctx);
     }
 
@@ -244,5 +254,26 @@ mod tests {
         // The switch used without the question is an answer too.
         let switched = updates(&[(SETTING, "0")]);
         assert!(!switched.enabled && switched.asked);
+    }
+
+    /// A try that got no answer still counts: two starts on one day without network make one
+    /// request, not two (CER-92).
+    #[test]
+    fn a_failed_try_waits_a_day_too() {
+        let now = 10 * update::DAY_MS;
+        let hour = update::DAY_MS / 24;
+        let tried = last_try(None, Some(now - hour));
+        assert!(
+            !update::due(true, tried, now),
+            "tried an hour ago, no answer"
+        );
+        let answered_earlier = last_try(Some(now - 3 * update::DAY_MS), Some(now - hour));
+        assert!(!update::due(true, answered_earlier, now));
+        assert!(update::due(
+            true,
+            last_try(None, Some(now - update::DAY_MS)),
+            now
+        ));
+        assert!(update::due(true, last_try(None, None), now), "never");
     }
 }

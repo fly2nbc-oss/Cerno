@@ -110,7 +110,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **Series** are time groups (≤ 2 s apart, same camera model), never collapsed. **Nothing is folded away** anywhere except the scene view.
 - **Show in Explorer** (`Command::Reveal`, `external::reveal`); no key.
 - **About Cerno** is the help's third tab; problems go to GitHub issue forms (link fills only `version` and `os`, never paths). No telemetry.
-- **Update check**: **off until the user says yes** (one question card), then at most once a day: one GET to `/releases/latest`, reads only the redirect's `Location`, User-Agent `Cerno`. Nothing downloaded or installed (`update.rs`, `app/update.rs`).
+- **Update check**: **off until the user says yes** (one question card), then at most once a day – a try without an answer counts too (`update_tried_ms`): one GET to `/releases/latest`, reads only the redirect's `Location`, User-Agent `Cerno`. Nothing downloaded or installed (`update.rs`, `app/update.rs`).
 
 ### Filters
 - **Filter bar order**: scope box (photos / videos / Top N) → camera box → "without ✕" → chips by group → ≈ similar → file list / keyword chips; right: count with × (*Show all*), sort, *Refresh order*, status. **Groups AND, boxes within a group OR** (`PhotoFilter::accepts`). Stored filter ids keep `FilterKind::ALL`'s order. **Nothing in the filter bar changes width while used.**
