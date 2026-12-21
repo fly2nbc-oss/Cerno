@@ -137,6 +137,12 @@ pub(super) fn run(rx: &mpsc::Receiver<Message>, shared: &Shared<'_>) {
                 let result = work
                     .flush(&path)
                     .and_then(|()| restore_original(&mut work.exiftool, &path, db));
+                // The pixels are back; marks that could not follow wait for another try.
+                let result = result.map(|unwritten| {
+                    if let Some((marks, err)) = unwritten {
+                        work.keep(&path, marks, 0, &err);
+                    }
+                });
                 drop(held);
                 note_tool(status, &result);
                 push_outcome(outcomes, path, result, Done::Restored);

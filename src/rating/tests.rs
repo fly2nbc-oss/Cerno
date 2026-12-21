@@ -750,14 +750,62 @@ fn restore_brings_back_the_original_and_keeps_later_marks() {
     assert_eq!(fs::read(&kept).unwrap(), untouched);
     write_marks(&mut exiftool, &path, Some(Rating::Stars(4)), None, None).unwrap();
 
-    restore_original(&mut exiftool, &path, &db).unwrap();
+    assert!(
+        restore_original(&mut exiftool, &path, &db)
+            .unwrap()
+            .is_none()
+    );
     let after = read();
     assert_eq!(after.orientation, before);
     assert_eq!(after.rating.value, Rating::Stars(4));
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old);
     assert_eq!(fs::read(&kept).unwrap(), untouched, "the original stays");
-    restore_original(&mut exiftool, &path, &db).expect("again: same result");
+    let again = restore_original(&mut exiftool, &path, &db).expect("again: same result");
+    assert!(again.is_none());
     assert_eq!(read().orientation, before);
+    drop(exiftool);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The pixels are back but the marks can't follow (here the kept original is no JPEG any
+/// more, so ExifTool refuses it): the marks read before come back for another try instead of
+/// being lost with the error (CER-92).
+#[test]
+fn marks_a_restore_could_not_write_come_back() {
+    use std::fs;
+
+    if crate::exiftool::locate().is_none() {
+        eprintln!("ExifTool not found – skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("cerno-restore-kept-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("IMG_1.jpg");
+    fs::copy(
+        Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/tiny.jpg"
+        )),
+        &path,
+    )
+    .unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut exiftool = None;
+    crate::originals::keep(&db, &path).unwrap();
+    let kept = dir.join(crate::originals::FOLDER).join("IMG_1.jpg");
+    fs::write(&kept, b"no JPEG at all").unwrap();
+    write_marks(&mut exiftool, &path, Some(Rating::Stars(4)), None, None).unwrap();
+
+    let (marks, err) = restore_original(&mut exiftool, &path, &db)
+        .unwrap()
+        .expect("the marks could not be written");
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        b"no JPEG at all",
+        "the pixels are back"
+    );
+    assert_eq!(marks.rating, Some(Rating::Stars(4)), "{err:#}");
     drop(exiftool);
     fs::remove_dir_all(&dir).unwrap();
 }

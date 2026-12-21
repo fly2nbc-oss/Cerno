@@ -5,11 +5,14 @@ use super::*;
 /// `Ctrl+Z`: writes the first original (`.originals`) back into the file – in place, so the
 /// file keeps its identity and dates – then the rating and colour label the file has now, so
 /// marks set after the edit stay. The original stays where it is.
+///
+/// Once the pixels are back, a failed mark write is no failed restore: the marks read before
+/// come back with the error, for the writer to keep and try again (CER-92).
 pub(super) fn restore_original(
     exiftool: &mut Option<ExifTool>,
     path: &Path,
     db: &Db,
-) -> Result<()> {
+) -> Result<Option<(super::unsaved::Marks, anyhow::Error)>> {
     let key = path.to_string_lossy();
     let copy = crate::originals::original(db, path)?.context("no original kept for this photo")?;
     let original = std::fs::read(&copy).context("cannot read the kept original")?;
@@ -26,16 +29,21 @@ pub(super) fn restore_original(
     snapshot
         .restore(path)
         .context("cannot restore file times")?;
-    write_marks(
+    let marks = super::unsaved::Marks {
+        rating: Some(now.rating.value),
+        label,
+        description: Some(now.description),
+    };
+    let written = write_marks(
         exiftool,
         path,
-        Some(now.rating.value),
-        label,
-        Some(&now.description),
-    )?;
+        marks.rating,
+        marks.label,
+        marks.description.as_ref(),
+    );
     db.forget_file(&key).context("cannot drop the index row")?;
     log::info!("original restored: {}", path.display());
-    Ok(())
+    Ok(written.err().map(|err| (marks, err)))
 }
 
 pub(super) fn apply_quarter_turn(
