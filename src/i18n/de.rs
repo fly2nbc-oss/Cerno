@@ -244,7 +244,7 @@ pub static TEXTS: Texts = Texts {
     bulk_delete: |n| format!("Löschen ({n} {})", if n == 1 { "Foto" } else { "Fotos" }),
     bulk_delete_hint: "Alle Fotos, die der Filter gerade zeigt. Sie kommen nach 5 Sekunden in den versteckten Ordner .originals neben den Fotos – nichts wird endgültig gelöscht, Esc holt sie zurück.",
     filter_selected: "Ausgewählt",
-    selection_hint: "Strg+Klick wählt ein Foto aus oder ab, Umschalt+Klick einen Bereich, ein mit der Maus aufgezogener Rahmen im Raster oder in den Szenen alle Fotos darin, S das aktuelle Foto, Strg+A alle gezeigten. Solange Fotos ausgewählt sind, nehmen Kopieren, Verschieben, Löschen und Umbenennen nur sie. Die Auswahl gilt, bis ein anderer Ordner geöffnet wird; sie wird nirgends gespeichert.",
+    selection_hint: "Strg+Klick wählt ein Foto aus oder ab, Umschalt+Klick einen Bereich, ein mit der Maus aufgezogener Rahmen im Raster oder in den Szenen alle Fotos darin, S das aktuelle Foto, Strg+A alle gezeigten. Solange Fotos ausgewählt sind, nehmen Kopieren, Verschieben, Löschen (auch Entf) und Umbenennen aller gezeigten nur sie; F2 benennt weiter das Foto auf dem Schirm um. Die Auswahl gilt, bis ein anderer Ordner geöffnet wird; sie wird nirgends gespeichert.",
     selection_none: "Keine Fotos ausgewählt",
     selection_all_hidden: "Der Filter blendet alle ausgewählten Fotos aus",
     drop_card_open: "Erst schließen, was offen ist (Esc) – dann den Ordner noch einmal aufs Fenster ziehen",
@@ -927,7 +927,7 @@ pub static TEXTS: Texts = Texts {
                     "Vorgemerkte aller Ordner / alle aufheben",
                 ),
                 ("Umschalt+…", "Dasselbe, dann nächstes Foto"),
-                ("Entf", "Löschen – Esc holt es zurück"),
+                ("Entf", "Löschen, auch Auswahl – Esc zurück"),
             ],
         ),
         (

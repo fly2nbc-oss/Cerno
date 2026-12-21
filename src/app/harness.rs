@@ -1660,6 +1660,38 @@ mod tests {
         assert_eq!(h.app.pins.len(), 1, "asked first");
     }
 
+    /// `Del` with selected photos shown sets them aside together, the photo on screen not
+    /// among them; `Esc` brings all back. Without a selection it takes the photo shown
+    /// (CER-92, E1).
+    #[test]
+    fn delete_takes_the_selection_shown() {
+        let mut h = Harness::new(4);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        h.press(Key::S, Modifiers::SHIFT);
+        h.press(Key::S, Modifiers::SHIFT);
+        assert_eq!(h.app.selected_shown().len(), 2);
+        h.press(Key::Delete, NONE);
+        assert_eq!(h.app.view.len(), 2, "both selected ones went");
+        let left: Vec<String> = h
+            .app
+            .view
+            .iter()
+            .map(|p| crate::library::file_name_lossy(p))
+            .collect();
+        assert_eq!(left, ["IMG_3.jpg", "IMG_4.jpg"]);
+        assert_eq!(
+            h.app.deletions.countdown(Instant::now()).map(|(n, _)| n),
+            Some(2)
+        );
+        h.press(Key::Escape, NONE);
+        assert_eq!(h.app.view.len(), 4);
+
+        h.app.selection.clear();
+        h.press(Key::Delete, NONE);
+        assert_eq!(h.app.view.len(), 3, "the photo shown alone");
+    }
+
     /// *Unpin all* inside the collection leaves no photo behind to act on: back to the photo
     /// and folder it was opened from, as `Alt+V` off does (CER-92, E4).
     #[test]

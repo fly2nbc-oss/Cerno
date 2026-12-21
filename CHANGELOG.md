@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **`Delete` takes the selection** – while selected photos are shown, `Delete` sets them aside together, as *Delete selection* in the menu does, and the countdown names how many; `Esc` brings them all back. Without a selection it deletes the photo shown as before; `F2` always renames the photo shown.
+
 ### Fixed
 
 - **Renaming never overwrites a photo whose name differs in case only** – on Linux (and on a Windows folder with case sensitivity on) a folder can hold `a.jpg` and `A.jpg`; renaming one to the other's name now finds the name taken (a batch gives `_1`) instead of replacing the other photo. On Windows changing only the case of a name works as before.

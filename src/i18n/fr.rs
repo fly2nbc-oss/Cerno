@@ -264,7 +264,7 @@ pub static TEXTS: Texts = Texts {
     },
     bulk_delete_hint: "Toutes les photos que le filtre affiche. Après 5 secondes, elles vont dans le dossier caché .originals à côté d'elles – rien n'est supprimé définitivement, Esc les ramène.",
     filter_selected: "Sélectionnées",
-    selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, un cadre tracé à la souris dans la grille ou les scènes toutes les photos qu'il touche, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer et renommer ne prennent qu'elles. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
+    selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, un cadre tracé à la souris dans la grille ou les scènes toutes les photos qu'il touche, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer (Suppr aussi) et renommer toutes les photos affichées ne prennent qu'elles ; F2 renomme toujours la photo à l'écran. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
     selection_none: "Aucune photo sélectionnée",
     selection_all_hidden: "Le filtre masque toutes les photos sélectionnées",
     drop_card_open: "Fermez d'abord ce qui est ouvert (Échap), puis déposez de nouveau le dossier sur la fenêtre",
@@ -957,7 +957,7 @@ pub static TEXTS: Texts = Texts {
                     "Épinglées de partout / tout désépingler",
                 ),
                 ("Maj+…", "Idem, puis photo suivante"),
-                ("Suppr", "Supprimer – Esc la récupère"),
+                ("Suppr", "Supprimer, sélection – Échap annule"),
             ],
         ),
         (

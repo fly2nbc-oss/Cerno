@@ -250,7 +250,7 @@ pub static TEXTS: Texts = Texts {
     bulk_delete: |n| format!("Delete ({n} {})", if n == 1 { "photo" } else { "photos" }),
     bulk_delete_hint: "Every photo the filter shows now. After 5 seconds they move into the hidden .originals folder beside them – nothing is deleted for good, Esc brings them back.",
     filter_selected: "Selected",
-    selection_hint: "Ctrl+click selects a photo or lets it go, Shift+click a range, a frame dragged in the grid or the scenes every photo it touches, S the current photo, Ctrl+A every photo shown. While photos are selected, copy, move, delete and rename take only them. The selection lasts until another folder is opened; it is saved nowhere.",
+    selection_hint: "Ctrl+click selects a photo or lets it go, Shift+click a range, a frame dragged in the grid or the scenes every photo it touches, S the current photo, Ctrl+A every photo shown. While photos are selected, copy, move, delete (Del too) and renaming every photo shown take only them; F2 still renames the photo on screen. The selection lasts until another folder is opened; it is saved nowhere.",
     selection_none: "No photos selected",
     selection_all_hidden: "The filter hides every selected photo",
     drop_card_open: "Close what is open first (Esc) – then drop the folder onto the window again",
@@ -915,7 +915,7 @@ pub static TEXTS: Texts = Texts {
                 ("V, S, Ctrl+A", "Pin / select / select all shown"),
                 ("Alt+V, Ctrl+Shift+V", "Pinned of every folder / unpin all"),
                 ("Shift+…", "Same, then the next photo"),
-                ("Del", "Delete – Esc brings it back"),
+                ("Del", "Delete, or the selection – Esc undoes"),
             ],
         ),
         (

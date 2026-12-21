@@ -263,7 +263,14 @@ impl CernoApp {
         self.rebuild_view(ctx, keep);
     }
 
+    /// `Del`: the photo shown – or, while selected photos are shown, those, as *Delete
+    /// selection* does (CER-92, E1; the countdown names how many). `F2` stays with the photo
+    /// shown.
     pub(super) fn delete_current(&mut self, ctx: &egui::Context) {
+        if !self.selected_shown().is_empty() {
+            self.delete_selection(ctx);
+            return;
+        }
         let Some(path) = self.view.get(self.current).cloned() else {
             return;
         };

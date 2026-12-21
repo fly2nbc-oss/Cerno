@@ -225,7 +225,7 @@ pub static TEXTS: Texts = Texts {
     bulk_delete: |n| format!("Elimina ({n} foto)"),
     bulk_delete_hint: "Tutte le foto che il filtro mostra. Dopo 5 secondi finiscono nella cartella nascosta .originals accanto a loro – niente viene eliminato per sempre, Esc le riporta indietro.",
     filter_selected: "Selezionate",
-    selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, un riquadro trascinato nella griglia o nelle scene tutte le foto che tocca, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina e rinomina prendono solo quelle. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
+    selection_hint: "Ctrl+clic seleziona una foto o la toglie, Maiusc+clic un intervallo, un riquadro trascinato nella griglia o nelle scene tutte le foto che tocca, S la foto attuale, Ctrl+A tutte le foto mostrate. Finché ci sono foto selezionate, copia, sposta, elimina (anche Canc) e rinomina tutte le mostrate prendono solo quelle; F2 rinomina sempre la foto sullo schermo. La selezione dura finché non si apre un'altra cartella; non viene salvata da nessuna parte.",
     selection_none: "Nessuna foto selezionata",
     selection_all_hidden: "Il filtro nasconde tutte le foto selezionate",
     drop_card_open: "Chiudi prima ciò che è aperto (Esc), poi trascina di nuovo la cartella sulla finestra",
@@ -903,7 +903,7 @@ pub static TEXTS: Texts = Texts {
                 ("V, S, Ctrl+A", "Fissa / seleziona / tutte le mostrate"),
                 ("Alt+V, Ctrl+Maiusc+V", "Fissate di tutte / sblocca tutte"),
                 ("Maiusc+…", "Idem, poi foto successiva"),
-                ("Canc", "Elimina – Esc la recupera"),
+                ("Canc", "Elimina, o la selezione – Esc annulla"),
             ],
         ),
         (
