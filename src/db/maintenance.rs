@@ -176,30 +176,7 @@ fn copy_table(conn: &Connection, table: &str) -> Result<Option<Lost>> {
     if conn.execute(&insert, []).is_err() {
         // Damaged: in chunks by rowid, a failing chunk row by row.
         conn.execute(&format!("DELETE FROM main.\"{table}\""), [])?;
-        let Ok((low, high)) = conn.query_row(
-            &format!("SELECT MIN(rowid), MAX(rowid) FROM old.\"{table}\""),
-            [],
-            |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?)),
-        ) else {
-            return Ok(Some(Lost {
-                table: table.to_owned(),
-                rows: before,
-            }));
-        };
-        let (Some(low), Some(high)) = (low, high) else {
-            return Ok(None);
-        };
-        let ranged = format!("{insert} WHERE rowid BETWEEN ?1 AND ?2");
-        let mut from = low;
-        while from <= high {
-            let to = from.saturating_add(CHUNK - 1).min(high);
-            if conn.execute(&ranged, [from, to]).is_err() {
-                for id in from..=to {
-                    let _ = conn.execute(&ranged, [id, id]);
-                }
-            }
-            from = to.saturating_add(1);
-        }
+        copy_in_chunks(conn, table, &insert);
     }
     let after = count("main").unwrap_or(0);
     Ok(match before {
@@ -209,6 +186,60 @@ fn copy_table(conn: &Connection, table: &str) -> Result<Option<Lost>> {
             rows: before.map(|b| b - after),
         }),
     })
+}
+
+/// The rows of a damaged table, by the keys there are – never by every number between the
+/// lowest and the highest: `images` is keyed by fingerprints, spread over the whole 64-bit
+/// range. A chunk that can't be copied goes row by row; where even the keys can't be read,
+/// the next readable key is looked for at doubling distances (at most 64 tries), and what lies
+/// between is lost.
+fn copy_in_chunks(conn: &Connection, table: &str, insert: &str) {
+    let keys_sql = format!(
+        "SELECT rowid FROM old.\"{table}\" NOT INDEXED WHERE rowid >= ?1 ORDER BY rowid LIMIT ?2"
+    );
+    let ranged = format!("{insert} WHERE rowid BETWEEN ?1 AND ?2");
+    let keys = |from: i64, limit: i64| -> rusqlite::Result<Vec<i64>> {
+        conn.prepare_cached(&keys_sql)?
+            .query_map([from, limit], |row| row.get(0))?
+            .collect()
+    };
+    let copy = |first: i64, last: i64| conn.execute(&ranged, [first, last]).is_ok();
+    let mut next = Some(i64::MIN);
+    while let Some(from) = next {
+        let chunk = match keys(from, CHUNK) {
+            Ok(chunk) => chunk,
+            // Unreadable within the chunk: one key at a time, past it by probing.
+            Err(_) => match keys(from, 1) {
+                Ok(one) => one,
+                Err(_) => {
+                    next = probe(&keys, from);
+                    continue;
+                }
+            },
+        };
+        let (Some(&first), Some(&last)) = (chunk.first(), chunk.last()) else {
+            break;
+        };
+        if !copy(first, last) {
+            for &key in &chunk {
+                copy(key, key);
+            }
+        }
+        next = last.checked_add(1);
+    }
+}
+
+/// The first readable key after `from`, whose key can't be read: tried at `from + 1`,
+/// `from + 2`, `from + 4` … `None`: none left (or none found).
+fn probe(keys: &impl Fn(i64, i64) -> rusqlite::Result<Vec<i64>>, from: i64) -> Option<i64> {
+    let mut step: i64 = 1;
+    loop {
+        let at = from.checked_add(step)?;
+        match keys(at, 1) {
+            Ok(found) => return found.first().copied(),
+            Err(_) => step = step.checked_mul(2)?,
+        }
+    }
 }
 
 /// Where the damaged file is kept after a rebuild: beside it, with the time in its name.
@@ -356,6 +387,87 @@ mod tests {
         file.seek(SeekFrom::Start(((root - 1) * page_size) as u64))
             .unwrap();
         file.write_all(&vec![0xA5; page_size as usize]).unwrap();
+    }
+
+    /// `images` is keyed by fingerprints spread over the whole 64-bit range. With the first
+    /// photo's thumbnail unreadable (its overflow chain broken) the rebuild goes by the keys
+    /// there are: it ends at once, keeps the two sound rows and names the lost one – instead
+    /// of 2^64 / 500 range queries, or none ending at `i64::MAX`.
+    #[test]
+    fn far_apart_keys_are_copied_by_the_keys_there_are() {
+        let dir = folder("far-keys");
+        let path = dir.join("cerno.db");
+        {
+            let db = Db::open(&path).unwrap();
+            for key in [i64::MIN, 0, i64::MAX] {
+                db.conn()
+                    .execute(
+                        "INSERT INTO images (fingerprint, thumbnail) VALUES (?1, ?2)",
+                        rusqlite::params![key, vec![7u8; 20_000]],
+                    )
+                    .unwrap();
+            }
+        }
+        // The first overflow page of the first thumbnail: its pointer to the next one broken.
+        let page_size = {
+            let conn = Connection::open(&path).unwrap();
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .unwrap();
+            conn.query_row("PRAGMA page_size", [], |r| r.get::<_, i64>(0))
+                .unwrap() as usize
+        };
+        let bytes = std::fs::read(&path).unwrap();
+        let overflow = bytes
+            .chunks(page_size)
+            .position(|page| page[4..page_size].iter().all(|&b| b == 7))
+            .expect("an overflow page of the thumbnails");
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start((overflow * page_size) as u64))
+            .unwrap();
+        file.write_all(&[0xFF; 4]).unwrap();
+        drop(file);
+        assert!(!check(&path).unwrap().is_empty(), "the damage is found");
+
+        let started = std::time::Instant::now();
+        let rebuilt = dir.join("cerno-rebuilt.db");
+        let lost = rebuild(&path, &rebuilt).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let images = lost.iter().find(|l| l.table == "images");
+        assert_eq!(images.and_then(|l| l.rows), Some(1), "{lost:?}");
+        let conn = Connection::open(&rebuilt).unwrap();
+        let keys: Vec<i64> = conn
+            .prepare("SELECT fingerprint FROM images ORDER BY fingerprint")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        assert!(keys.contains(&i64::MAX));
+        drop(conn);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The keys of a table whose pages can't be read at all: looked for at doubling
+    /// distances, never one by one.
+    #[test]
+    fn a_probe_for_the_next_key_ends() {
+        let tries = std::cell::Cell::new(0);
+        let none = |_: i64, _: i64| -> rusqlite::Result<Vec<i64>> {
+            tries.set(tries.get() + 1);
+            Err(rusqlite::Error::InvalidQuery)
+        };
+        assert_eq!(probe(&none, i64::MIN), None);
+        assert!(tries.get() <= 64, "{} tries", tries.get());
+        let after = |from: i64, _: i64| -> rusqlite::Result<Vec<i64>> {
+            if from < 1_000 {
+                Err(rusqlite::Error::InvalidQuery)
+            } else {
+                Ok(vec![from.max(5_000)])
+            }
+        };
+        assert_eq!(probe(&after, 0), Some(5_000));
+        assert_eq!(probe(&after, i64::MAX), None);
     }
 
     /// Damage in an index only: found; a rebuild loses no row, the index is built anew.
