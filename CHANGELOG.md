@@ -30,6 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Renaming thousands of photos no longer freezes the window first** – planning the order took seconds for a few thousand photos (a second for 4 000), with the window standing still. It now takes milliseconds, and a rename that runs longer than half a second shows its progress bar.
 - **A photo opened directly is the one that shows** – when the saved filter hid it (only pinned photos, say), Cerno showed the first photo the filter let through, without a word, and a star set at once went to that one. Now the filter is switched off for now, the photo asked for shows, and a hint names it and `Shift+F` to bring the filter back. In German the feature is now called *Filter kurz aus* throughout.
 - **A folder whose photos were all deleted keeps the way back** – it showed the start screen, without the filter bar and its bin box, so the deleted photos could only be found in the hidden `.originals` folder. Now the folder stays open with *Show deleted photos (n)* in the middle, and the filter bar and `Ctrl+F` work as usual.
+- **Unpin all inside the pinned photos goes back** – the collection kept showing the photos no longer pinned, and copy, move and delete still offered them. Now Cerno goes back to the photo and folder the collection was opened from, as switching it off does.
 
 ## [1.20.0] – 2026-12-20
 

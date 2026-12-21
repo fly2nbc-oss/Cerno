@@ -1660,6 +1660,32 @@ mod tests {
         assert_eq!(h.app.pins.len(), 1, "asked first");
     }
 
+    /// *Unpin all* inside the collection leaves no photo behind to act on: back to the photo
+    /// and folder it was opened from, as `Alt+V` off does (CER-92, E4).
+    #[test]
+    fn unpinning_all_in_the_collection_goes_back() {
+        let mut h = Harness::new(3);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        h.press(Key::ArrowRight, NONE);
+        h.press(Key::V, NONE);
+        h.press(Key::V, Modifiers::ALT);
+        assert!(h.app.folder.collection);
+        let ctx = h.ctx.clone();
+        h.app.clear_pins(&ctx);
+        assert!(!h.app.folder.collection, "the collection ended");
+        assert_eq!(h.app.view.len(), 3);
+        assert!(
+            h.app
+                .view
+                .get(h.app.current)
+                .is_some_and(|p| p.ends_with("IMG_2.jpg"))
+        );
+        assert!(h.app.pins.is_empty());
+        let hint = h.app.notice.as_ref().map(|n| n.text.clone());
+        assert_eq!(hint.as_deref(), Some(crate::i18n::t().pins_cleared));
+    }
+
     /// On the start screen `1`–`8` open the folders opened last – a gone one opens nothing,
     /// and the digits mark nothing there; the folder opened comes first in the list (CER-76).
     #[test]

@@ -217,10 +217,17 @@ impl CernoApp {
             return;
         }
         self.pins.clear();
-        self.notice = Some(Notice::hint(i18n::t().pins_cleared));
-        if self.options.filter.contains(FilterKind::Pinned) {
+        // In the collection none of its photos is pinned any more: back to where it was opened
+        // from, as switching it off does – no photos left on screen to act on (CER-92, E4).
+        if self.folder.collection {
+            match self.folder.before_pins.take() {
+                Some(back) => self.reopen(ctx, &back),
+                None => self.gather_pins(ctx),
+            }
+        } else if self.options.filter.contains(FilterKind::Pinned) {
             self.rebuild_view(ctx, None);
         }
+        self.notice = Some(Notice::hint(i18n::t().pins_cleared));
     }
 }
 
