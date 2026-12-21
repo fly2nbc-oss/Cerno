@@ -117,7 +117,9 @@ impl Db {
     }
 
     /// The file moved. Scores stay on the fingerprint; only the path changes. A stale row at
-    /// the destination is removed first so the primary key is free.
+    /// the destination is removed first so the primary key is free. Several moves are taken
+    /// in the order `rename::order` gives: two photos swapping names go through a temporary
+    /// name, so neither takes the other's rows.
     pub fn retarget_path(&self, from: &str, to: &str) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;

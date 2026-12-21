@@ -10,6 +10,7 @@ use eframe::egui;
 use crate::i18n;
 use crate::library;
 use crate::originals;
+use crate::rename;
 use crate::transfer::{Mode as TransferMode, Outcome as TransferOutcome};
 
 use super::CernoApp;
@@ -168,13 +169,25 @@ impl CernoApp {
         }
     }
 
-    /// Files moved or renamed: what knows them by path follows.
+    /// Files moved or renamed: what knows them by path follows – step by step in an order
+    /// that never puts one photo's state onto another's: two photos swapping names go through
+    /// a temporary name here too (CER-92).
     pub(super) fn retarget_moved(&mut self, outcome: &TransferOutcome) {
         if !outcome.moves() {
             return;
         }
-        self.listed_follow(&outcome.done);
-        for (src, dest) in outcome.done.iter().chain(&outcome.riders) {
+        let moves: Vec<(PathBuf, PathBuf)> = outcome
+            .done
+            .iter()
+            .chain(&outcome.riders)
+            .cloned()
+            .collect();
+        let steps: Vec<(PathBuf, PathBuf)> = rename::order(&moves)
+            .into_iter()
+            .map(|step| (step.from, step.to))
+            .collect();
+        self.listed_follow(&steps);
+        for (src, dest) in &steps {
             // Marks not written yet follow too, and are written there.
             self.writer.moved(src.clone(), dest.clone());
             // The kept original follows into `.originals` at the destination first.

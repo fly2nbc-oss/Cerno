@@ -347,7 +347,21 @@ impl CernoApp {
                 .get(path)
                 .map_or_else(|| path.clone(), |to| (*to).clone())
         };
-        for (from, to) in &outcome.done {
+        // Step by step as on the disk: two photos swapping names go through a temporary
+        // name, so neither takes the other's marks (CER-92). A pair's RAW goes where its
+        // photo's RAW went, looked up before anything moved.
+        let riders_to: Vec<Option<PathBuf>> = outcome
+            .done
+            .iter()
+            .map(|(from, _)| {
+                self.folder
+                    .pairs
+                    .companion(from)
+                    .map(|rider| follow(&rider.to_path_buf()))
+            })
+            .collect();
+        for step in rename::order(&outcome.done) {
+            let (from, to) = (&step.from, &step.to);
             if let Some(rating) = self.marks.ratings.remove(from) {
                 self.marks.ratings.insert(to.clone(), rating);
             }
@@ -357,13 +371,19 @@ impl CernoApp {
             if let Some(description) = self.marks.descriptions.remove(from) {
                 self.marks.descriptions.insert(to.clone(), description);
             }
-            if let Some(rider) = self.folder.pairs.companion(from).map(Path::to_path_buf) {
-                self.folder.pairs.rename(from, to.clone(), follow(&rider));
+            if let Some(rider) = &riders_to[step.origin] {
+                self.folder.pairs.rename(from, to.clone(), rider.clone());
             }
         }
-        for (from, to) in outcome.done.iter().chain(&outcome.riders) {
-            self.board.rename(from, to);
-            self.cloud.rename(from, to);
+        let moves: Vec<(PathBuf, PathBuf)> = outcome
+            .done
+            .iter()
+            .chain(&outcome.riders)
+            .cloned()
+            .collect();
+        for step in rename::order(&moves) {
+            self.board.rename(&step.from, &step.to);
+            self.cloud.rename(&step.from, &step.to);
         }
         self.viewer.pinned = self.viewer.pinned.as_ref().map(follow);
         let mut all: Vec<PathBuf> = self.folder.all.iter().map(follow).collect();
@@ -393,6 +413,7 @@ mod tests {
     use eframe::egui::{Key, Modifiers};
 
     use super::super::harness::Harness;
+    use crate::metadata::Rating;
 
     const NONE: Modifiers = Modifiers::NONE;
 
@@ -413,6 +434,54 @@ mod tests {
 
     fn dir(h: &Harness) -> PathBuf {
         h.app.folder.dir.clone().expect("a folder")
+    }
+
+    /// Two photos swapping names: what Cerno knows of each – pin, stars not written yet, its
+    /// RAW – goes with the photo, not with the name, and `Ctrl+Z` swaps it all back (CER-92).
+    #[test]
+    fn a_swap_of_names_keeps_each_photo_its_own() {
+        let mut h = Harness::new(2);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        let a = dir(&h).join("IMG_1.jpg");
+        let b = dir(&h).join("IMG_2.jpg");
+        let (raw_a, raw_b) = (dir(&h).join("IMG_1.dng"), dir(&h).join("IMG_2.dng"));
+        std::fs::write(&raw_a, b"raw a").unwrap();
+        std::fs::write(&raw_b, b"raw b").unwrap();
+        h.app.folder.pairs.insert(a.clone(), raw_a.clone());
+        h.app.folder.pairs.insert(b.clone(), raw_b.clone());
+        std::fs::write(&a, b"photo a").unwrap();
+        std::fs::write(&b, b"photo b").unwrap();
+        h.app.db.set_pin(&a.to_string_lossy(), true).unwrap();
+        h.app.reload_pins();
+        h.app.marks.ratings.insert(a.clone(), Rating::Stars(5));
+        h.app.marks.ratings.insert(b.clone(), Rating::Stars(1));
+        let check = |h: &Harness, a_name: &PathBuf, b_name: &PathBuf| {
+            // The photo that was IMG_1 now carries the name `a_name`.
+            assert_eq!(std::fs::read(a_name).unwrap(), b"photo a");
+            assert_eq!(h.app.marks.ratings.get(a_name), Some(&Rating::Stars(5)));
+            assert_eq!(h.app.marks.ratings.get(b_name), Some(&Rating::Stars(1)));
+            assert!(h.app.is_pinned(a_name) && !h.app.is_pinned(b_name));
+            assert_eq!(
+                super::super::pins::load(&h.app.db),
+                std::collections::HashSet::from([a_name.clone()])
+            );
+            let raw = |name: &PathBuf| {
+                std::fs::read(h.app.folder.pairs.companion(name).expect("its RAW")).unwrap()
+            };
+            assert_eq!(raw(a_name), b"raw a");
+            assert_eq!(raw(b_name), b"raw b");
+        };
+        h.app.start_rename(
+            &h.ctx.clone(),
+            vec![(a.clone(), b.clone()), (b.clone(), a.clone())],
+            true,
+        );
+        finish(&mut h);
+        check(&h, &b, &a);
+        h.press(Key::Z, Modifiers::COMMAND);
+        finish(&mut h);
+        check(&h, &a, &b);
     }
 
     /// `F2` opens the card on the standard pattern, `Enter` renames, the view stays on the
