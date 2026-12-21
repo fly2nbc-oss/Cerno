@@ -572,6 +572,41 @@ mod tests {
         assert_eq!(*h.app.view.paths, [aside], "the deleted photo shows");
     }
 
+    /// The button shows the deleted photos for sure: a filter saved from before – a colour,
+    /// Top N – goes off with it (they would hide them all), the sort stays (CER-92).
+    #[test]
+    fn the_way_back_ends_the_filters_that_would_hide_it() {
+        use crate::metadata::Label;
+        use crate::view::{FilterKind, SortKey};
+        let mut h = Harness::new(0);
+        let ctx = h.ctx.clone();
+        let original = h.dir.join("IMG_9.jpg");
+        let aside = h.dir.join(".originals").join("IMG_9.jpg");
+        std::fs::create_dir_all(aside.parent().expect("a folder")).expect("the folder");
+        std::fs::copy("tests/fixtures/tiny.jpg", &aside).expect("the deleted photo");
+        h.app.add_deleted(original, aside.clone());
+        h.app.change_options(&ctx, |o| {
+            o.sort = SortKey::Taken;
+            o.filter.set(FilterKind::Colour(Label::Red), true);
+            o.top = Some(10);
+        });
+        h.settle();
+
+        let mut area = h.app.layout(h.window()).area;
+        area.min.y = h.app.folder_tab.bar_bottom.expect("the folder bar");
+        h.click_at(area.center() + eframe::egui::vec2(0.0, 28.0));
+        assert_eq!(*h.app.view.paths, [aside], "the deleted photo shows");
+        assert!(h.app.options.top.is_none(), "Top N went off");
+        assert!(
+            !h.app
+                .options
+                .filter
+                .contains(FilterKind::Colour(Label::Red))
+        );
+        assert!(h.app.options.filter.contains(FilterKind::Deleted));
+        assert_eq!(h.app.options.sort, SortKey::Taken, "the sort stays");
+    }
+
     /// A photo put back while another folder opens – the job still waiting for its turn, or
     /// already running: it goes back all the same, the index and its pin follow, and only its
     /// own folder shows it, once (CER-92).

@@ -136,7 +136,9 @@ impl CernoApp {
         } else if self.folder.all.is_empty()
             && !self.options.filter.contains(view::FilterKind::Deleted)
         {
-            // Only deleted photos: the way to put them back (CER-92).
+            // Only deleted photos: the way to put them back (CER-92). It shows them for sure:
+            // every other filter goes off – a colour, Top N, a camera … would hide them all –,
+            // the sort stays.
             let t = i18n::t();
             let count = self.deleted_count();
             if overlays::message_with_button(
@@ -145,7 +147,10 @@ impl CernoApp {
                 &(t.deleted_only)(count),
                 &(t.deleted_show)(count),
             ) {
-                self.change_options(&ctx, |o| o.filter.set(view::FilterKind::Deleted, true));
+                self.change_options(&ctx, |o| {
+                    o.clear_filters();
+                    o.filter.set(view::FilterKind::Deleted, true);
+                });
             }
         } else if self.view.is_empty() {
             overlays::centred_message(ui, area, i18n::t().no_match, tokens::MUTED);
