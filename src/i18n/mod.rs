@@ -762,6 +762,8 @@ pub struct Texts {
     /// While a copy or move runs: `moved`: the verb; the photo in progress (from 1) of how many;
     /// the sizes so far (`i18n::sizes`); a large file in progress as `name (4.1 GB)`, else empty.
     pub transfer_progress: fn(bool, usize, usize, &str, &str) -> String,
+    /// A long rename's bar: the photo at, of the total.
+    pub rename_progress: fn(usize, usize) -> String,
     pub download_title: &'static str,
     /// Which models are missing (CLIP, V2.5), and their size together.
     pub download_text: fn(bool, bool, &str) -> String,
@@ -1102,6 +1104,7 @@ mod tests {
                 (t.transfer_progress)(false, 1, 2, "3 / 5 KB", "").contains("3 / 5 KB"),
                 "{name}"
             );
+            assert!((t.rename_progress)(12, 340).contains("12 / 340"), "{name}");
             assert!((t.star_tooltip)(4).contains('4'), "{name}");
             assert!((t.personal_hint)(2.4).contains("2.4"), "{name}");
             assert!((t.zoom)(250.0).contains("250"), "{name}");

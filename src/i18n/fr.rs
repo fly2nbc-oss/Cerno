@@ -504,6 +504,7 @@ pub static TEXTS: Texts = Texts {
         }
         text
     },
+    rename_progress: |at, total| format!("Renommage {at} / {total} photos …"),
     download_title: "Activer l'évaluation esthétique",
     download_text: |clip, v25, size| {
         let mut text = String::from("Il manque pour l'évaluation esthétique :\n");

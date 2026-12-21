@@ -27,6 +27,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Copies with the same pixels keep their own capture time, camera and end** – the index kept these per picture, so two copies with another time or camera (a time zone fixed in one), or a copy cut short beside a whole one, showed each other's: wrong order, series, scenes, renaming dates, and a whole photo marked incomplete. They are now kept per file; after the update each photo's metadata is read once more in the background, without decoding.
 - **A photo that could not be read for a moment is read again** – when another program held the file briefly (a virus scan, a sync), the photo stayed an error, and zoomed in to 100 % only the enlarged preview showed, without a word. Cerno now tries again after two seconds, three times in all, and says when the full resolution stays out.
 - **The update check asks at most once a day, also without network** – a check that got no answer was tried again at every start of the day. A try now counts whether it was answered or not; *Check now* in About Cerno still asks at once.
+- **Renaming thousands of photos no longer freezes the window first** – planning the order took seconds for a few thousand photos (a second for 4 000), with the window standing still. It now takes milliseconds, and a rename that runs longer than half a second shows its progress bar.
 
 ## [1.20.0] – 2026-12-20
 

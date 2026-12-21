@@ -159,6 +159,8 @@ pub struct Queue {
     files: Arc<FileLocks>,
     pending: Option<Job>,
     inflight: bool,
+    /// When the running job's worker started.
+    started: Option<std::time::Instant>,
     /// The photos of the job that is waiting or running, until its outcome is collected.
     involved: Option<(Mode, HashSet<PathBuf>)>,
     /// How far the job that is waiting or running is.
@@ -175,6 +177,7 @@ impl Queue {
             files,
             pending: None,
             inflight: false,
+            started: None,
             involved: None,
             progress: Arc::default(),
             tx,
@@ -196,6 +199,11 @@ impl Queue {
     /// The mode of the job that is waiting or running.
     pub fn mode(&self) -> Option<Mode> {
         self.involved.as_ref().map(|(mode, _)| *mode)
+    }
+
+    /// How long the running job's worker has been at it.
+    pub fn running_for(&self) -> Option<std::time::Duration> {
+        self.started.map(|started| started.elapsed())
     }
 
     /// The job that is waiting or running and how far it is.
@@ -262,6 +270,7 @@ impl Queue {
             return false;
         };
         self.inflight = true;
+        self.started = Some(std::time::Instant::now());
         let (tx, files) = (self.tx.clone(), Arc::clone(&self.files));
         let progress = Arc::clone(&self.progress);
         self.workers.push(
@@ -281,6 +290,7 @@ impl Queue {
         match self.rx.try_recv() {
             Ok(outcome) => {
                 self.inflight = false;
+                self.started = None;
                 self.involved = None;
                 self.workers.retain(|worker| !worker.is_finished());
                 Some(outcome)

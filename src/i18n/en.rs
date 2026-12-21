@@ -471,6 +471,7 @@ pub static TEXTS: Texts = Texts {
         }
         text
     },
+    rename_progress: |at, total| format!("Renaming {at} / {total} photos …"),
     download_title: "Enable aesthetics scoring",
     download_text: |clip, v25, size| {
         let mut text = String::from("Aesthetics scoring is missing:\n");

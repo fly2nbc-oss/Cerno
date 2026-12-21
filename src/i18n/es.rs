@@ -481,6 +481,7 @@ pub static TEXTS: Texts = Texts {
         }
         text
     },
+    rename_progress: |at, total| format!("Cambiando el nombre {at} / {total} fotos …"),
     download_title: "Activar la puntuación estética",
     download_text: |clip, v25, size| {
         let mut text = String::from("A la puntuación estética le falta:\n");

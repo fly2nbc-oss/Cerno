@@ -453,6 +453,7 @@ pub static TEXTS: Texts = Texts {
         }
         text
     },
+    rename_progress: |at, total| format!("Rinomino {at} / {total} foto …"),
     download_title: "Attiva la valutazione estetica",
     download_text: |clip, v25, size| {
         let mut text = String::from("Per la valutazione estetica manca:\n");

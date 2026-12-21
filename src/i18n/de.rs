@@ -476,6 +476,7 @@ pub static TEXTS: Texts = Texts {
         }
         text
     },
+    rename_progress: |at, total| format!("Benenne {at} / {total} Fotos um …"),
     download_title: "Ästhetik-Bewertung aktivieren",
     download_text: |clip, v25, size| {
         let mut text = String::from("Für die Ästhetik-Bewertung fehlt:\n");

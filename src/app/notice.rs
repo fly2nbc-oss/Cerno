@@ -21,8 +21,14 @@ const NOTICE_FADE: Duration = Duration::from_millis(400);
 const BIG_FILE: u64 = 100_000_000;
 
 /// `Copying 12 / 340 photos – 1.2 / 8.4 GB`, plus the name of a large file in progress.
+/// A rename shows its bar once it has run this long.
+const RENAME_BAR_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
 fn transfer_text(mode: TransferMode, progress: &Snapshot) -> String {
     let at = (progress.files_done + 1).min(progress.files_total);
+    if mode == TransferMode::Rename {
+        return (i18n::t().rename_progress)(at, progress.files_total);
+    }
     // Until the worker starts (it waits for rating writes) the sizes are not known.
     let sizes = if progress.bytes_total == 0 && progress.files_done == 0 {
         "…".to_owned()
@@ -168,11 +174,15 @@ impl CernoApp {
             overlays::delete_countdown(ui, overlays::bottom_slot(area, slot), count, left);
             slot += 1;
         }
-        // A rename takes a blink: no bar for it.
+        // A rename takes a blink: a bar only for one that takes longer (CER-92).
+        let long = self
+            .transfers
+            .running_for()
+            .is_some_and(|ran| ran >= RENAME_BAR_AFTER);
         if let Some((mode, progress)) = self
             .transfers
             .progress()
-            .filter(|(mode, _)| *mode != TransferMode::Rename)
+            .filter(|(mode, _)| *mode != TransferMode::Rename || long)
         {
             overlays::transfer_progress(
                 ui,

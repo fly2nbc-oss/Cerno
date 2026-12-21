@@ -324,41 +324,75 @@ pub struct Step {
 
 /// The order to rename in: a photo whose new name is another one's old name goes after that
 /// one; a ring (`A` → `B`, `B` → `A`) goes through a hidden temporary name. Names compare case
-/// aside; a change of case alone is a rename of its own.
+/// aside; a change of case alone is a rename of its own. Of the photos free to go, the first
+/// of the list goes first; a ring is broken at its first photo.
+///
+/// Each name is looked at once (CER-92): who waits for which old name is known up front, and
+/// a photo that goes frees the one waiting for its old name – thousands of photos plan in
+/// milliseconds, not in seconds.
 pub fn order(renames: &[(PathBuf, PathBuf)]) -> Vec<Step> {
+    use std::cmp::Reverse;
+    use std::collections::{BTreeSet, BinaryHeap};
+
     let key = |path: &Path| path.to_string_lossy().to_lowercase();
-    let mut pending: Vec<Step> = renames
-        .iter()
-        .enumerate()
-        .map(|(origin, (from, to))| Step {
-            origin,
-            from: from.clone(),
-            to: to.clone(),
-        })
-        .collect();
-    let mut steps = Vec::new();
+    let mut from: Vec<PathBuf> = renames.iter().map(|(from, _)| from.clone()).collect();
+    // Which photo has which old name, and who waits for each photo to go.
+    let mut owner: HashMap<String, usize> = HashMap::with_capacity(renames.len());
+    for (origin, (old, _)) in renames.iter().enumerate() {
+        owner.entry(key(old)).or_insert(origin);
+    }
+    let mut waiters: Vec<Vec<usize>> = vec![Vec::new(); renames.len()];
+    let mut free = BinaryHeap::new();
+    for (origin, (_, to)) in renames.iter().enumerate() {
+        match owner.get(&key(to)) {
+            Some(&other) if other != origin => waiters[other].push(origin),
+            _ => free.push(Reverse(origin)),
+        }
+    }
+    let mut left: BTreeSet<usize> = (0..renames.len()).collect();
+    let mut stepped_aside = vec![false; renames.len()];
+    let mut steps = Vec::with_capacity(renames.len());
     let mut temps = 0;
-    while !pending.is_empty() {
-        let blocked = |step: &Step, pending: &[Step]| {
-            pending
-                .iter()
-                .any(|other| other.origin != step.origin && key(&other.from) == key(&step.to))
-        };
-        if let Some(i) = pending.iter().position(|step| !blocked(step, &pending)) {
-            steps.push(pending.remove(i));
+    // The photo's old name is free now: who waited for it may go.
+    let release = |origin: usize, waiters: &mut [Vec<usize>], free: &mut BinaryHeap<_>| {
+        free.extend(
+            std::mem::take(&mut waiters[origin])
+                .into_iter()
+                .map(Reverse),
+        );
+    };
+    while !left.is_empty() {
+        if let Some(Reverse(origin)) = free.pop() {
+            if !left.remove(&origin) {
+                continue;
+            }
+            steps.push(Step {
+                origin,
+                from: from[origin].clone(),
+                to: renames[origin].1.clone(),
+            });
+            release(origin, &mut waiters, &mut free);
             continue;
         }
-        // A ring: the first steps aside under a name nobody wants.
-        let first = &mut pending[0];
+        // Only rings are left: the first steps aside under a name nobody wants.
+        let Some(&first) = left.first() else { break };
+        if stepped_aside[first] {
+            // Waiting for a name no photo of the list frees (two wanting one name – `plan`
+            // never makes that): it goes now, and the worker finds the name taken.
+            free.push(Reverse(first));
+            continue;
+        }
+        stepped_aside[first] = true;
         temps += 1;
         let temp =
-            parent(&first.from).join(format!(".cerno-rename-{temps}-{}", file_name(&first.from)));
+            parent(&from[first]).join(format!(".cerno-rename-{temps}-{}", file_name(&from[first])));
         steps.push(Step {
-            origin: first.origin,
-            from: first.from.clone(),
+            origin: first,
+            from: from[first].clone(),
             to: temp.clone(),
         });
-        first.from = temp;
+        from[first] = temp;
+        release(first, &mut waiters, &mut free);
     }
     steps
 }
@@ -531,6 +565,98 @@ mod tests {
         );
     }
 
+    fn p(name: &str) -> PathBuf {
+        PathBuf::from("d").join(name)
+    }
+
+    /// The order as it was planned before 1.21: every step looks through every other one.
+    fn order_by_search(renames: &[(PathBuf, PathBuf)]) -> Vec<Step> {
+        let key = |path: &Path| path.to_string_lossy().to_lowercase();
+        let mut pending: Vec<Step> = renames
+            .iter()
+            .enumerate()
+            .map(|(origin, (from, to))| Step {
+                origin,
+                from: from.clone(),
+                to: to.clone(),
+            })
+            .collect();
+        let mut steps = Vec::new();
+        let mut temps = 0;
+        while !pending.is_empty() {
+            let blocked = |step: &Step, pending: &[Step]| {
+                pending
+                    .iter()
+                    .any(|other| other.origin != step.origin && key(&other.from) == key(&step.to))
+            };
+            if let Some(i) = pending.iter().position(|step| !blocked(step, &pending)) {
+                steps.push(pending.remove(i));
+                continue;
+            }
+            let first = &mut pending[0];
+            temps += 1;
+            let temp = parent(&first.from)
+                .join(format!(".cerno-rename-{temps}-{}", file_name(&first.from)));
+            steps.push(Step {
+                origin: first.origin,
+                from: first.from.clone(),
+                to: temp.clone(),
+            });
+            first.from = temp;
+        }
+        steps
+    }
+
+    /// The order looks at each name once and still gives exactly the steps the search through
+    /// every other step gave: chains, rings, several rings, a change of case alone (CER-92).
+    #[test]
+    fn the_order_is_the_same_as_by_search() {
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below as u64) as usize
+        };
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+        for _ in 0..3000 {
+            // Distinct old names and distinct new ones, as `plan` gives them.
+            let count = 1 + next(names.len());
+            let mut old: Vec<&str> = names.to_vec();
+            let mut new: Vec<&str> = names.to_vec();
+            for i in (1..names.len()).rev() {
+                old.swap(i, next(i + 1));
+                new.swap(i, next(i + 1));
+            }
+            let renames: Vec<(PathBuf, PathBuf)> = (0..count)
+                .map(|i| {
+                    let to = if next(4) == 0 {
+                        new[i].to_uppercase()
+                    } else {
+                        new[i].to_owned()
+                    };
+                    (p(&format!("{}.jpg", old[i])), p(&format!("{to}.jpg")))
+                })
+                .collect();
+            assert_eq!(order(&renames), order_by_search(&renames), "{renames:?}");
+        }
+    }
+
+    /// Many photos plan at once: a chain of 20 000 (each wants the next one's name) took the
+    /// search minutes.
+    #[test]
+    fn a_long_chain_plans_at_once() {
+        let renames: Vec<(PathBuf, PathBuf)> = (0..20_000)
+            .map(|i| (p(&format!("{i}.jpg")), p(&format!("{}.jpg", i + 1))))
+            .collect();
+        let steps = order(&renames);
+        assert_eq!(steps.len(), 20_000);
+        assert_eq!(steps[0].origin, 19_999, "from the free end");
+        let mut ring = renames.clone();
+        ring[19_999].1 = p("0.jpg");
+        assert_eq!(order(&ring).len(), 20_001, "one name aside");
+    }
+
     /// A folder that tells case apart may hold `a.jpg` and `A.jpg`: renaming one to the other's
     /// name must find it taken (one photo would overwrite the other), in a batch it gets `_1`.
     /// A lone photo still changes its case.
@@ -562,7 +688,6 @@ mod tests {
     /// A chain runs from its free end; a ring goes through a temporary name.
     #[test]
     fn the_order_of_the_renames() {
-        let p = |name: &str| PathBuf::from("d").join(name);
         // a → b, b → c: b must go first.
         let chain = order(&[(p("a"), p("b")), (p("b"), p("c"))]);
         assert_eq!(chain.iter().map(|s| s.origin).collect::<Vec<_>>(), [1, 0]);
