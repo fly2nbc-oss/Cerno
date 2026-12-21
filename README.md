@@ -12,7 +12,7 @@ Cerno (Latin *cerno* – "I sift, see clearly") helps you go through a folder of
   <img src="./screenshots/cerno-main.jpg" alt="Cerno showing a photo with the menu bar, the filter bar, the details panel, the filmstrip and the info bar" width="720" />
 </p>
 
-<sub>Sample photo: CC0 (public domain), [Images from Unsplash](https://commons.wikimedia.org/wiki/Category:Images_from_Unsplash) on Wikimedia Commons.</sub>
+<sub>Sample photos: CC0 (public domain), [Images from Unsplash](https://commons.wikimedia.org/wiki/Category:Images_from_Unsplash) on Wikimedia Commons – shown: [Lake Bohinj 2015](https://commons.wikimedia.org/wiki/File:Lake_Bohinj_2015.jpg) by Aleš Krivec.</sub>
 
 ## What it does
 
