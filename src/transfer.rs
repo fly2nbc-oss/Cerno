@@ -135,14 +135,24 @@ struct Job {
     /// The RAW riding along with a source JPEG.
     riders: HashMap<PathBuf, PathBuf>,
     dest: PathBuf,
-    /// A rename's steps in their order (`rename::order`); `sources` are its photos.
-    steps: Vec<Step>,
+    /// A rename's new paths, one per photo of `sources`; the order of the steps is planned
+    /// on the worker (`rename::order`), not on the UI thread (CER-92).
+    targets: Vec<PathBuf>,
 }
 
 impl Job {
     fn run(&self, files: &FileLocks, progress: &Progress) -> Outcome {
         match self.mode {
-            Mode::Rename => run_renames(&self.sources, &self.steps, &self.riders, files, progress),
+            Mode::Rename => {
+                let renames: Vec<(PathBuf, PathBuf)> = self
+                    .sources
+                    .iter()
+                    .cloned()
+                    .zip(self.targets.iter().cloned())
+                    .collect();
+                let steps = rename::order(&renames);
+                run_renames(&self.sources, &steps, &self.riders, files, progress)
+            }
             mode => run(
                 mode,
                 &self.sources,
@@ -230,7 +240,7 @@ impl Queue {
             sources,
             riders,
             dest,
-            steps: Vec::new(),
+            targets: Vec::new(),
         });
         true
     }
@@ -245,8 +255,7 @@ impl Queue {
         if self.is_busy() {
             return false;
         }
-        let steps = rename::order(&renames);
-        let sources: Vec<PathBuf> = renames.into_iter().map(|(from, _)| from).collect();
+        let (sources, targets): (Vec<PathBuf>, Vec<PathBuf>) = renames.into_iter().unzip();
         self.progress = Arc::new(Progress::new(sources.len()));
         let involved = sources.iter().chain(riders.values()).cloned().collect();
         self.involved = Some((Mode::Rename, involved));
@@ -255,7 +264,7 @@ impl Queue {
             sources,
             riders,
             dest: PathBuf::new(),
-            steps,
+            targets,
         });
         true
     }
