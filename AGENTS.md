@@ -6,9 +6,11 @@ Cerno (Latin *cerno* – "I sift, discern, see clearly") is a **pure-Rust deskto
 
 ## Standards
 
-This project follows the latest versions of two documents in the parent folder
-(outside this repository): `repo_standard_v*.md` (setup, docs, CI, release) and
-`ui_design_system_v*.md` (UI, where the project has one). Read them before changing
+This project follows the latest versions of three documents in the parent folder
+(outside this repository): `repo_standard_v*.md` (setup, docs, CI, release),
+`ui_design_system_v*.md` (UI, where the project has one) and the quality kit's
+`QUALITY.md` (checks and coverage; Cerno has not adopted the kit's scripts yet – its checks
+are the CI jobs below). Read them before changing
 those areas; where this file says something different, this file wins.
 
 Cerno's deliberate differences from the repo standard: no Dependabot (there is no pull-request flow; actions are bumped by hand, see *Actions pinned by commit*), `cargo audit` instead of `cargo deny`, and the `stable` toolchain instead of a `rust-toolchain.toml`.
@@ -263,7 +265,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 - Workers (2..=4) pick the most urgent missing index at pick time: `0, full-res of 0 (if zoomed), +1, -1, +2, +3, -2, -3`. Nothing is queued ahead.
 - Display images are decoded at the photo area's physical size with **Lanczos3** (`decode::decode_for_screen`) and drawn **pixel for pixel** – egui-wgpu builds no mipmaps, so never let the GPU shrink a texture. Analysis and thumbnails keep `decode_for_display` (CatmullRom): the 256 px thumbnail feeds the fingerprint.
 - A new area is taken after `TARGET_SETTLE` (200 ms); stale decodes stay on screen meanwhile (`loader::stale`).
-- Full resolution only for the current photo when zoomed beyond the display image (`viewer::needs_full`, no tolerance), in tiles ≤ 4096 px.
+- Full resolution only for the current photo when zoomed beyond the display image (`viewer::needs_full`, no tolerance), in tiles ≤ 4096 px; at most `loader::FULL_AT_ONCE` (2) such decodes run together (CER-92).
 - Full-resolution tiles magnify with **Nearest** (`loader::PIXELS`, CER-85): beyond 100 % pixels are hard squares. Display textures stay linear (a stand-in while tiles load; crop and straighten draw them turned), so a photo smaller than the area loads its tiles beyond 100 % too (`viewer::needs_full`).
 - A failed decode or full resolution is tried again after `loader::RETRY_AFTER` (2 s), `TRIES` (3) in all – workers wake for it on their own; when the full resolution stays out, the viewer says once that the enlarged picture is the preview (`Loader::full_unavailable`, CER-92).
 - Workers upload textures themselves and make filmstrip thumbnails. `set_library` carries cached images over by path; a generation counter discards stale results.

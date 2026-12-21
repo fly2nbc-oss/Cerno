@@ -44,6 +44,9 @@ const KEEP_RADIUS: usize = 4;
 /// for a moment (an antivirus scan, a sync, an editor) – up to `TRIES` times in all (CER-92).
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 const TRIES: u8 = 3;
+/// Full-resolution decodes at once: a 200 MP photo takes ~600 MB as RGB before its tiles, and
+/// the four-up view zoomed in would otherwise decode four together (CER-92).
+const FULL_AT_ONCE: usize = 2;
 /// Upper bound for full-resolution tiles, below every GPU's limit we care about.
 const MAX_TILE: u32 = 4096;
 
@@ -663,6 +666,7 @@ fn full_job(state: &mut State, index: usize) -> Option<Job> {
     if !state.want_full.contains(&index)
         || !may_read(state, index)
         || (state.full.contains_key(&index) && !failed_due)
+        || state.full_in_flight.len() >= FULL_AT_ONCE
         || !state.full_in_flight.insert(index)
     {
         return None;
@@ -1001,6 +1005,29 @@ mod tests {
         std::iter::from_fn(|| next_job(state).map(|j| (j.index, j.kind, j.overlay))).collect()
     }
 
+    /// At most `FULL_AT_ONCE` full-resolution decodes run together; the next one waits for a
+    /// worker to finish one (CER-92).
+    #[test]
+    fn full_resolution_decodes_wait_their_turn() {
+        let mut s = state(8, 0, None);
+        s.shown = vec![1, 2, 3];
+        for index in 0..4 {
+            s.in_flight.insert(index);
+            s.want_full.insert(index);
+        }
+        let full = |s: &mut State| {
+            jobs(s)
+                .into_iter()
+                .filter(|&(_, kind, _)| kind == Kind::Full)
+                .count()
+        };
+        assert_eq!(full(&mut s), FULL_AT_ONCE);
+        s.full_in_flight.remove(&0);
+        s.full.insert(0, None);
+        s.full_failed.insert(0, (Instant::now(), 1));
+        assert_eq!(full(&mut s), 1, "one more once one is through");
+    }
+
     /// A decode or full resolution that failed is tried again once `RETRY_AFTER` has passed,
     /// `TRIES` times in all; until then and after that it waits (CER-92).
     #[test]
@@ -1242,13 +1269,14 @@ mod tests {
         );
     }
 
-    /// The four-up view: the four display images first, then full resolution for all of them.
+    /// The four-up view: the four display images first, then full resolution for all of them
+    /// – `FULL_AT_ONCE` at a time, the others once those are through.
     #[test]
     fn four_photos_on_screen_come_before_the_neighbours() {
         let mut s = state(20, 10, None);
         s.shown = vec![8, 9, 11];
         s.want_full.extend([8, 9, 10, 11]);
-        let first: Vec<(usize, bool)> = order(&mut s).into_iter().take(8).collect();
+        let first: Vec<(usize, bool)> = order(&mut s).into_iter().take(6).collect();
         assert_eq!(
             first,
             [
@@ -1258,10 +1286,20 @@ mod tests {
                 (9, false),
                 (11, false),
                 (8, true),
-                (9, true),
-                (11, true),
             ]
         );
+        let loaded = || {
+            Some(Arc::new(FullImage {
+                size: [1, 1],
+                tiles: Vec::new(),
+            }))
+        };
+        for index in [10, 8] {
+            s.full_in_flight.remove(&index);
+            s.full.insert(index, loaded());
+        }
+        let next: Vec<(usize, bool)> = order(&mut s).into_iter().take(2).collect();
+        assert_eq!(next, [(9, true), (11, true)]);
     }
 
     /// After the photo area changed, a photo is decoded again – the current one first – unless
