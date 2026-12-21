@@ -1943,7 +1943,7 @@ mod tests {
         }
     }
 
-    /// At 640 points a lead in the facts line still answers its click.
+    /// At 640 points a lead in the facts line is in sight and answers its click.
     #[test]
     fn a_narrow_bar_keeps_its_leads_clickable() {
         use eframe::egui::{Event, Modifiers, PointerButton};
@@ -1952,10 +1952,11 @@ mod tests {
             ..bar(false)
         };
         let width = 640.0;
-        let (_, at, _) = visible_texts(&unsaved, width)
+        let (_, whole, at) = visible_texts(&unsaved, width)
             .into_iter()
             .find(|(text, ..)| text.contains("2 marks not saved"))
             .expect("the marks not saved");
+        assert_eq!(whole, at, "in sight");
         let ctx = crate::theme::test_context();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, INFO_HEIGHT));
         let press = |pressed| Event::PointerButton {
