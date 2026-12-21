@@ -22,6 +22,11 @@ use super::command::{Advance, Command};
 pub(super) struct Layout {
     /// What is left for the photo(s).
     pub(super) area: Rect,
+    /// The details panel while it lies over `area` in a narrow window (CER-92).
+    pub(super) cover: Option<Rect>,
+    /// The menu bar (`Panel::Left`) or the details panel (`Panel::Right`), switched on but
+    /// given way to the other: the window is too narrow for both (`MIN_PHOTO`).
+    pub(super) gave_way: Option<Panel>,
     pub(super) toolbar: Option<Rect>,
     pub(super) info: Option<Rect>,
     pub(super) filmstrip: Option<Rect>,
@@ -32,6 +37,9 @@ pub(super) struct Layout {
 
 /// Below this width (points) the details panel lies over the photo.
 pub(super) const NARROW: f32 = 900.0;
+/// The photo's width no bar lies over, at least: where the menu bar and the details panel
+/// would leave less, the one switched on first gives way (CER-92).
+pub(super) const MIN_PHOTO: f32 = 300.0;
 /// The smallest window (`main.rs`): the menu bar and the details panel still leave the photo
 /// room (CER-92, E2).
 pub(crate) const MIN_WINDOW: [f32; 2] = [640.0, 420.0];
@@ -71,23 +79,36 @@ impl CernoApp {
             area.max.y = r.min.y;
             r
         });
+        // The menu bar and the details panel together leave too little of a narrow window: the
+        // one switched on last shows, the other stays on and comes back in a wider window.
+        let wants_details = info.is_some() && self.bars.details != DetailsMode::Off;
+        let gave_way = (self.side_bar_shown()
+            && wants_details
+            && window.width() - side_bar::WIDTH - details::WIDTH < MIN_PHOTO)
+            .then_some(match self.bars.front {
+                Panel::Right => Panel::Left,
+                _ => Panel::Right,
+            });
         // Also on the start screen, so its settings, languages and models can be reached.
-        let side_bar = self.side_bar_shown().then(|| {
+        let side_bar = (self.side_bar_shown() && gave_way != Some(Panel::Left)).then(|| {
             let r = Rect::from_min_max(area.min, pos2(area.min.x + side_bar::WIDTH, area.max.y));
             area.min.x = r.max.x;
             r
         });
         // In a narrow window the details panel lies over the photo instead of taking its room
         // (the owner's decision E2 of 2026-12-21, CER-92): the photo keeps its width.
-        let details = (info.is_some() && self.bars.details != DetailsMode::Off).then(|| {
-            let r = Rect::from_min_max(pos2(area.max.x - details::WIDTH, area.min.y), area.max);
-            if window.width() >= NARROW {
-                area.max.x = r.min.x;
-            }
-            r
-        });
+        let details = (wants_details && gave_way != Some(Panel::Right))
+            .then(|| Rect::from_min_max(pos2(area.max.x - details::WIDTH, area.min.y), area.max));
+        let cover = details.filter(|_| window.width() < NARROW);
+        if let Some(r) = details
+            && cover.is_none()
+        {
+            area.max.x = r.min.x;
+        }
         Layout {
             area,
+            cover,
+            gave_way,
             toolbar,
             info,
             filmstrip,
@@ -96,9 +117,22 @@ impl CernoApp {
         }
     }
 
-    /// The start screen, "nothing matches the filter", or the photo(s).
-    pub(super) fn draw_centre(&mut self, ui: &mut egui::Ui, mut area: Rect) {
+    /// This frame's layout, kept for what needs to know which bar gave way and where the
+    /// details panel lies over the photo (`uncovered`).
+    pub(super) fn take_layout(&mut self, window: Rect) -> Layout {
+        let layout = self.layout(window);
+        self.bars.gave_way = layout.gave_way;
+        self.bars.cover = layout.cover;
+        layout
+    }
+
+    /// The start screen, "nothing matches the filter", or the photo(s). The photos take the
+    /// whole `area`; the grid, the scenes and their folder bar only what the details panel
+    /// leaves in a narrow window – their cells, scroll bar and buttons stay reachable.
+    pub(super) fn draw_centre(&mut self, ui: &mut egui::Ui, area: Rect) {
         let ctx = ui.ctx().clone();
+        let photos = area;
+        let mut area = self.uncovered(area);
         self.folder_tab.bar_bottom = None;
         // A step not drawn yet when another view opened is not timed (`go_to`).
         if !self.single_photo_shows() {
@@ -160,7 +194,7 @@ impl CernoApp {
             self.draw_grid(ui, area);
         } else {
             // Navigation may have changed the photos; lay them out again.
-            let slots = self.slots(area);
+            let slots = self.slots(photos);
             self.draw_photos(ui, &slots);
         }
     }
@@ -406,10 +440,11 @@ impl CernoApp {
             filter_aside: self.browse.filter_aside.is_some(),
             unsaved: self.unsaved_count(),
             selected: (self.selected_shown().len(), self.selected_hidden()),
+            // A bar that gave way in a narrow window is not lit: its button brings it back.
             panels: info_bar::Panels {
-                side_bar: self.side_bar_shown(),
+                side_bar: self.bar_shown(Panel::Left),
                 toolbar: self.bars.toolbar,
-                details: self.bars.details != DetailsMode::Off,
+                details: self.bar_shown(Panel::Right),
                 filmstrip: self.bars.filmstrip,
             },
             views: info_bar::Views {
@@ -451,6 +486,13 @@ impl CernoApp {
             self.commit_comment();
             return;
         };
+        // Over the photo in a narrow window: what lies under the panel takes no click, drag or
+        // wheel through its gaps. Before the panel's own widgets, so they stay on top.
+        ui.interact(
+            rect,
+            ui.scope_id().with("details-panel"),
+            egui::Sense::CLICK | egui::Sense::DRAG,
+        );
         let (tabs, body) = rect.split_top_bottom_at_y(rect.top() + details::TABS_HEIGHT);
         if let Some(tab) = details::tabs(ui, tabs, self.bars.details_tab) {
             self.click(&ctx, Command::DetailsTab(tab));

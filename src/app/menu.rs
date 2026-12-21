@@ -237,7 +237,7 @@ impl CernoApp {
         frames: &[viewer::Frame],
     ) {
         if self.viewer.faces.grid_open {
-            let area = self.layout(window).area;
+            let area = self.uncovered(self.layout(window).area);
             let state = self.faces_of_current(ctx);
             let out = crate::ui::faces::grid(ctx, area, &state.shown());
             if let Some(face) = out.clicked {
@@ -276,7 +276,7 @@ impl CernoApp {
                 (Some(field), ListKind::Filter(_)) => palette::Placement::Below(field),
                 (Some(row), _) if list.side == Side::Right => palette::Placement::Before(row),
                 (Some(row), _) => palette::Placement::Beside(row),
-                (None, _) => palette::Placement::Over(self.layout(window).area),
+                (None, _) => palette::Placement::Over(self.uncovered(self.layout(window).area)),
             };
             let entries = match list.kind {
                 ListKind::Editors => self.editor_rows(),

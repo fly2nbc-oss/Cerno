@@ -12,7 +12,7 @@ use crate::i18n::{self, Lang};
 use crate::metadata::{Label, Rating};
 use crate::overlay;
 use crate::transfer::Mode as TransferMode;
-use crate::ui::details::{DetailsMode, DetailsTab};
+use crate::ui::details::DetailsTab;
 use crate::ui::icons::Panel;
 use crate::ui::info_bar::View;
 use crate::ui::viewer;
@@ -383,7 +383,7 @@ impl CernoApp {
                 }
                 // On the description tab `Enter` puts the cursor into the keyword field.
                 if !self.viewer.grid
-                    && self.bars.details != DetailsMode::Off
+                    && self.bar_shown(Panel::Right)
                     && self.bars.details_tab == DetailsTab::Description
                 {
                     self.drafts.focus_keyword = true;
@@ -578,12 +578,14 @@ impl CernoApp {
             self.resize_grid(if keys.zoom_in { 1 } else { -1 });
         }
         let pointer = ctx.pointer_hover_pos().filter(|_| source == Source::Keys);
+        // Not under the details panel lying over the photo in a narrow window.
+        let on = |f: &viewer::Frame, p: egui::Pos2| self.uncovered(f.area).contains(p);
         let hovered = frames
             .iter()
-            .find(|f| pointer.is_some_and(|p| f.area.contains(p)))
+            .find(|f| pointer.is_some_and(|p| on(f, p)))
             .or(frames.last());
         if let Some(frame) = hovered {
-            let pointer = pointer.filter(|p| frame.area.contains(*p));
+            let pointer = pointer.filter(|p| on(frame, *p));
             let anchor = pointer.unwrap_or(frame.area.center());
             if keys.toggle {
                 self.viewer.zoom.toggle(frame, pointer);

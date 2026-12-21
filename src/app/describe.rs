@@ -8,6 +8,7 @@ use crate::loader::LoadedImage;
 use crate::metadata::Description;
 use crate::ui::description;
 use crate::ui::details::{DetailsMode, DetailsTab};
+use crate::ui::icons::Panel;
 
 use super::CernoApp;
 use super::gate::Change;
@@ -51,11 +52,16 @@ impl CernoApp {
     }
 
     /// `Ctrl+Tab` (`Ctrl+Shift+Tab` backwards): the details panel's next tab. A closed panel
-    /// opens on the tab it had. A comment being typed is taken first, and its field lets go.
+    /// opens on the tab it had, as does one that gave way to the menu bar in a narrow window.
+    /// A comment being typed is taken first, and its field lets go.
     pub(super) fn cycle_details_tab(&mut self, backwards: bool) {
         if self.bars.details == DetailsMode::Off {
             self.set_details(DetailsMode::On);
             self.save_panels();
+            return;
+        }
+        if self.bars.gave_way == Some(Panel::Right) {
+            self.toggle_panel(Panel::Right);
             return;
         }
         let tab = if backwards {

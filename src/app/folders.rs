@@ -14,6 +14,7 @@ use eframe::egui::{self, Rect};
 
 use crate::folders::{self, Fold, Line, Tree};
 use crate::ui::folders::{self as tab_ui, Tab};
+use crate::ui::icons::Panel;
 
 use super::CernoApp;
 use super::command::Command;
@@ -154,18 +155,20 @@ impl CernoApp {
 
     /// The folder tab shows.
     pub(super) fn folders_shown(&self) -> bool {
-        self.bars.side_bar && self.bars.left_tab == Tab::Folders
+        self.bar_shown(Panel::Left) && self.bars.left_tab == Tab::Folders
     }
 
     /// `F10` / `F9` / *Show folders*: the left bar on `tab` – or, when it shows that tab
-    /// already, away.
+    /// already, away. A left bar that gave way to the details panel in a narrow window comes
+    /// to the front (CER-92).
     pub(super) fn show_left_tab(&mut self, tab: Tab) {
-        if self.bars.side_bar && self.bars.left_tab == tab {
+        if self.bar_shown(Panel::Left) && self.bars.left_tab == tab {
             self.bars.side_bar = false;
             self.folder_tab.end();
         } else {
             self.set_left_tab(tab);
-            self.bars.side_bar = true;
+            self.open_side_bar();
+            self.bars.gave_way = None;
         }
         self.save_panels();
     }
@@ -192,7 +195,8 @@ impl CernoApp {
             return;
         }
         self.filter_mode.end();
-        self.bars.side_bar = true;
+        self.open_side_bar();
+        self.bars.gave_way = None;
         self.set_left_tab(Tab::Folders);
         self.save_panels();
         self.follow_open_folder();

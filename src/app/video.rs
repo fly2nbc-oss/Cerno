@@ -323,6 +323,9 @@ impl CernoApp {
         // The video keys reach a video shown alone; a Live Photo's clip leaves the arrows to
         // browsing.
         let arrows = self.current_video() == Some(path);
+        // The bar and the pointer that wakes it: left of the details panel lying over the video
+        // in a narrow window (CER-92).
+        let open = self.uncovered(area);
         let Some(session) = &mut self.videos.session else {
             return false;
         };
@@ -353,7 +356,7 @@ impl CernoApp {
         if ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
             && ui
                 .input(|i| i.pointer.hover_pos())
-                .is_some_and(|p| area.contains(p))
+                .is_some_and(|p| open.contains(p))
         {
             session.pointer_moved = now;
         }
@@ -372,7 +375,7 @@ impl CernoApp {
         }
         let out = video_controls::show(
             ui,
-            area,
+            open,
             &Controls {
                 playing: status.playing,
                 position: status.position,

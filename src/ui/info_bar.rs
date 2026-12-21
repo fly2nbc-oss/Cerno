@@ -37,6 +37,13 @@ const GROUP_GAP: f32 = 19.0;
 /// torn-page icon takes this much room before the text.
 const NOTE_OFFSET: f32 = 28.0;
 const NOTE_ICON: f32 = 16.0;
+/// The colour dot left of the stars takes this much room.
+const DOT_REACH: f32 = 20.0;
+/// A squeezed bar keeps at least this much of the name beside the incomplete-file note.
+const NAME_MIN: f32 = 64.0;
+/// The reject mark right of the stars: its gap, then its text this far right of its start.
+const REJECT_OFFSET: f32 = 14.0;
+const REJECT_TEXT: f32 = 16.0;
 
 pub struct InfoBar<'a> {
     pub name: &'a str,
@@ -182,19 +189,15 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     let (row1, row2) = (rect.top() + 19.0, rect.top() + 42.0);
 
     let buttons_left = buttons(ui, rect, bar.panels, bar.views, &mut out);
+    // Nothing of the centre reaches under the buttons: no click on one of them is a star
+    // (CER-92).
+    let reach = buttons_left - 8.0;
 
     // Centre: scores as value (+ bar) below the stars; its width decides the side columns.
     let meters = if bar.analysed {
         meters(bar)
     } else {
-        vec![Meter {
-            label: String::new(),
-            value: t.analyzing.to_owned(),
-            fraction: None,
-            color: tokens::MUTED,
-            tooltip: None,
-            small: true,
-        }]
+        vec![analysing_meter()]
     };
     let laid = layout_meters(painter, &meters);
     // The centre is as wide as it can get in this language, so the side columns stay put
@@ -210,40 +213,14 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     );
     let note_reach = NOTE_OFFSET + NOTE_ICON + note.size().x;
     let centre_half = (laid.width.max(widest) / 2.0).max(stars_width / 2.0 + note_reach) + 8.0;
-    // In the middle – unless the window is so narrow that the stars would reach under the
-    // buttons on the right: then just left of them, so no click on a button is a star, and
-    // the scores are cut where the buttons begin (CER-92).
-    let centre = rect
-        .center()
-        .x
-        .min(buttons_left - 8.0 - stars_width / 2.0 - STAR_GAP);
-    let room = Rect::from_min_max(rect.min, pos2(buttons_left - 8.0, rect.max.y));
-    for (area, tooltip) in paint_meters(&painter.with_clip_rect(room), centre, row2, laid) {
-        let area = area.intersect(room);
-        if let Some(tooltip) = tooltip
-            && area.is_positive()
-        {
-            ui.interact(area, ui.scope_id().with(("meter", tooltip)), Sense::hover())
-                .on_hover_text(tooltip);
-        }
-    }
 
-    // Left.
-    let left = painter.with_clip_rect(Rect::from_min_max(
-        rect.min,
-        pos2(centre - centre_half - 12.0, rect.max.y),
-    ));
+    // Left, second row first: the parts never left out – the filtered position, the marks not
+    // saved, the selection – and the position.
     let x = rect.left() + 12.0;
-    left.text(
-        pos2(x, row1),
-        Align2::LEFT_CENTER,
-        bar.name,
-        FontId::proportional(text::BODY),
-        tokens::TEXT,
-    );
+    let font = FontId::proportional(text::SMALL);
+    let leading = painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(reach, rect.max.y)));
     // Size and load time live in the details panel. What doesn't fit is left out whole, the
     // capture date first.
-    let font = FontId::proportional(text::SMALL);
     let separator = "   ·   ";
     let mut facts = Vec::new();
     // The parts at the start that are never left out: the filtered position and the marks not
@@ -271,7 +248,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
                 id: "filtered",
                 tooltip: &tooltip,
             };
-            let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
+            let (clicked, right) = lead.show(ui, &leading, pos2(cursor, row2), &font);
             out.show_filters = clicked;
             cursor = right;
             leads += 1;
@@ -289,7 +266,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
                     id: "filter-aside",
                     tooltip: &tooltip,
                 };
-                let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
+                let (clicked, right) = lead.show(ui, &leading, pos2(cursor, row2), &font);
                 out.restore_filter = clicked;
                 cursor = right;
                 leads += 1;
@@ -299,7 +276,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
                 // The position stays before the marks not saved, never left out.
                 if leads > 0 {
                     cursor += separator_width;
-                    left.text(
+                    leading.text(
                         pos2(cursor - separator_width, row2),
                         Align2::LEFT_CENTER,
                         separator,
@@ -307,7 +284,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
                         tokens::MUTED,
                     );
                 }
-                let line = left.text(
+                let line = leading.text(
                     pos2(cursor, row2),
                     Align2::LEFT_CENTER,
                     position,
@@ -324,7 +301,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     // Marks that could not be written: a status, so the warning colour – not the accent.
     if bar.unsaved > 0 {
         if leads > 0 {
-            left.text(
+            leading.text(
                 pos2(cursor, row2),
                 Align2::LEFT_CENTER,
                 separator,
@@ -344,7 +321,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
             id: "unsaved",
             tooltip: t.unsaved_tooltip,
         };
-        let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
+        let (clicked, right) = lead.show(ui, &leading, pos2(cursor, row2), &font);
         out.show_unsaved = clicked;
         cursor = right;
         leads += 1;
@@ -352,7 +329,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     // The selection (CER-89): the accent, like what is chosen; a click lets it go.
     if bar.selected.0 + bar.selected.1 > 0 {
         if leads > 0 {
-            left.text(
+            leading.text(
                 pos2(cursor, row2),
                 Align2::LEFT_CENTER,
                 separator,
@@ -372,12 +349,89 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
             id: "selected",
             tooltip: t.selection_clear_tooltip,
         };
-        let (clicked, right) = lead.show(ui, &left, pos2(cursor, row2), &font);
+        let (clicked, right) = lead.show(ui, &leading, pos2(cursor, row2), &font);
         out.clear_selection = clicked;
         cursor = right;
         leads += 1;
     }
     let facts_left = cursor;
+    // What the left column keeps in any window: the parts above, else the position – as wide
+    // as the folder's count makes it, so it stays put while browsing.
+    let keep = if leads > 0 {
+        facts_left
+    } else {
+        let width = |text: String| {
+            painter
+                .layout_no_wrap(text, font.clone(), tokens::MUTED)
+                .size()
+                .x
+        };
+        let (position, count) = bar.position;
+        facts_left + width(format!("{count} / {count}")).max(width(format!("{position} / {count}")))
+    };
+    // A window too narrow for the centre in the middle (CER-92): the stars stand left of the
+    // buttons with room for the reject mark, the scores take what the kept parts leave – whole
+    // ones, in their order – and each row of the left column ends where its own neighbour
+    // begins: the name at the stars, the second row at the scores.
+    let middle = rect.center().x;
+    let squeezed = middle - centre_half - 12.0 < keep || middle + centre_half > reach;
+    let reject = painter.layout_no_wrap(t.rejected.to_owned(), font.clone(), tokens::MUTED);
+    let reject_reach = REJECT_OFFSET + REJECT_TEXT + reject.size().x;
+    let centre = if squeezed {
+        middle.min(reach - stars_width / 2.0 - reject_reach)
+    } else {
+        middle
+    };
+    let stars_left = centre - stars_width / 2.0;
+    let (shown, scores) = if squeezed {
+        let room = (keep + 12.0)..reach;
+        let shown = fitting_meters(painter, &meters, room.end - room.start);
+        let width = stable_width(painter, &meters[..shown]);
+        let start = (centre - width / 2.0).min(room.end - width).max(room.start);
+        (shown, (start, start + width))
+    } else {
+        (meters.len(), (centre - centre_half, centre + centre_half))
+    };
+    let room = Rect::from_min_max(pos2(scores.0, rect.min.y), pos2(reach, rect.max.y));
+    let laid = layout_meters(painter, &meters[..shown]);
+    let middle_of_scores = (scores.0 + scores.1) / 2.0;
+    let painted = paint_meters(&painter.with_clip_rect(room), middle_of_scores, row2, laid);
+    for (area, tooltip) in painted {
+        let area = area.intersect(room);
+        if let Some(tooltip) = tooltip
+            && area.is_positive()
+        {
+            ui.interact(area, ui.scope_id().with(("meter", tooltip)), Sense::hover())
+                .on_hover_text(tooltip);
+        }
+    }
+    // Where the note of an incomplete file would leave the name less than `NAME_MIN`, only its
+    // icon shows; its tooltip still says it.
+    let note_text = !squeezed || stars_left - note_reach - 12.0 - x >= NAME_MIN;
+    let (name_end, facts_end) = if squeezed {
+        let beside = match (bar.incomplete, note_text) {
+            (true, true) => note_reach,
+            (true, false) => NOTE_OFFSET + NOTE_ICON,
+            (false, _) => DOT_REACH,
+        };
+        let first = if shown > 0 { scores.0 } else { reach + 12.0 };
+        (
+            stars_left - beside - 12.0,
+            (first.min(stars_left - note_reach) - 12.0).max(keep),
+        )
+    } else {
+        (centre - centre_half - 12.0, centre - centre_half - 12.0)
+    };
+    painter
+        .with_clip_rect(Rect::from_min_max(rect.min, pos2(name_end, rect.max.y)))
+        .text(
+            pos2(x, row1),
+            Align2::LEFT_CENTER,
+            bar.name,
+            FontId::proportional(text::BODY),
+            tokens::TEXT,
+        );
+    let left = painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(facts_end, rect.max.y)));
     if bar.deleted {
         facts.push(t.deleted_mark.to_owned());
     }
@@ -436,7 +490,7 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     }
     let marked = leads > 0;
     let lead = if marked { separator_width } else { 0.0 };
-    let room = (centre - centre_half - 12.0 - facts_left - lead).max(0.0);
+    let room = (facts_end - facts_left - lead).max(0.0);
     let kept = &facts[fitting(painter, &facts, separator, &font, room, Drop::Back)];
     let warn = warn.filter(|(index, _)| *index < kept.len());
     let (job, warned) = facts_job(
@@ -477,8 +531,13 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
             .on_hover_text(tooltip);
     }
 
-    // Right, up to the buttons. Parts that don't fit are left out whole.
-    let right_left = centre + centre_half + 12.0;
+    // Right, up to the buttons. Parts that don't fit are left out whole – all of them where
+    // the centre is squeezed.
+    let right_left = if squeezed {
+        reach + 12.0
+    } else {
+        centre + centre_half + 12.0
+    };
     let x = buttons_left - 12.0;
     let room = (x - right_left).max(0.0);
     let right = painter.with_clip_rect(Rect::from_min_max(
@@ -529,7 +588,6 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
         font,
         tokens::MUTED,
     );
-    let stars_left = centre - stars_width / 2.0;
     if let Some(label) = bar.label {
         let dot = Rect::from_center_size(pos2(stars_left - 14.0, row1), Vec2::splat(12.0));
         painter.circle_filled(dot.center(), 5.0, crate::theme::label_color(label));
@@ -538,14 +596,20 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
     }
     if bar.incomplete {
         let right = stars_left - NOTE_OFFSET;
-        let text_left = right - note.size().x;
+        let text_left = if note_text {
+            right - note.size().x
+        } else {
+            right
+        };
         let icon = pos2(text_left - NOTE_ICON / 2.0 - 1.0, row1);
         icons::torn_file(painter, icon, tokens::STATUS_WARN);
-        painter.galley(
-            pos2(text_left, row1 - note.size().y / 2.0),
-            note,
-            tokens::STATUS_WARN,
-        );
+        if note_text {
+            painter.galley(
+                pos2(text_left, row1 - note.size().y / 2.0),
+                note,
+                tokens::STATUS_WARN,
+            );
+        }
         let area = Rect::from_min_max(
             pos2(icon.x - NOTE_ICON / 2.0, row1 - 9.0),
             pos2(right, row1 + 9.0),
@@ -595,10 +659,10 @@ pub fn info_bar(ui: &Ui, rect: Rect, bar: &InfoBar<'_>) -> InfoBarOutput {
         response.on_hover_text(tooltip);
     }
     if bar.rating == Rating::Rejected {
-        let x = stars_left + stars_width + 14.0;
+        let x = stars_left + stars_width + REJECT_OFFSET;
         icons::reject_mark(painter, pos2(x + 5.0, row1), 9.0, tokens::STATUS_ERROR);
         painter.text(
-            pos2(x + 16.0, row1),
+            pos2(x + REJECT_TEXT, row1),
             Align2::LEFT_CENTER,
             t.rejected,
             FontId::proportional(text::SMALL),
@@ -748,6 +812,7 @@ fn meters(bar: &InfoBar<'_>) -> Vec<Meter> {
 fn aesthetics_meter(share: f32) -> Meter {
     let t = i18n::t();
     Meter {
+        kind: MeterKind::Aesthetics,
         label: t.section_aesthetics.to_owned(),
         value: format!("{:.0} %", share * 100.0),
         fraction: Some(share),
@@ -765,6 +830,7 @@ fn sharpness_meter(percentile: f32, eyes: bool, blurry: bool) -> Meter {
         t.meter_sharpness
     };
     Meter {
+        kind: MeterKind::Sharpness,
         label: if blurry {
             format!("{name} · {}", t.probably_blurry)
         } else {
@@ -780,6 +846,52 @@ fn sharpness_meter(percentile: f32, eyes: bool, blurry: bool) -> Meter {
         tooltip: None,
         small: false,
     }
+}
+
+/// What stands in for the scores while the photo is not analysed yet.
+fn analysing_meter() -> Meter {
+    Meter {
+        kind: MeterKind::Status,
+        label: String::new(),
+        value: i18n::t().analyzing.to_owned(),
+        fraction: None,
+        color: tokens::MUTED,
+        tooltip: None,
+        small: true,
+    }
+}
+
+/// How wide `meters` are at their widest in this language – the aesthetics at 100 %, the
+/// sharpness also as eyes and probably blurry – so what fits does not change while browsing.
+fn stable_width(painter: &Painter, meters: &[Meter]) -> f32 {
+    let widest = |variants: &[Meter]| {
+        variants
+            .iter()
+            .map(|m| layout_meters(painter, std::slice::from_ref(m)).width)
+            .fold(0.0, f32::max)
+    };
+    let widths: Vec<f32> = meters
+        .iter()
+        .map(|meter| match meter.kind {
+            MeterKind::Aesthetics => widest(&[aesthetics_meter(1.0)]),
+            MeterKind::Sharpness => widest(&[
+                sharpness_meter(1.0, true, true),
+                sharpness_meter(1.0, false, true),
+                sharpness_meter(1.0, true, false),
+                sharpness_meter(1.0, false, false),
+            ]),
+            MeterKind::Status => widest(std::slice::from_ref(meter)),
+        })
+        .collect();
+    widths.iter().sum::<f32>() + METER_SPACING * widths.len().saturating_sub(1) as f32
+}
+
+/// How many of `meters`, from the first, fit into `room` at their widest.
+fn fitting_meters(painter: &Painter, meters: &[Meter], room: f32) -> usize {
+    (0..=meters.len())
+        .rev()
+        .find(|&n| n == 0 || stable_width(painter, &meters[..n]) <= room)
+        .unwrap_or(0)
 }
 
 /// Width of the centre at its widest in the current language.
@@ -1085,8 +1197,18 @@ fn icon_button(
     response.on_hover_text(tooltip).clicked() && !disabled
 }
 
+/// Which score a meter shows: its widest variant decides what fits (`stable_width`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeterKind {
+    Aesthetics,
+    Sharpness,
+    /// "Analysing…" instead of the scores.
+    Status,
+}
+
 #[derive(Clone)]
 struct Meter {
+    kind: MeterKind,
     label: String,
     value: String,
     /// Bar fill, 0.0..=1.0; `None` shows the value only.
@@ -1335,6 +1457,40 @@ mod tests {
 
     fn bar_rect() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, INFO_HEIGHT))
+    }
+
+    /// Each text the bar `width` points wide paints, with the part of it its clip leaves on
+    /// screen (empty when nothing).
+    fn visible_texts(bar: &InfoBar<'_>, width: f32) -> Vec<(String, Rect, Rect)> {
+        let ctx = crate::theme::test_context();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, INFO_HEIGHT));
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 400.0))),
+                ..Default::default()
+            },
+            |ui| {
+                info_bar(ui, rect, bar);
+            },
+        );
+        output.textures_delta.clear();
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|clipped| match clipped.shape {
+                Shape::Text(text) => {
+                    let whole = text.visual_bounding_rect();
+                    let seen = whole.intersect(clipped.clip_rect);
+                    let seen = if seen.is_positive() {
+                        seen
+                    } else {
+                        Rect::NOTHING
+                    };
+                    Some((text.galley.text().to_owned(), whole, seen))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// A click on the menu bar's button switches it once: the button takes no keyboard focus,
@@ -1700,6 +1856,131 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A narrow bar keeps the name and the position in sight – also a lead in front of it,
+    /// whole – and the scores it shows clear of them; the reject mark stays off the buttons
+    /// (CER-92: the narrowest window is 640 points).
+    #[test]
+    fn a_narrow_bar_keeps_the_name_and_the_position() {
+        let cases = [
+            ("plain", bar(false)),
+            (
+                "rejected, incomplete, labelled",
+                InfoBar {
+                    rating: Rating::Rejected,
+                    incomplete: true,
+                    label: Some(Label::Red),
+                    ..bar(true)
+                },
+            ),
+            (
+                "unsaved",
+                InfoBar {
+                    unsaved: 2,
+                    ..bar(false)
+                },
+            ),
+            (
+                "filtered",
+                InfoBar {
+                    filtered: Some(340),
+                    ..bar(false)
+                },
+            ),
+        ];
+        let score =
+            |text: &str| ["AESTHETICS", "60 %", "10 %"].contains(&text) || text.starts_with("EYES");
+        for width in [640.0, 760.0, 900.0] {
+            let switcher = block(Rect::from_min_size(
+                pos2(0.0, 0.0),
+                vec2(width, INFO_HEIGHT),
+            ))
+            .switcher
+            .left();
+            for (case, bar) in &cases {
+                let texts = visible_texts(bar, width);
+                let find = |wanted: &dyn Fn(&str) -> bool| {
+                    texts
+                        .iter()
+                        .find(|(text, ..)| wanted(text))
+                        .unwrap_or_else(|| panic!("{width}, {case}: {texts:?}"))
+                        .clone()
+                };
+                let (_, _, name) = find(&|text| text == "IMG_0001.JPG");
+                assert!(name.width() >= 40.0, "{width}, {case}: the name {name:?}");
+                // The position, or the lead that carries it, whole.
+                let (text, whole, seen) = find(&|text| text.contains("3 / 12"));
+                assert_eq!(whole, seen, "{width}, {case}: {text} cut");
+                if bar.unsaved > 0 {
+                    let (_, whole, seen) = find(&|text| text.contains("2 marks not saved"));
+                    assert_eq!(whole, seen, "{width}, {case}: the marks not saved cut");
+                }
+                // Nothing of the left column on the second row runs into the scores shown.
+                let left_end = texts
+                    .iter()
+                    .filter(|(text, _, seen)| {
+                        seen.is_positive()
+                            && seen.center().y > INFO_HEIGHT / 2.0
+                            && !score(text)
+                            && seen.left() < width / 2.0
+                    })
+                    .map(|(_, _, seen)| seen.right())
+                    .fold(0.0, f32::max);
+                for (text, _, seen) in &texts {
+                    if score(text) && seen.is_positive() {
+                        assert!(
+                            seen.left() > left_end,
+                            "{width}, {case}: {text} at {seen:?}, the left column to {left_end}"
+                        );
+                    }
+                }
+                if bar.rating == Rating::Rejected {
+                    let (_, whole, _) = find(&|text| text == "Rejected");
+                    assert!(whole.right() < switcher, "{width}, {case}: the reject mark");
+                }
+            }
+        }
+    }
+
+    /// At 640 points a lead in the facts line still answers its click.
+    #[test]
+    fn a_narrow_bar_keeps_its_leads_clickable() {
+        use eframe::egui::{Event, Modifiers, PointerButton};
+        let unsaved = InfoBar {
+            unsaved: 2,
+            ..bar(false)
+        };
+        let width = 640.0;
+        let (_, at, _) = visible_texts(&unsaved, width)
+            .into_iter()
+            .find(|(text, ..)| text.contains("2 marks not saved"))
+            .expect("the marks not saved");
+        let ctx = crate::theme::test_context();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, INFO_HEIGHT));
+        let press = |pressed| Event::PointerButton {
+            pos: at.center(),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut asked = Vec::new();
+        for events in [
+            vec![Event::PointerMoved(at.center())],
+            vec![press(true)],
+            vec![press(false)],
+        ] {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 400.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| asked.push(info_bar(ui, rect, &unsaved).show_unsaved),
+            );
+            output.textures_delta.clear();
+        }
+        assert_eq!(asked, [false, false, true]);
     }
 
     /// The facts line leaves out whole parts instead of running under the scores.

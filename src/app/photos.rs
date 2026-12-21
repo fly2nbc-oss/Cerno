@@ -435,8 +435,12 @@ impl CernoApp {
     }
 
     /// Photo slots on screen: one, pinned left + current right in compare mode, or the four-up
-    /// view in two rows – the current photo's slot last, where the zoom keys look.
+    /// view in two rows – the current photo's slot last, where the zoom keys look. Where the
+    /// details panel lies over the photo in a narrow window, the single photo keeps the whole
+    /// `area`; two or four share what the panel leaves, so none is hidden under it (CER-92).
     pub(super) fn slots(&self, area: Rect) -> Vec<Slot> {
+        let whole = area;
+        let area = self.uncovered(area);
         if let Some(start) = self.viewer.quad {
             let end = (start + view::QUAD).min(self.view.len());
             let size = vec2(
@@ -500,7 +504,7 @@ impl CernoApp {
             }
             _ => vec![Slot {
                 index: self.current,
-                area,
+                area: whole,
                 side: Side::Single,
             }],
         }
@@ -596,7 +600,7 @@ impl CernoApp {
         }
         // The browse arrows: the single photo only – also while it loads or is zoomed – never
         // over a straighten or crop session, a menu or a card. Drawn after the photo, so they
-        // take the click.
+        // take the click; left of the details panel lying over the photo in a narrow window.
         let covered = self.layer.is_open() || self.modal_open();
         if let [slot] = slots
             && slot.side == Side::Single
@@ -605,7 +609,8 @@ impl CernoApp {
         {
             let prev = slot.index > 0;
             let next = slot.index + 1 < self.view.len();
-            if let Some(step) = overlays::browse_arrows(ui, slot.area, prev, next) {
+            let open = self.uncovered(slot.area);
+            if let Some(step) = overlays::browse_arrows(ui, open, prev, next) {
                 let index = slot.index.saturating_add_signed(step);
                 self.click(
                     ui.ctx(),
@@ -693,7 +698,9 @@ impl CernoApp {
             return;
         };
         let aspect = frame.image_size[0] as f32 / frame.image_size[1].max(1) as f32;
-        if let Some(point) = navigator::navigator(ui, slot.area, texture, aspect, visible) {
+        // In the corner the details panel leaves free in a narrow window.
+        let corner = self.uncovered(slot.area);
+        if let Some(point) = navigator::navigator(ui, corner, texture, aspect, visible) {
             self.viewer.zoom.centre_on(&frame, point);
         }
     }
@@ -815,7 +822,7 @@ impl CernoApp {
             return;
         }
         // A click on the play button plays it, like `Enter` or `Space`.
-        if overlays::video_badge(ui, slot.area, slot.index).clicked() {
+        if overlays::video_badge(ui, self.uncovered(slot.area), slot.index).clicked() {
             self.toggle_video(ui.ctx());
         }
     }
@@ -832,9 +839,11 @@ impl CernoApp {
             Side::Quad => ((slot.index + 1).to_string(), String::new()),
             _ => (t.compare_right.to_owned(), (t.keeps_this)("D")),
         };
+        // Not under the details panel lying over the photo in a narrow window.
+        let area = self.uncovered(slot.area);
         overlays::compare_label(
             ui,
-            slot.area,
+            area,
             &side,
             &library::file_name_lossy(&path),
             self.rating_of(&path, Some(image)),
@@ -844,7 +853,7 @@ impl CernoApp {
         let percentiles = self.percentiles();
         overlays::compare_scores(
             ui,
-            slot.area,
+            area,
             scores.and_then(|s| aesthetic::combined(s.aesthetic, s.aesthetic25)),
             scores.and_then(|s| percentiles.subject(&s)),
         );

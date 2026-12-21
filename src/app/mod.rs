@@ -423,7 +423,7 @@ impl CernoApp {
         self.poll_background(&ctx);
         self.sync_scene_order(&ctx);
 
-        let layout = self.layout(window);
+        let layout = self.take_layout(window);
         // The grid shows no photo, so it keeps the decode size.
         if !self.viewer.grid {
             let areas = self.photo_areas(layout.area);
@@ -448,7 +448,7 @@ impl CernoApp {
         self.watch_cloud();
         // Again: a key can empty the view (a mark took the last photo the filter showed), and
         // the bars of the old layout would then draw cells of photos that are gone.
-        let layout = self.layout(window);
+        let layout = self.take_layout(window);
 
         ui.painter().rect_filled(window, 0.0, tokens::CANVAS);
         self.draw_centre(ui, layout.area);
@@ -466,12 +466,13 @@ impl CernoApp {
         if let Some(rect) = layout.side_bar {
             self.draw_left_bar(ui, rect, &frames);
         }
-        self.draw_messages(ui, layout.area);
+        // Hints, countdown and progress stay clear of the details panel over the photo.
+        self.draw_messages(ui, self.uncovered(layout.area));
         self.draw_overlays(&ctx, window, &frames);
         let flash = if !self.folder_open() {
             window
         } else {
-            layout.area
+            self.uncovered(layout.area)
         };
         self.draw_language_flash(&ctx, flash);
         overlays::drop_hint(ui, window);

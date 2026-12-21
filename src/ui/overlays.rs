@@ -19,7 +19,7 @@ const ARROWS_SHOWN: f32 = 1.2;
 const ARROWS_FADE: f32 = 0.4;
 const ARROW_RADIUS: f32 = 22.0;
 /// The arrows' centres this far inside the photo area's sides.
-const ARROW_INSET: f32 = 44.0;
+pub(crate) const ARROW_INSET: f32 = 44.0;
 
 /// The browse arrows over the single photo: a round, see-through button at each side,
 /// vertically centred, while the pointer moves over the photo; ~1.5 s after it rests they

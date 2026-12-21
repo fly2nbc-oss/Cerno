@@ -44,6 +44,8 @@ pub(super) struct Harness {
     time: f64,
     /// Dropped on the window in the next frame.
     dropped: Option<PathBuf>,
+    /// The window's size in points: `SCREEN`, or a narrow one (`with_screen`).
+    screen: [f32; 2],
 }
 
 fn no_writer(_: egui::Context, _: Arc<Db>, _: Arc<FileLocks>) -> RatingWriter {
@@ -114,7 +116,14 @@ impl Harness {
             dir,
             time: 0.0,
             dropped: None,
+            screen: SCREEN,
         }
+    }
+
+    /// The same harness in a window of `width` × `height` points from the next frame on.
+    pub(super) fn with_screen(mut self, width: f32, height: f32) -> Self {
+        self.screen = [width, height];
+        self
     }
 
     /// One frame with these events, through the input hook like eframe's (`Tab`).
@@ -138,7 +147,7 @@ impl Harness {
         let mut raw = RawInput {
             screen_rect: Some(Rect::from_min_size(
                 pos2(0.0, 0.0),
-                vec2(SCREEN[0], SCREEN[1]),
+                vec2(self.screen[0], self.screen[1]),
             )),
             time: Some(self.time),
             events,
@@ -173,7 +182,7 @@ impl Harness {
 
     /// The whole window.
     pub(super) fn window(&self) -> Rect {
-        Rect::from_min_size(pos2(0.0, 0.0), vec2(SCREEN[0], SCREEN[1]))
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(self.screen[0], self.screen[1]))
     }
 
     /// Two frames: an `Area` shows from its second one (egui measures it first).
@@ -1660,27 +1669,278 @@ mod tests {
         assert_eq!(h.app.pins.len(), 1, "asked first");
     }
 
-    /// The smallest window with the menu bar and the details panel on still leaves the photo
-    /// room, the panel over the photo; from `NARROW` on the panel takes its own room. The bars
-    /// never overlap (CER-92, E2).
+    /// A wheel turn of three notches up (`+3`) or down at `at`, with the pointer there.
+    fn wheel_at(at: egui::Pos2, notches: f32) -> Vec<Event> {
+        use eframe::egui::{MouseWheelSource, MouseWheelUnit, TouchPhase};
+        vec![
+            Event::PointerMoved(at),
+            Event::MouseWheel {
+                unit: MouseWheelUnit::Line,
+                delta: vec2(0.0, notches),
+                phase: TouchPhase::Move,
+                source: MouseWheelSource::Unknown,
+                modifiers: NONE,
+            },
+        ]
+    }
+
+    fn press_at(at: egui::Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: NONE,
+        }
+    }
+
+    /// A narrow window with the details panel over the photo (CER-92): a double click or the
+    /// wheel on the panel zooms nothing, a click there takes no focus, and the navigator and the
+    /// right browse arrow stand left of the panel, where a click reaches them.
+    #[test]
+    fn the_details_panel_over_the_photo_keeps_its_input() {
+        use crate::ui::details::DetailsMode;
+        let mut h = Harness::new(3).with_screen(760.0, 600.0);
+        h.app.set_details(DetailsMode::On);
+        wait_for_photo(&mut h);
+        h.settle();
+        let layout = h.app.layout(h.window());
+        let panel = layout.details.expect("the details panel");
+        assert!(panel.left() < layout.area.right(), "it lies over the photo");
+        let clear = Rect::from_min_max(layout.area.min, pos2(panel.left(), layout.area.bottom()));
+        // The wheel on the photo zooms: the test can see it.
+        h.frame(wheel_at(clear.center(), 3.0));
+        // egui spreads a wheel turn over a few frames.
+        for _ in 0..30 {
+            h.frame(Vec::new());
+        }
+        assert!(
+            h.app.viewer.zoom.is_zoomed(),
+            "the wheel on the photo zooms"
+        );
+        h.app.viewer.zoom = Default::default();
+        h.settle();
+        for at in [
+            panel.center(),
+            pos2(panel.left() + 20.0, panel.bottom() - 10.0),
+        ] {
+            h.frame(vec![Event::PointerMoved(at)]);
+            for _ in 0..2 {
+                h.frame(vec![press_at(at, true)]);
+                h.frame(vec![press_at(at, false)]);
+            }
+            assert!(!h.app.viewer.zoom.is_zoomed(), "{at:?}: a double click");
+            assert!(h.ctx.memory(|m| m.focused().is_none()), "{at:?}: no focus");
+            h.frame(wheel_at(at, 3.0));
+            for _ in 0..30 {
+                h.frame(Vec::new());
+            }
+            assert!(!h.app.viewer.zoom.is_zoomed(), "{at:?}: the wheel");
+        }
+        // Zoomed in, the navigator stands in the corner left of the panel: a press on it moves
+        // the view.
+        h.app.viewer.zoom = crate::ui::viewer::Zoom {
+            scale: Some(60.0),
+            ..Default::default()
+        };
+        h.settle();
+        let navigator = crate::ui::navigator::place(clear, 1.0);
+        let at = navigator.min + navigator.size() * 0.3;
+        h.click_at(at);
+        assert_ne!(h.app.viewer.zoom.center, vec2(0.5, 0.5), "the navigator");
+        h.app.viewer.zoom = Default::default();
+        h.settle();
+        // The right arrow left of the panel, not under it.
+        let arrow = pos2(
+            clear.right() - crate::ui::overlays::ARROW_INSET,
+            clear.center().y,
+        );
+        h.click_at(arrow);
+        assert_eq!(h.app.current, 1, "the right arrow");
+    }
+
+    /// The grid in a narrow window with the details panel over it (CER-92): its cells, scroll
+    /// bar and wheel stay left of the panel – a click, a frame drawn or the wheel on the
+    /// panel reach no cell.
+    #[test]
+    fn the_grid_stays_clear_of_the_details_panel() {
+        use crate::ui::details::DetailsMode;
+        let mut h = Harness::new(120).with_screen(760.0, 600.0);
+        h.app.set_details(DetailsMode::On);
+        h.press(Key::F6, NONE);
+        h.settle();
+        let layout = h.app.layout(h.window());
+        let panel = layout.details.expect("the details panel");
+        assert!(panel.left() < layout.area.right(), "it lies over the grid");
+        let top = layout.area.top() + crate::ui::folders::BAR;
+        // A cell under the panel's left edge, were the grid under it.
+        h.click_at(pos2(panel.left() + 30.0, top + 80.0));
+        assert_eq!(h.app.current, 0, "a click on the panel");
+        // A frame drawn from the panel over the cells left of it.
+        let (from, to) = (
+            pos2(panel.left() + 10.0, panel.bottom() - 40.0),
+            pos2(layout.area.left() + 30.0, top + 40.0),
+        );
+        h.frame(vec![Event::PointerMoved(from)]);
+        h.frame(vec![press_at(from, true)]);
+        for step in 1..=10 {
+            h.frame(vec![Event::PointerMoved(
+                from + (to - from) * (step as f32 / 10.0),
+            )]);
+        }
+        h.frame(vec![press_at(to, false)]);
+        h.settle();
+        assert!(h.app.selected_shown().is_empty(), "a frame from the panel");
+        // The wheel: on the panel it scrolls nothing, on the grid it does.
+        let probe = pos2(layout.area.left() + 40.0, top + 60.0);
+        let picked = |h: &mut Harness| {
+            h.click_at(probe);
+            h.app.current
+        };
+        let first = picked(&mut h);
+        h.frame(wheel_at(panel.center(), -3.0));
+        for _ in 0..30 {
+            h.frame(Vec::new());
+        }
+        assert_eq!(picked(&mut h), first, "the wheel on the panel");
+        h.frame(wheel_at(probe, -3.0));
+        for _ in 0..30 {
+            h.frame(Vec::new());
+        }
+        assert_ne!(picked(&mut h), first, "the wheel on the grid");
+    }
+
+    /// Two photos side by side or four in two rows share what the details panel leaves in a
+    /// narrow window – none lies under it; the single photo keeps the whole area (CER-92).
+    #[test]
+    fn several_photos_stay_clear_of_the_details_panel() {
+        use crate::ui::details::DetailsMode;
+        let mut h = Harness::new(5).with_screen(760.0, 600.0);
+        h.app.set_details(DetailsMode::On);
+        wait_for_photo(&mut h);
+        let layout = h.app.layout(h.window());
+        let panel = layout.details.expect("the details panel");
+        assert_eq!(h.app.photo_areas(layout.area), [layout.area], "one photo");
+        for (key, modifiers, count) in [
+            (Key::C, Modifiers::ALT, 2),
+            (Key::C, Modifiers::ALT, 1),
+            (Key::C, Modifiers::SHIFT, 4),
+            (Key::Escape, NONE, 1),
+            (Key::C, NONE, 2),
+            (Key::Escape, NONE, 1),
+        ] {
+            h.press(key, modifiers);
+            h.settle();
+            let areas = h.app.photo_areas(h.app.layout(h.window()).area);
+            assert_eq!(areas.len(), count, "{key:?} {modifiers:?}");
+            if count > 1 {
+                for area in areas {
+                    assert!(
+                        area.right() <= panel.left(),
+                        "{key:?}: {area:?} under the panel"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The photo's width no bar lies over: `area` up to the details panel lying over it.
+    fn clear_width(layout: &super::super::frame::Layout) -> f32 {
+        let right = layout
+            .details
+            .map_or(layout.area.right(), |panel| panel.left());
+        right.min(layout.area.right()) - layout.area.left()
+    }
+
+    /// A narrow window keeps `MIN_PHOTO` of the photo clear with the menu bar, the details
+    /// panel or both on: below `NARROW` the panel lies over the photo, and where both bars
+    /// would leave too little the one switched on last shows, the other only gives way. The
+    /// bars never overlap (CER-92, E2).
     #[test]
     fn a_narrow_window_keeps_room_for_the_photo() {
-        use crate::app::frame::{MIN_WINDOW, NARROW};
+        use crate::app::frame::{MIN_PHOTO, MIN_WINDOW, NARROW};
         use crate::ui::details::DetailsMode;
+        use crate::ui::icons::Panel;
         let mut h = Harness::new(2);
+        h.settle();
+        for (side, details) in [(true, true), (true, false), (false, true)] {
+            h.app.bars.side_bar = side;
+            h.app.set_details(if details {
+                DetailsMode::On
+            } else {
+                DetailsMode::Off
+            });
+            for width in [MIN_WINDOW[0], 760.0, NARROW, 1280.0] {
+                let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, MIN_WINDOW[1]));
+                let layout = h.app.layout(window);
+                let case = format!("{width}, menu bar {side}, details {details}");
+                assert!(
+                    clear_width(&layout) >= MIN_PHOTO,
+                    "{case}: {:?}",
+                    layout.area
+                );
+                assert!(layout.area.height() > 0.0, "{case}");
+                if let (Some(bar), Some(panel)) = (layout.side_bar, layout.details) {
+                    assert!(bar.max.x <= panel.min.x, "{case}: the bars overlap");
+                }
+                let gave = |panel| layout.gave_way == Some(panel);
+                assert_eq!(
+                    layout.side_bar.is_some() || gave(Panel::Left),
+                    side,
+                    "{case}"
+                );
+                assert_eq!(
+                    layout.details.is_some() || gave(Panel::Right),
+                    details,
+                    "{case}"
+                );
+                if layout.details.is_some() {
+                    assert_eq!(layout.cover.is_some(), width < NARROW, "{case}: over");
+                }
+            }
+        }
+    }
+
+    /// At 640 points the menu bar and the details panel take turns: the one switched on last
+    /// shows; `F10`, `Ctrl+Tab`, `Tab` and the bar's button bring the other back instead of
+    /// switching it off, and both stay on (CER-92).
+    #[test]
+    fn the_bars_take_turns_in_a_narrow_window() {
+        use crate::app::frame::MIN_WINDOW;
+        use crate::ui::details::DetailsMode;
+        use crate::ui::icons::Panel;
+        let mut h = Harness::new(2).with_screen(MIN_WINDOW[0], 600.0);
         h.settle();
         h.app.bars.side_bar = true;
         h.app.set_details(DetailsMode::On);
-        for width in [MIN_WINDOW[0], 760.0, NARROW, 1280.0] {
-            let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, MIN_WINDOW[1]));
-            let layout = h.app.layout(window);
-            let (side, details) = (layout.side_bar.unwrap(), layout.details.unwrap());
-            assert!(layout.area.width() >= 300.0, "{width}: {:?}", layout.area);
-            assert!(side.max.x <= details.min.x, "{width}: the bars overlap");
-            assert!(layout.area.height() > 0.0, "{width}");
-            let over = layout.area.max.x > details.min.x;
-            assert_eq!(over, width < NARROW, "{width}: the panel over the photo");
-        }
+        h.settle();
+        let shows = |h: &Harness| {
+            let layout = h.app.layout(h.window());
+            (layout.side_bar.is_some(), layout.details.is_some())
+        };
+        assert_eq!(shows(&h), (false, true), "the panel, switched on last");
+        h.press(Key::F10, NONE);
+        h.settle();
+        assert_eq!(shows(&h), (true, false), "F10 brings the menu bar");
+        h.press(Key::Tab, Modifiers::COMMAND);
+        h.settle();
+        assert_eq!(shows(&h), (false, true), "Ctrl+Tab brings the panel");
+        assert_eq!(
+            h.app.bars.details_tab,
+            crate::ui::details::DetailsTab::Values
+        );
+        h.app
+            .click(&h.ctx.clone(), Command::TogglePanel(Panel::Left));
+        h.settle();
+        assert_eq!(shows(&h), (true, false), "the menu bar's button");
+        h.press(Key::Tab, NONE);
+        h.settle();
+        assert_eq!(shows(&h), (false, true), "Tab brings the panel");
+        assert!(h.app.bars.side_bar, "the menu bar stays on");
+        assert_eq!(h.app.db.setting("side_bar").as_deref(), Some("1"));
+        // A wider window has room for both again.
+        let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 600.0));
+        let layout = h.app.layout(window);
+        assert!(layout.side_bar.is_some() && layout.details.is_some());
     }
 
     /// `Del` with selected photos shown sets them aside together, the photo on screen not

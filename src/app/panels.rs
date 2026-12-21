@@ -38,6 +38,14 @@ pub(super) struct Bars {
     /// The filter bar showed on its own (a filter hid everything) and the pointer is on it: it
     /// stays until the pointer leaves.
     pub(super) toolbar_held: bool,
+    /// Of the menu bar and the details panel, the one switched on last: in a window too narrow
+    /// for both it shows, the other gives way (`frame::MIN_PHOTO`, CER-92). Not saved; the
+    /// menu bar at the start, it is the one the start screen shows.
+    pub(super) front: Panel,
+    /// This frame's layout (`CernoApp::take_layout`): the bar that gave way, and the details
+    /// panel's rect while it lies over the photo.
+    pub(super) gave_way: Option<Panel>,
+    pub(super) cover: Option<Rect>,
 }
 
 impl Bars {
@@ -68,6 +76,9 @@ impl Bars {
                 .unwrap_or(DetailsTab::Values),
             attributes_open: false,
             toolbar_held: false,
+            front: Panel::Left,
+            gave_way: None,
+            cover: None,
         }
     }
 }
@@ -98,12 +109,47 @@ impl CernoApp {
         self.db.put_setting("details_mode", self.bars.details.id());
     }
 
-    /// The menu bar shows (its button, `F10`).
+    /// The menu bar is switched on (its button, `F10`) – in a window too narrow for it and the
+    /// details panel it may still have given way (`bar_shown`).
     pub(super) fn side_bar_shown(&self) -> bool {
         self.bars.side_bar
     }
 
+    /// The menu bar on, in front of the details panel where the window is too narrow for both.
+    pub(super) fn open_side_bar(&mut self) {
+        self.bars.side_bar = true;
+        self.bars.front = Panel::Left;
+    }
+
+    /// Whether the menu bar (`Panel::Left`) or the details panel (`Panel::Right`) is on and on
+    /// screen this frame – not given way to the other.
+    pub(super) fn bar_shown(&self, panel: Panel) -> bool {
+        let on = match panel {
+            Panel::Left => self.bars.side_bar,
+            Panel::Right => self.bars.details != DetailsMode::Off,
+            Panel::Top => self.bars.toolbar,
+            Panel::Bottom => self.bars.filmstrip,
+        };
+        on && self.bars.gave_way != Some(panel)
+    }
+
+    /// The part of `rect` (the photo area or a part of it) no bar lies over: in a narrow window
+    /// the details panel lies over the photo (CER-92), and what is meant to be reached – browse
+    /// arrows, navigator, video bar, the grid, notices – stays left of it.
+    pub(super) fn uncovered(&self, rect: Rect) -> Rect {
+        match self.bars.cover {
+            Some(cover) if cover.intersects(rect) => Rect::from_min_max(
+                rect.min,
+                egui::pos2(rect.max.x.min(cover.min.x).max(rect.min.x), rect.max.y),
+            ),
+            _ => rect,
+        }
+    }
+
     pub(super) fn set_details(&mut self, mode: DetailsMode) {
+        if mode != DetailsMode::Off && self.bars.details == DetailsMode::Off {
+            self.bars.front = Panel::Right;
+        }
         self.bars.details = mode;
         if mode != DetailsMode::Off {
             self.bars.details_last = mode;
@@ -112,13 +158,21 @@ impl CernoApp {
 
     /// Buttons and `F` / `Tab` / `F4`. The details panel comes back at the stage it
     /// had.
+    /// A bar that gave way to the other in a narrow window comes to the front instead of
+    /// going off (CER-92).
     pub(super) fn toggle_panel(&mut self, panel: Panel) {
+        if self.bars.gave_way == Some(panel) {
+            self.bars.front = panel;
+            self.bars.gave_way = None;
+            return;
+        }
         match panel {
-            Panel::Left => self.bars.side_bar = !self.bars.side_bar,
+            Panel::Left if self.bars.side_bar => self.bars.side_bar = false,
+            Panel::Left => self.open_side_bar(),
             Panel::Top => self.bars.toolbar = !self.bars.toolbar,
             Panel::Bottom => self.bars.filmstrip = !self.bars.filmstrip,
             Panel::Right if self.bars.details == DetailsMode::Off => {
-                self.bars.details = self.bars.details_last
+                self.set_details(self.bars.details_last);
             }
             Panel::Right => self.bars.details = DetailsMode::Off,
         }
