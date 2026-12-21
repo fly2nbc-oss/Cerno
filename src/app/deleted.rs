@@ -173,6 +173,18 @@ impl CernoApp {
         !self.deleted.is_empty()
     }
 
+    /// A folder is open with something to look at: photos, or only deleted ones that can be
+    /// put back – then the filter bar, the filter mode and the menu stay, not the start screen
+    /// (CER-92).
+    pub(super) fn folder_open(&self) -> bool {
+        !self.folder.all.is_empty() || (!self.folder.collection && self.has_deleted())
+    }
+
+    /// How many deleted photos the open folder has (riders not counted).
+    pub(super) fn deleted_count(&self) -> usize {
+        self.deleted.paths.len()
+    }
+
     /// The photos sorting and filtering look at: the folder, and its deleted photos while the
     /// 🗑 box is ticked. The analysis follows, so the deleted ones get thumbnails and scores.
     pub(super) fn sync_library(&mut self) {
@@ -533,6 +545,32 @@ mod tests {
 
     use super::super::harness::Harness;
     use crate::originals;
+
+    /// A folder whose only photos were deleted is no start screen: the filter bar, the filter
+    /// mode and the menu stay, and a button in the middle shows the deleted photos, so they can
+    /// be put back without a file manager (CER-92).
+    #[test]
+    fn a_folder_with_only_deleted_photos_shows_the_way_back() {
+        let mut h = Harness::new(0);
+        let original = h.dir.join("IMG_9.jpg");
+        let aside = h.dir.join(".originals").join("IMG_9.jpg");
+        std::fs::create_dir_all(aside.parent().expect("a folder")).expect("the folder");
+        std::fs::copy("tests/fixtures/tiny.jpg", &aside).expect("the deleted photo");
+        h.app.add_deleted(original, aside.clone());
+        h.settle();
+        assert!(h.app.folder_open());
+        assert!(h.app.layout(h.window()).toolbar.is_some(), "the filter bar");
+        assert!(!h.app.side_bar_content().sections.is_empty(), "the menu");
+        h.press(eframe::egui::Key::F, eframe::egui::Modifiers::COMMAND);
+        assert!(h.app.filter_mode.is_on(), "the filter mode");
+        h.press(eframe::egui::Key::F, eframe::egui::Modifiers::COMMAND);
+
+        // The button sits under the message in the middle of what the folder bar leaves.
+        let mut area = h.app.layout(h.window()).area;
+        area.min.y = h.app.folder_tab.bar_bottom.expect("the folder bar");
+        h.click_at(area.center() + eframe::egui::vec2(0.0, 28.0));
+        assert_eq!(*h.app.view.paths, [aside], "the deleted photo shows");
+    }
 
     /// A photo put back while another folder opens – the job still waiting for its turn, or
     /// already running: it goes back all the same, the index and its pin follow, and only its

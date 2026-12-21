@@ -88,7 +88,7 @@ impl CernoApp {
     pub(super) fn toggle_filter_mode(&mut self) {
         if self.filter_mode.is_on() {
             self.filter_mode.end();
-        } else if !self.folder.all.is_empty() {
+        } else if self.folder_open() {
             self.folder_tab.end();
             self.filter_mode.start();
         }

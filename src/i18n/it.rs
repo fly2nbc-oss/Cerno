@@ -405,6 +405,14 @@ pub static TEXTS: Texts = Texts {
     loading: "Caricamento…",
     cannot_show: "Impossibile mostrare questa immagine",
     no_match: "Nessuna foto corrisponde al filtro",
+    deleted_only: |n| {
+        if n == 1 {
+            "Nessuna foto qui – 1 foto eliminata può essere rimessa a posto.".to_owned()
+        } else {
+            format!("Nessuna foto qui – {n} foto eliminate possono essere rimesse a posto.")
+        }
+    },
+    deleted_show: |n| format!("Mostra foto eliminate ({n})"),
     drop_to_open: "Rilascia per aprire",
     compare_left: "Sinistra",
     compare_right: "Destra",

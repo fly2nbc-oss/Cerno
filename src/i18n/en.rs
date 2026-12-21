@@ -427,6 +427,14 @@ pub static TEXTS: Texts = Texts {
     loading: "Loading…",
     cannot_show: "Cannot show this image",
     no_match: "No photos match the filter",
+    deleted_only: |n| {
+        if n == 1 {
+            "No photos here – 1 deleted photo can be put back.".to_owned()
+        } else {
+            format!("No photos here – {n} deleted photos can be put back.")
+        }
+    },
+    deleted_show: |n| format!("Show deleted photos ({n})"),
     drop_to_open: "Drop to open",
     compare_left: "Left",
     compare_right: "Right",

@@ -454,6 +454,14 @@ pub static TEXTS: Texts = Texts {
     loading: "Chargement…",
     cannot_show: "Impossible d'afficher cette image",
     no_match: "Aucune photo ne correspond au filtre",
+    deleted_only: |n| {
+        if n == 1 {
+            "Aucune photo ici – 1 photo supprimée peut être remise en place.".to_owned()
+        } else {
+            format!("Aucune photo ici – {n} photos supprimées peuvent être remises en place.")
+        }
+    },
+    deleted_show: |n| format!("Afficher les photos supprimées ({n})"),
     drop_to_open: "Relâchez pour ouvrir",
     compare_left: "Gauche",
     compare_right: "Droite",

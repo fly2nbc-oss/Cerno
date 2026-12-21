@@ -433,6 +433,14 @@ pub static TEXTS: Texts = Texts {
     loading: "Cargando…",
     cannot_show: "No se puede mostrar esta imagen",
     no_match: "Ninguna foto coincide con el filtro",
+    deleted_only: |n| {
+        if n == 1 {
+            "No hay fotos aquí: 1 foto eliminada se puede devolver.".to_owned()
+        } else {
+            format!("No hay fotos aquí: {n} fotos eliminadas se pueden devolver.")
+        }
+    },
+    deleted_show: |n| format!("Mostrar fotos eliminadas ({n})"),
     drop_to_open: "Suelta para abrir",
     compare_left: "Izquierda",
     compare_right: "Derecha",

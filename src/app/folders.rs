@@ -323,7 +323,7 @@ impl CernoApp {
         let parent = dir.parent();
         let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + tab_ui::BAR);
         self.folder_tab.bar_bottom = Some(bar.bottom());
-        let step = (!self.folder.all.is_empty()).then_some(self.viewer.cell_step());
+        let step = (!self.folder.library.is_empty()).then_some(self.viewer.cell_step());
         let click = tab_ui::grid_bar(
             ui,
             bar,

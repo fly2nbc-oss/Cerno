@@ -465,7 +465,7 @@ impl CernoApp {
         }
         self.draw_messages(ui, layout.area);
         self.draw_overlays(&ctx, window, &frames);
-        let flash = if self.folder.all.is_empty() {
+        let flash = if !self.folder_open() {
             window
         } else {
             layout.area

@@ -426,6 +426,14 @@ pub static TEXTS: Texts = Texts {
     loading: "Wird geladen…",
     cannot_show: "Dieses Bild kann nicht angezeigt werden",
     no_match: "Kein Foto passt zum Filter",
+    deleted_only: |n| {
+        if n == 1 {
+            "Keine Fotos hier – 1 gelöschtes Foto lässt sich zurücklegen.".to_owned()
+        } else {
+            format!("Keine Fotos hier – {n} gelöschte Fotos lassen sich zurücklegen.")
+        }
+    },
+    deleted_show: |n| format!("Gelöschte Fotos zeigen ({n})"),
     drop_to_open: "Loslassen zum Öffnen",
     compare_left: "Links",
     compare_right: "Rechts",

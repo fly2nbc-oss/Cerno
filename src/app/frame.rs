@@ -37,7 +37,7 @@ impl CernoApp {
     /// mode (`Ctrl+F`) is on.
     pub(super) fn layout(&self, window: Rect) -> Layout {
         let mut area = window;
-        let toolbar = (!self.folder.all.is_empty()
+        let toolbar = (self.folder_open()
             && (self.bars.toolbar
                 || self.view.is_empty()
                 || self.bars.toolbar_held
@@ -102,7 +102,7 @@ impl CernoApp {
         {
             area = self.draw_grid_folders(ui, area);
         }
-        if self.folder.all.is_empty() {
+        if !self.folder_open() {
             // Start screen: one sentence, "Open folder" and the first keys (H shows all) – and
             // what is still to set up.
             let setup = help::Setup {
@@ -122,6 +122,20 @@ impl CernoApp {
             }
             if let Some(at) = out.open_recent {
                 self.click(&ctx, Command::OpenRecent(at));
+            }
+        } else if self.folder.all.is_empty()
+            && !self.options.filter.contains(view::FilterKind::Deleted)
+        {
+            // Only deleted photos: the way to put them back (CER-92).
+            let t = i18n::t();
+            let count = self.deleted_count();
+            if overlays::message_with_button(
+                ui,
+                area,
+                &(t.deleted_only)(count),
+                &(t.deleted_show)(count),
+            ) {
+                self.change_options(&ctx, |o| o.filter.set(view::FilterKind::Deleted, true));
             }
         } else if self.view.is_empty() {
             overlays::centred_message(ui, area, i18n::t().no_match, tokens::MUTED);

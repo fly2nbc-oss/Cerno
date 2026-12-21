@@ -729,6 +729,10 @@ pub struct Texts {
     pub loading: &'static str,
     pub cannot_show: &'static str,
     pub no_match: &'static str,
+    /// An open folder whose only photos were deleted (count).
+    pub deleted_only: fn(usize) -> String,
+    /// The button that ticks the bin box (count).
+    pub deleted_show: fn(usize) -> String,
     pub drop_to_open: &'static str,
     pub compare_left: &'static str,
     pub compare_right: &'static str,

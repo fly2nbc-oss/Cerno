@@ -117,7 +117,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **Photos / videos / both** is a filter (`view::Media`), AND with the boxes.
 - **Top N** (10/25/50/100/250, in the scope box, no key): `view::pick_top`; the pick is frozen until a filter changes or *Refresh order*; never saved; bulk delete greyed out while on; never writes a mark.
 - **Similar photos** (`M`): cosine ≥ `view::SIMILAR_MIN` (0.85) to the current/pinned photo, an AND filter, not a group; never saved.
-- **Deleted photos** come back through the 🗑 box (`originals::deleted_in` on a thread, `app/deleted.rs`); they only look – every change but `Change::Restore` is `Blocked::Deleted`; `Ctrl+Z` or *Put back* restores (`originals::restore`).
+- **Deleted photos** come back through the 🗑 box (`originals::deleted_in` on a thread, `app/deleted.rs`); they only look – every change but `Change::Restore` is `Blocked::Deleted`; `Ctrl+Z` or *Put back* restores (`originals::restore`). A folder whose only photos were deleted is no start screen (`folder_open`): the filter bar, the filter mode and the menu stay, and the middle offers *Show deleted photos (n)* (CER-92).
 - **Camera filter**: model, or body by serial (`ViewOptions::camera`, `view/cameras.rs`), never saved; fixed-width box.
 - **Camera clocks set right**: offset per folder + camera model in table `camera_offsets`, only in the index; added in `CernoApp::facts`, so sort/series/Top N follow.
 - **File list** (menu › *Visible photos*): pasted names → `name_list::match_list`, an AND filter, never saved.

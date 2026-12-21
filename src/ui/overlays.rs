@@ -399,6 +399,32 @@ pub fn centred_message(ui: &Ui, area: Rect, text: &str, color: Color32) {
     );
 }
 
+/// A message in the middle with a button below it; whether the button was clicked.
+pub fn message_with_button(ui: &mut Ui, area: Rect, text: &str, button: &str) -> bool {
+    let galley = ui.painter().layout(
+        text.to_owned(),
+        FontId::proportional(text::LARGE),
+        tokens::MUTED,
+        (area.width() - 48.0).max(120.0),
+    );
+    let gap = 16.0;
+    let height = galley.size().y + gap + theme::CONTROL;
+    let top = area.center().y - height / 2.0;
+    let text_at = pos2(area.center().x - galley.size().x / 2.0, top);
+    ui.painter().galley(text_at, galley, tokens::MUTED);
+    let below = Rect::from_center_size(
+        pos2(area.center().x, top + height - theme::CONTROL / 2.0),
+        vec2(area.width(), theme::CONTROL),
+    );
+    let mut clicked = false;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(below), |ui| {
+        ui.vertical_centered(|ui| {
+            clicked = ui.add(theme::secondary_button(button)).clicked();
+        });
+    });
+    clicked
+}
+
 /// Big flag and language name, shown for a moment after switching (`opacity` fades it out).
 pub fn language_flash(painter: &Painter, area: Rect, lang: Lang, opacity: f32) {
     let mut painter = painter.clone();

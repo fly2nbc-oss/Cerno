@@ -711,7 +711,7 @@ impl CernoApp {
         }
         // The start screen: `1`–`8` open the folders opened last (CER-76) – there is no photo
         // to mark.
-        if self.folder.all.is_empty()
+        if !self.folder_open()
             && let Some(at) = ctx.input(|i| digit_key(&i.events, &RECENT_KEYS, false))
         {
             self.execute_all(ctx, &[Command::OpenRecent(at)], Source::Keys, frames);

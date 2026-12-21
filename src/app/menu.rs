@@ -359,7 +359,7 @@ impl CernoApp {
     pub(super) fn side_bar_content(&self) -> side_bar::Bar<Command> {
         let t = i18n::t();
         let mut sections = Vec::new();
-        if !self.folder.all.is_empty() {
+        if self.folder_open() {
             sections.push(Section {
                 id: VISIBLE,
                 title: t.menu_visible.to_owned(),
