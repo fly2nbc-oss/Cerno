@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Fixed
+
+- **Renaming never overwrites a photo whose name differs in case only** – on Linux (and on a Windows folder with case sensitivity on) a folder can hold `a.jpg` and `A.jpg`; renaming one to the other's name now finds the name taken (a batch gives `_1`) instead of replacing the other photo. On Windows changing only the case of a name works as before.
+
 ## [1.20.0] – 2026-12-20
 
 A selection for the actions on many, the photo's actions in the details panel, thumbnail sizes per view, and a check for the index.

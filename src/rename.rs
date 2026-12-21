@@ -6,7 +6,7 @@
 //! (`2026_08_23__191546_1.jpg`). The extension stays as it is. A RAW riding along with its
 //! JPEG takes the same new name.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::metadata::Clock;
@@ -120,13 +120,19 @@ pub fn check(stem: &str) -> Result<(), Invalid> {
     Ok(())
 }
 
-/// The file names of a folder, case aside (Windows does not tell `a.jpg` from `A.JPG`).
+/// The file names of a folder, case aside (Windows does not tell `a.jpg` from `A.JPG`), each
+/// with how many files carry it: a folder that tells case apart (Linux) may hold `a.jpg` and
+/// `A.jpg`, and taking one of them out of the count must leave the other's name taken.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Names(HashSet<String>);
+pub struct Names(HashMap<String, usize>);
 
 impl Names {
     pub fn of(names: impl IntoIterator<Item = String>) -> Self {
-        Self(names.into_iter().map(|name| name.to_lowercase()).collect())
+        let mut all = Self::default();
+        for name in names {
+            all.insert(&name);
+        }
+        all
     }
 
     /// The names of the files in `dir` – empty when it can't be read.
@@ -140,15 +146,22 @@ impl Names {
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.0.contains(&name.to_lowercase())
+        self.0.contains_key(&name.to_lowercase())
     }
 
     pub fn insert(&mut self, name: &str) {
-        self.0.insert(name.to_lowercase());
+        *self.0.entry(name.to_lowercase()).or_default() += 1;
     }
 
+    /// One file of that name less; the name stays taken while another file carries it.
     pub fn remove(&mut self, name: &str) {
-        self.0.remove(&name.to_lowercase());
+        let key = name.to_lowercase();
+        if let Some(count) = self.0.get_mut(&key) {
+            *count -= 1;
+            if *count == 0 {
+                self.0.remove(&key);
+            }
+        }
     }
 }
 
@@ -516,6 +529,34 @@ mod tests {
             rider_to(Path::new("d/IMG_1.CR3"), Path::new("d/Strand.JPG")),
             PathBuf::from("d").join("Strand.CR3")
         );
+    }
+
+    /// A folder that tells case apart may hold `a.jpg` and `A.jpg`: renaming one to the other's
+    /// name must find it taken (one photo would overwrite the other), in a batch it gets `_1`.
+    /// A lone photo still changes its case.
+    #[test]
+    fn two_files_that_differ_in_case_only() {
+        let names = Names::of(["a.jpg".into(), "A.jpg".into()]);
+        let a = item("d/a.jpg", None);
+        assert_eq!(rename_one(&a, "A", &names), Err(Invalid::Taken));
+        // The pattern gives the other file's name: `trip` → `Trip`.
+        let items = [item("d/2026-08-23_trip_001.jpg", Some(1))];
+        let names = folder(&["2026-08-23_trip_001.jpg", "2026-08-23_Trip_001.jpg"]);
+        let planned = plan(&items, Pattern::Event, "Trip", &names);
+        assert_eq!(
+            planned[0].to.as_deref().map(file_name).as_deref(),
+            Some("2026-08-23_Trip_001_1.jpg")
+        );
+        let lone = Names::of(["IMG.jpg".into()]);
+        let img = item("d/IMG.jpg", None);
+        assert_eq!(
+            rename_one(&img, "img", &lone),
+            Ok(Some(PathBuf::from("d").join("img.jpg")))
+        );
+        // Taking a name out that is not there changes nothing.
+        let mut names = Names::of(["b.jpg".into()]);
+        names.remove("x.jpg");
+        assert!(names.contains("B.JPG"));
     }
 
     /// A chain runs from its free end; a ring goes through a temporary name.

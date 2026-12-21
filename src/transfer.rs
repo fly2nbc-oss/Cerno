@@ -517,9 +517,10 @@ fn rename_with_sidecar(from: &Path, to: &Path, files: &FileLocks) -> Result<(), 
 }
 
 /// The same file under another case (`IMG.jpg` → `img.jpg` on Windows), which `exists`
-/// reports as taken.
+/// reports as taken. Asked of the file system, not of the names: on a folder that tells case
+/// apart `A.jpg` beside `a.jpg` is another photo. When it can't be told, the name is taken.
 fn same_file(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    same_file::is_same_file(a, b).unwrap_or(false)
 }
 
 fn copy_keeping_times(src: &Path, dest: &Path) -> Result<(), String> {
@@ -875,6 +876,52 @@ mod tests {
             "no temporary name left: {names:?}"
         );
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A rename that changes case only: on a folder that tells case apart (Linux, or a Windows
+    /// folder with case sensitivity on) `A.jpg` beside `a.jpg` is another photo, and `a.jpg` →
+    /// `A.jpg` must leave both as they are; elsewhere it is the same file, which takes the new
+    /// case. `CERNO_TEST_CASE_DIR` names an empty case-sensitive folder to run the first half
+    /// on Windows (`fsutil file setCaseSensitiveInfo <dir> enable`).
+    #[test]
+    fn a_change_of_case_never_overwrites_another_file() {
+        let dir = match std::env::var_os("CERNO_TEST_CASE_DIR") {
+            Some(dir) => PathBuf::from(dir).join(format!("case-{}", std::process::id())),
+            None => temp_dir("case"),
+        };
+        fs::create_dir_all(&dir).unwrap();
+        let lower = write_old(&dir, "a.jpg", b"lower");
+        let upper = dir.join("A.jpg");
+        fs::write(&upper, b"upper").unwrap();
+        let apart = fs::read(&lower).unwrap() == b"lower";
+        let rename_to_upper = |from: &Path| {
+            let renames = vec![(from.to_path_buf(), upper.clone())];
+            run_renames(
+                &[from.to_path_buf()],
+                &rename::order(&renames),
+                &HashMap::new(),
+                &FileLocks::default(),
+                &Progress::default(),
+            )
+        };
+        if apart {
+            println!("case-sensitive folder: two files stay two");
+            let outcome = rename_to_upper(&lower);
+            assert!(outcome.done.is_empty());
+            assert_eq!(outcome.skipped, vec![lower.clone()]);
+            assert_eq!(fs::read(&lower).unwrap(), b"lower");
+            assert_eq!(fs::read(&upper).unwrap(), b"upper");
+        } else {
+            println!("case-insensitive folder: the case changes");
+            let outcome = rename_to_upper(&lower);
+            assert_eq!(outcome.done, vec![(lower.clone(), upper.clone())]);
+            let names: Vec<String> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(names, ["A.jpg"]);
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

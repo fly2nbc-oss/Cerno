@@ -682,6 +682,7 @@ dependencies = [
  "ort",
  "rfd",
  "rusqlite",
+ "same-file",
  "sha2",
  "sys-locale",
  "ureq",
