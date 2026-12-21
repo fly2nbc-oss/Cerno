@@ -13,6 +13,7 @@ use crate::i18n;
 use crate::ui::models::IndexRow;
 
 use super::CernoApp;
+use super::layer::Layer;
 use super::menu::ConfirmAction;
 use super::notice::Notice;
 
@@ -128,6 +129,12 @@ impl CernoApp {
         let Some((_, rx)) = &self.index_care.job else {
             return;
         };
+        // Another card is open (a rename being typed, the marks not saved …): the outcome
+        // waits for it, so the repair question never takes its place or its Enter.
+        if !matches!(self.layer, Layer::None | Layer::Models) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            return;
+        }
         let outcome = match rx.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => {
@@ -176,5 +183,41 @@ impl CernoApp {
                 self.notice = Some(Notice::error((t.index_failed)(&err)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::harness::Harness;
+    use eframe::egui::{Key, Modifiers};
+
+    /// Damage found while a rename is being typed: the rename stays, an Enter in that frame is
+    /// the rename's, and the repair question comes once the card is closed – where its first
+    /// frame's Enter still repairs nothing.
+    #[test]
+    fn the_repair_question_waits_for_an_open_card() {
+        let mut h = Harness::new(2);
+        h.settle();
+        h.press(Key::F2, Modifiers::NONE);
+        assert_eq!(h.layer(), "rename");
+        let (tx, rx) = mpsc::channel();
+        h.app.index_care.job = Some((Step::Checking, rx));
+        tx.send(Outcome::Damaged(vec!["page 3".into()])).unwrap();
+        h.press(Key::Escape, Modifiers::NONE);
+        assert_eq!(h.layer(), "none", "Esc closed the rename");
+        h.frame(Vec::new());
+        assert_eq!(h.layer(), "confirm", "the question once nothing is open");
+        assert_eq!(h.app.index_care.damage, 1);
+
+        // Damage found in the frame of an Enter: the question shows, the Enter doesn't count.
+        let mut h = Harness::new(2);
+        h.settle();
+        let (tx, rx) = mpsc::channel();
+        h.app.index_care.job = Some((Step::Checking, rx));
+        tx.send(Outcome::Damaged(vec!["page 3".into()])).unwrap();
+        h.press(Key::Enter, Modifiers::NONE);
+        assert_eq!(h.layer(), "confirm", "not repaired by that Enter");
+        assert!(h.app.index_care.job.is_none());
     }
 }

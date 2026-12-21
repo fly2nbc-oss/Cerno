@@ -19,7 +19,9 @@ pub struct Confirm<'a> {
     pub danger: bool,
 }
 
-/// `Some(true)` confirmed, `Some(false)` cancelled, `None` while it waits.
+/// `Some(true)` confirmed, `Some(false)` cancelled, `None` while it waits. Enter counts from
+/// the card's second frame on: a card that opens by itself (the index found damage) must not
+/// take an Enter meant for whatever was open before it.
 pub fn show(ctx: &Context, window: Rect, confirm: &Confirm<'_>) -> Option<bool> {
     let (enter, escape) = ctx.input_mut(|i| {
         (
@@ -27,6 +29,13 @@ pub fn show(ctx: &Context, window: Rect, confirm: &Confirm<'_>) -> Option<bool> 
             i.consume_key(Modifiers::NONE, Key::Escape),
         )
     });
+    let seen_id = Id::unique("confirm-seen");
+    let pass = ctx.cumulative_pass_nr();
+    let seen = ctx
+        .data(|d| d.get_temp::<u64>(seen_id))
+        .is_some_and(|last| last + 1 >= pass);
+    ctx.data_mut(|d| d.insert_temp(seen_id, pass));
+    let enter = enter && seen;
     let modal = modal::show(ctx, window, Id::unique("confirm"), 460.0, |ui| {
         ui.label(
             RichText::new(confirm.title)
@@ -88,23 +97,36 @@ mod tests {
             cancel: "Cancel",
             danger: true,
         };
-        let mut result = None;
-        let mut output = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(window),
-                events: vec![Event::Key {
-                    key,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: Modifiers::NONE,
-                }],
-                ..Default::default()
-            },
-            |ui| result = show(ui.ctx(), window, &confirm),
-        );
-        output.textures_delta.clear();
-        result
+        let frame = |events: Vec<Event>| {
+            let mut result = None;
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(window),
+                    events,
+                    ..Default::default()
+                },
+                |ui| result = show(ui.ctx(), window, &confirm),
+            );
+            output.textures_delta.clear();
+            result
+        };
+        let press = Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        if key == Key::Enter {
+            assert_eq!(
+                frame(vec![press.clone()]),
+                None,
+                "not in the card's first frame"
+            );
+        } else {
+            frame(Vec::new());
+        }
+        frame(vec![press])
     }
 
     #[test]

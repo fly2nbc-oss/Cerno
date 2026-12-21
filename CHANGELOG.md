@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Renaming never overwrites a photo whose name differs in case only** – on Linux (and on a Windows folder with case sensitivity on) a folder can hold `a.jpg` and `A.jpg`; renaming one to the other's name now finds the name taken (a batch gives `_1`) instead of replacing the other photo. On Windows changing only the case of a name works as before.
 - **A key held down acts once** – `Del`, `X`, `V`, `S` (also with `Shift`) and `A` / `D` in compare no longer repeat while held, so a key pressed a moment too long can't delete, reject or pin the photos that move up behind it. The arrows still repeat.
 - **Cards fit small windows** – a card higher than the window (*Models & data*, the marks not saved, …) scrolls inside itself instead of running over its edge, a click on its lower part no longer closes it, and it no longer keeps the window redrawing all the time.
+- **The index check waits for an open card** – when *Check and compact* finds damage while another card is open (a name being typed in *Rename*, …), the repair question waits until that card is closed, and an `Enter` pressed as the question appears no longer starts the repair.
 
 ## [1.20.0] – 2026-12-20
 
