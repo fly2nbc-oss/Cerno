@@ -12,7 +12,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 
 use crate::library::{self, Format};
 
@@ -126,9 +126,78 @@ pub fn ensure(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A new sidecar at `path`, filled by `fill` before anyone sees it: `fill` writes into an
+/// empty sidecar under a hidden name beside it, which then takes `path` – never over a sidecar
+/// another program made meanwhile (that one wins, and the write fails so it is tried again on
+/// it). Nothing is left behind when `fill` fails.
+pub fn create_filled(path: &Path, fill: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
+    let name = path.file_name().context("sidecar has no file name")?;
+    let new = path.with_file_name(format!(".cerno-new-{}", name.to_string_lossy()));
+    let _ = std::fs::remove_file(&new);
+    ensure(&new)?;
+    let placed = fill(&new).and_then(|()| place(&new, path));
+    let _ = std::fs::remove_file(&new);
+    placed
+}
+
+/// `new` takes `path` unless `path` exists: a hard link refuses an existing name; where the
+/// file system has none (FAT on a memory card) a rename after a look does nearly as well.
+fn place(new: &Path, path: &Path) -> Result<()> {
+    match std::fs::hard_link(new, path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            bail!("{} was made meanwhile", path.display())
+        }
+        Err(_) if path.exists() => bail!("{} was made meanwhile", path.display()),
+        Err(_) => std::fs::rename(new, path)
+            .with_context(|| format!("cannot create the XMP sidecar {}", path.display())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A first sidecar appears only filled: a failed fill leaves nothing (an empty one would
+    /// hide the RAW's own marks), a sidecar another program made meanwhile is kept (CER-92).
+    #[test]
+    fn a_new_sidecar_appears_only_filled() {
+        let dir = folder("filled", &[]);
+        let path = dir.join("IMG_1.xmp");
+        let failed = create_filled(&path, &mut |_| anyhow::bail!("ExifTool stopped"));
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing left");
+
+        create_filled(&path, &mut |new| {
+            assert_eq!(std::fs::read_to_string(new).unwrap(), EMPTY, "starts empty");
+            std::fs::write(new, "<x:xmpmeta xmp:Rating='3'/>")?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "<x:xmpmeta xmp:Rating='3'/>"
+        );
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            1,
+            "no hidden name left"
+        );
+
+        let other = dir.join("IMG_2.xmp");
+        let raced = create_filled(&other, &mut |new| {
+            std::fs::write(&other, "another program's")?;
+            std::fs::write(new, "ours")?;
+            Ok(())
+        });
+        assert!(raced.is_err(), "tried again on the one there");
+        assert_eq!(
+            std::fs::read_to_string(&other).unwrap(),
+            "another program's"
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn folder(name: &str, files: &[&str]) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("cerno-sidecar-{name}-{}", std::process::id()));

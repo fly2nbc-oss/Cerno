@@ -25,7 +25,6 @@ pub(super) fn write_marks(
     } else {
         path.to_path_buf()
     };
-    let path_str = target.to_str().context("path is not valid Unicode")?;
     // Read what is there right now: skips no-op writes and tells which extra rating tags
     // (Windows Explorer's) need to be kept in sync.
     let on_disk = marks_on_disk(path, sidecar)?;
@@ -107,43 +106,51 @@ pub(super) fn write_marks(
         Some(tool) => tool,
         None => exiftool.insert(ExifTool::spawn()?),
     };
-    if sidecar {
-        crate::sidecar::ensure(&target)?;
-    }
-
-    let snapshot = filetimes::Snapshot::capture(&target).context("cannot read file times")?;
-    let mut command: Vec<&str> = args.iter().map(String::as_str).collect();
-    command.push(path_str);
-    let output = match tool.execute(&command) {
-        Ok(output) => output,
-        Err(err) => {
-            // The process is gone or out of sync – start a fresh one next time.
-            *exiftool = None;
-            return Err(err);
+    let mut tool_lost = false;
+    let mut run = |file: &Path| -> Result<()> {
+        let file_str = file.to_str().context("path is not valid Unicode")?;
+        let snapshot = filetimes::Snapshot::capture(file).context("cannot read file times")?;
+        let mut command: Vec<&str> = args.iter().map(String::as_str).collect();
+        command.push(file_str);
+        let output = tool.execute(&command).inspect_err(|_| tool_lost = true)?;
+        // ExifTool's `-P` goes through Perl floats and shifts the times by a few
+        // microseconds; this puts back the exact values.
+        if snapshot
+            .restore(file)
+            .context("cannot restore file times")?
+        {
+            log::debug!("restored exact file times of {}", file.display());
         }
+        let updated = ["1 image files updated", "1 image files unchanged"]
+            .iter()
+            .any(|ok| output.stdout.contains(ok));
+        if !updated {
+            let message = output
+                .stderr
+                .lines()
+                .chain(output.stdout.lines())
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("ExifTool did not update the file");
+            bail!("{message}");
+        }
+        Ok(())
     };
-
-    // ExifTool's `-P` goes through Perl floats and shifts the times by a few microseconds;
-    // this puts back the exact values.
-    if snapshot
-        .restore(&target)
-        .context("cannot restore file times")?
-    {
-        log::debug!("restored exact file times of {}", target.display());
+    // A new sidecar is filled under a name of its own and only then takes its place: one
+    // left empty by a failed write would hide the RAW's own marks from then on (CER-92).
+    let result = if fresh {
+        crate::sidecar::create_filled(&target, &mut run)
+    } else {
+        if sidecar {
+            crate::sidecar::ensure(&target)?;
+        }
+        run(&target)
+    };
+    if tool_lost {
+        // The process is gone or out of sync – start a fresh one next time.
+        *exiftool = None;
     }
-    let updated = ["1 image files updated", "1 image files unchanged"]
-        .iter()
-        .any(|ok| output.stdout.contains(ok));
-    if !updated {
-        let message = output
-            .stderr
-            .lines()
-            .chain(output.stdout.lines())
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or("ExifTool did not update the file");
-        bail!("{message}");
-    }
+    result?;
     log::info!(
         "marks {:?} {:?} written to {}",
         written_rating,
