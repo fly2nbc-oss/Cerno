@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
@@ -40,6 +40,10 @@ use crate::{decode, library};
 const PREFETCH_ORDER: [isize; 7] = [0, 1, -1, 2, 3, -2, -3];
 /// Cached images further away than this from the current one are dropped.
 const KEEP_RADIUS: usize = 4;
+/// A decode that failed is tried again after this – another program may have held the file
+/// for a moment (an antivirus scan, a sync, an editor) – up to `TRIES` times in all (CER-92).
+const RETRY_AFTER: Duration = Duration::from_secs(2);
+const TRIES: u8 = 3;
 /// Upper bound for full-resolution tiles, below every GPU's limit we care about.
 const MAX_TILE: u32 = 4096;
 
@@ -98,7 +102,13 @@ pub enum Lookup {
 
 enum Slot {
     Ready(Arc<LoadedImage>),
-    Failed(String),
+    /// Why, when, and how many tries failed so far.
+    Failed(String, Instant, u8),
+}
+
+/// A failed try `tries` long ago is due again.
+fn retry_due(at: Instant, tries: u8) -> bool {
+    tries < TRIES && at.elapsed() >= RETRY_AFTER
 }
 
 struct State {
@@ -117,6 +127,8 @@ struct State {
     /// Full resolution wanted for these indices (the photos on screen, while zoomed in).
     want_full: HashSet<usize>,
     full: HashMap<usize, Option<Arc<FullImage>>>,
+    /// When the full decodes of a photo (`None` in `full`) failed, and how many times.
+    full_failed: HashMap<usize, (Instant, u8)>,
     full_in_flight: HashSet<usize>,
     /// Off until the first frame: before that only the current photo decodes, so the
     /// neighbours don't compete with the GPU and window set-up.
@@ -177,6 +189,7 @@ impl State {
         self.cache
             .retain(|&i, _| i.abs_diff(current) <= KEEP_RADIUS || shown.contains(&i));
         self.full.retain(|&i, _| on_screen(i));
+        self.full_failed.retain(|&i, _| on_screen(i));
         self.want_full.retain(|&i| on_screen(i));
         self.overlays
             .retain(|&i, _| overlay_on && (i.abs_diff(current) <= 1 || shown.contains(&i)));
@@ -200,6 +213,7 @@ impl State {
         let remap = |old: usize| old_paths.get(old).and_then(|p| positions.get(p)).copied();
         remap_keys(&mut self.cache, &remap);
         remap_keys(&mut self.full, &remap);
+        remap_keys(&mut self.full_failed, &remap);
         remap_keys(&mut self.overlays, &remap);
         remap_keys(&mut self.full_overlays, &remap);
         drop(positions);
@@ -284,6 +298,7 @@ impl Loader {
                 in_flight: HashSet::new(),
                 want_full: HashSet::new(),
                 full: HashMap::new(),
+                full_failed: HashMap::new(),
                 full_in_flight: HashSet::new(),
                 prefetch: false,
                 overlay: Mode::Off,
@@ -373,6 +388,7 @@ impl Loader {
         let mut state = self.shared.lock();
         state.cache.remove(&index);
         state.full.remove(&index);
+        state.full_failed.remove(&index);
         state.want_full.remove(&index);
         state.overlays.remove(&index);
         state.full_overlays.remove(&index);
@@ -388,7 +404,7 @@ impl Loader {
     pub fn get(&self, index: usize) -> Lookup {
         match self.shared.lock().cache.get(&index) {
             Some(Slot::Ready(image)) => Lookup::Ready(Arc::clone(image)),
-            Some(Slot::Failed(message)) => Lookup::Failed(message.clone()),
+            Some(Slot::Failed(message, ..)) => Lookup::Failed(message.clone()),
             None => Lookup::Pending,
         }
     }
@@ -433,6 +449,17 @@ impl Loader {
         self.shared.lock().full.get(&index).cloned().flatten()
     }
 
+    /// The full resolution of `index` failed every try: only the display image can be
+    /// enlarged, and the viewer says so (CER-92).
+    pub fn full_unavailable(&self, index: usize) -> bool {
+        let state = self.shared.lock();
+        matches!(state.full.get(&index), Some(None))
+            && state
+                .full_failed
+                .get(&index)
+                .is_some_and(|&(_, tries)| tries >= TRIES)
+    }
+
     /// The check overlay over the display image, once it is computed.
     pub fn overlay(&self, index: usize) -> Option<TextureHandle> {
         self.shared.lock().overlays.get(&index).cloned().flatten()
@@ -470,10 +497,11 @@ fn worker(shared: &Shared) {
                 if let Some(job) = next_job(&mut state) {
                     break job;
                 }
+                // Woken by new work – or after a while, when a failed decode is due again.
                 state = shared
                     .wake
-                    .wait(state)
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    .wait_timeout(state, RETRY_AFTER)
+                    .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
             }
         };
 
@@ -491,7 +519,14 @@ fn worker(shared: &Shared) {
                     Ok((image, overlay)) => (Slot::Ready(Arc::new(image)), overlay),
                     Err(err) => {
                         log::warn!("{}: {err:#}", job.path.display());
-                        (Slot::Failed(format!("{err:#}")), None)
+                        let tries = match state.cache.get(&job.index) {
+                            Some(Slot::Failed(_, _, tries)) => tries.saturating_add(1),
+                            _ => 1,
+                        };
+                        (
+                            Slot::Failed(format!("{err:#}"), Instant::now(), tries),
+                            None,
+                        )
                     }
                 };
                 if state.keeps(job.index) {
@@ -510,9 +545,17 @@ fn worker(shared: &Shared) {
                 state.full_in_flight.remove(&job.index);
                 if state.on_screen(job.index) {
                     let (full, overlay) = match result {
-                        Ok((full, overlay)) => (Some(Arc::new(full)), overlay),
+                        Ok((full, overlay)) => {
+                            state.full_failed.remove(&job.index);
+                            (Some(Arc::new(full)), overlay)
+                        }
                         Err(err) => {
                             log::warn!("full size {}: {err:#}", job.path.display());
+                            let failed = state
+                                .full_failed
+                                .entry(job.index)
+                                .or_insert((Instant::now(), 0));
+                            *failed = (Instant::now(), failed.1.saturating_add(1));
                             (None, None)
                         }
                     };
@@ -611,9 +654,15 @@ fn display_job(state: &mut State, index: usize) -> Option<Job> {
 }
 
 fn full_job(state: &mut State, index: usize) -> Option<Job> {
+    // A failed one again once it is due: the display image alone hides the real detail.
+    let failed_due = matches!(state.full.get(&index), Some(None))
+        && state
+            .full_failed
+            .get(&index)
+            .is_some_and(|&(at, tries)| retry_due(at, tries));
     if !state.want_full.contains(&index)
         || !may_read(state, index)
-        || state.full.contains_key(&index)
+        || (state.full.contains_key(&index) && !failed_due)
         || !state.full_in_flight.insert(index)
     {
         return None;
@@ -683,10 +732,12 @@ fn on_screen_job(state: &mut State, index: usize) -> Option<Job> {
 
 /// A display image made for another decode size that would now come out at another size.
 /// Asking for both keeps a photo from decoding over and over if its size ever disagrees with
-/// [`decode::fit_within`] (a video's placeholder, say). Failures are not retried.
+/// [`decode::fit_within`] (a video's placeholder, say). A failure is tried again once it is
+/// due (`retry_due`).
 fn stale(slot: &Slot, target: [u32; 2]) -> bool {
-    let Slot::Ready(image) = slot else {
-        return false;
+    let image = match slot {
+        Slot::Ready(image) => image,
+        &Slot::Failed(_, at, tries) => return retry_due(at, tries),
     };
     let [w, h] = decode::fit_within(image.original_size, target);
     image.decoded_for != target && image.texture.size() != [w as usize, h as usize]
@@ -926,6 +977,7 @@ mod tests {
             in_flight: HashSet::new(),
             want_full: HashSet::new(),
             full: HashMap::new(),
+            full_failed: HashMap::new(),
             full_in_flight: HashSet::new(),
             prefetch: true,
             overlay: Mode::Off,
@@ -947,6 +999,40 @@ mod tests {
     /// Every job `next_job` hands out, with its kind and the overlay it computes.
     fn jobs(state: &mut State) -> Vec<(usize, Kind, Mode)> {
         std::iter::from_fn(|| next_job(state).map(|j| (j.index, j.kind, j.overlay))).collect()
+    }
+
+    /// A decode or full resolution that failed is tried again once `RETRY_AFTER` has passed,
+    /// `TRIES` times in all; until then and after that it waits (CER-92).
+    #[test]
+    fn a_failed_decode_is_tried_again_a_few_times() {
+        let now = Instant::now();
+        let earlier = now
+            .checked_sub(RETRY_AFTER * 2)
+            .expect("an earlier instant");
+        let display = |at, tries| {
+            let mut s = state(1, 0, None);
+            s.prefetch = false;
+            s.cache.insert(0, Slot::Failed("locked".into(), at, tries));
+            jobs(&mut s)
+        };
+        assert!(display(now, 1).is_empty(), "not yet");
+        assert_eq!(display(earlier, 1), vec![(0, Kind::Display, Mode::Off)]);
+        assert!(display(earlier, TRIES).is_empty(), "given up");
+
+        let full = |at, tries| {
+            let mut s = state(1, 0, None);
+            s.in_flight.insert(0);
+            s.want_full.insert(0);
+            s.full.insert(0, None);
+            s.full_failed.insert(0, (at, tries));
+            jobs(&mut s)
+                .into_iter()
+                .filter(|&(_, kind, _)| kind == Kind::Full)
+                .count()
+        };
+        assert_eq!(full(now, 1), 0, "not yet");
+        assert_eq!(full(earlier, 1), 1);
+        assert_eq!(full(earlier, TRIES), 0, "given up: the viewer says so");
     }
 
     /// A decoded display image, as the cache holds it.

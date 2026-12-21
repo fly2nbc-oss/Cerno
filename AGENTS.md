@@ -264,6 +264,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 - A new area is taken after `TARGET_SETTLE` (200 ms); stale decodes stay on screen meanwhile (`loader::stale`).
 - Full resolution only for the current photo when zoomed beyond the display image (`viewer::needs_full`, no tolerance), in tiles ≤ 4096 px.
 - Full-resolution tiles magnify with **Nearest** (`loader::PIXELS`, CER-85): beyond 100 % pixels are hard squares. Display textures stay linear (a stand-in while tiles load; crop and straighten draw them turned), so a photo smaller than the area loads its tiles beyond 100 % too (`viewer::needs_full`).
+- A failed decode or full resolution is tried again after `loader::RETRY_AFTER` (2 s), `TRIES` (3) in all – workers wake for it on their own; when the full resolution stays out, the viewer says once that the enlarged picture is the preview (`Loader::full_unavailable`, CER-92).
 - Workers upload textures themselves and make filmstrip thumbnails. `set_library` carries cached images over by path; a generation counter discards stale results.
 
 ### Analysis

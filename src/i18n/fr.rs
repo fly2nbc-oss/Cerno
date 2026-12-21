@@ -756,6 +756,7 @@ pub static TEXTS: Texts = Texts {
     busy_moving: "Cette photo est en cours de déplacement",
     busy_renaming: "En cours de renommage",
     busy_repairing: "L'index est en cours de réparation – de nouveau possible dans un instant",
+    full_unavailable: "Aperçu – la pleine résolution n'a pas pu être lue",
     busy_deleted: "Photo supprimée – remettez-la d'abord en place (Ctrl+Z)",
     edit_needs_index: "La retouche a besoin de l'index, qui n'a pas pu être ouvert",
     exiftool_missing: "Les étoiles, les couleurs et les retouches ont besoin d'ExifTool – Barre de menu › Réglages › Modèles et données",

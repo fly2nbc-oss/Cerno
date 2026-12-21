@@ -671,6 +671,8 @@ pub struct Texts {
     pub busy_renaming: &'static str,
     /// Every change waits while the index is being repaired.
     pub busy_repairing: &'static str,
+    /// Zoomed in, the full resolution could not be read: the enlarged preview is shown.
+    pub full_unavailable: &'static str,
     /// Why a deleted photo takes no mark or edit.
     pub busy_deleted: &'static str,
     /// Straighten, crop, quarter turns and Ctrl+Z are off while the index is the in-memory fallback.

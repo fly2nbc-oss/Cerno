@@ -735,6 +735,7 @@ pub static TEXTS: Texts = Texts {
     busy_moving: "Esta foto se está moviendo",
     busy_renaming: "Se está renombrando",
     busy_repairing: "Se está reparando el índice – posible de nuevo en un momento",
+    full_unavailable: "Vista previa – no se pudo leer la resolución completa",
     busy_deleted: "Foto eliminada: devuélvela primero a su sitio (Ctrl+Z)",
     edit_needs_index: "Editar necesita el índice, que no se pudo abrir",
     exiftool_missing: "Estrellas, colores y edición necesitan ExifTool: Barra de menú › Configuración › Modelos y datos",

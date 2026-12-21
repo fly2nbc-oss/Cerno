@@ -55,6 +55,8 @@ pub(super) struct Viewer {
     pub(super) scene_state: super::scenes::SceneState,
     /// The current photo's faces and the faces grid (`F8`).
     pub(super) faces: super::faces::Faces,
+    /// The photo whose full resolution could not be read, once that was said (CER-92).
+    pub(super) full_missing: Option<PathBuf>,
 }
 
 impl Default for Viewer {
@@ -73,6 +75,7 @@ impl Default for Viewer {
             grid_columns: 1,
             grid_page: 1,
             scenes: false,
+            full_missing: None,
             scene_state: super::scenes::SceneState::default(),
             faces: super::faces::Faces::default(),
         }
@@ -761,6 +764,18 @@ impl CernoApp {
         }
         if needs_full && full.is_none() {
             self.loader.request_full(slot.index);
+            // Every try failed: what is enlarged is the preview, not the photo's own detail –
+            // said once per photo, so its sharpness is not judged from it (CER-92).
+            if self.loader.full_unavailable(slot.index)
+                && let Some(path) = self.view.get(slot.index)
+                && self.viewer.full_missing.as_ref() != Some(path)
+                && !self.notice.as_ref().is_some_and(|notice| notice.error)
+            {
+                self.viewer.full_missing = Some(path.clone());
+                self.notice = Some(super::notice::Notice::hint(
+                    crate::i18n::t().full_unavailable,
+                ));
+            }
         }
         if slot.side == Side::Single
             && let Some((index, at)) = self.startup.step

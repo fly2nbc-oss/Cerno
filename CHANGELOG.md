@@ -25,6 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Marks survive a `Ctrl+Z` of an edit whose mark write fails** – putting back a photo's original writes its later stars, colour and comment again; when that failed, they were gone. They now wait among the marks not saved and are tried again.
 - **Edit elsewhere notices every save of the other program** – a star given in Cerno while the program was open could make its next save look like Cerno's own, so the photo was not reloaded and dropped marks were not put back. And a save that dropped the comment and keywords after you had browsed on gets them back from when the program was started.
 - **Copies with the same pixels keep their own capture time, camera and end** – the index kept these per picture, so two copies with another time or camera (a time zone fixed in one), or a copy cut short beside a whole one, showed each other's: wrong order, series, scenes, renaming dates, and a whole photo marked incomplete. They are now kept per file; after the update each photo's metadata is read once more in the background, without decoding.
+- **A photo that could not be read for a moment is read again** – when another program held the file briefly (a virus scan, a sync), the photo stayed an error, and zoomed in to 100 % only the enlarged preview showed, without a word. Cerno now tries again after two seconds, three times in all, and says when the full resolution stays out.
 
 ## [1.20.0] – 2026-12-20
 
