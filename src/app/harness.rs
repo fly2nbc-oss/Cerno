@@ -1790,6 +1790,31 @@ mod tests {
         assert_eq!(hint.as_deref(), Some(crate::i18n::t().pins_cleared));
     }
 
+    /// When the folder the collection was opened from is gone, *Unpin all* leaves the
+    /// collection empty rather than showing photos no longer pinned, and the error saying why
+    /// stays (CER-92).
+    #[test]
+    fn unpinning_all_when_the_way_back_is_gone_empties_the_collection() {
+        let mut h = Harness::new(3);
+        h.app.marks.auto_advance = false;
+        h.settle();
+        h.press(Key::V, NONE);
+        h.press(Key::V, Modifiers::ALT);
+        assert!(h.app.folder.collection);
+        h.app.folder.before_pins = Some(h.dir.join("gone").join("IMG_1.jpg"));
+        let ctx = h.ctx.clone();
+        h.app.clear_pins(&ctx);
+        assert!(h.app.folder.collection, "still the collection");
+        assert!(h.app.view.is_empty(), "no photo no longer pinned");
+        assert!(h.app.pins.is_empty());
+        assert!(
+            h.app.notice.as_ref().is_some_and(|n| n.error),
+            "the error stays"
+        );
+        h.settle();
+        assert!(h.app.view.is_empty());
+    }
+
     /// On the start screen `1`–`8` open the folders opened last – a gone one opens nothing,
     /// and the digits mark nothing there; the folder opened comes first in the list (CER-76).
     #[test]

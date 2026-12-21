@@ -220,14 +220,21 @@ impl CernoApp {
         // In the collection none of its photos is pinned any more: back to where it was opened
         // from, as switching it off does – no photos left on screen to act on (CER-92, E4).
         if self.folder.collection {
-            match self.folder.before_pins.take() {
-                Some(back) => self.reopen(ctx, &back),
-                None => self.gather_pins(ctx),
+            if let Some(back) = self.folder.before_pins.take() {
+                self.reopen(ctx, &back);
+            }
+            // No way back (it is gone, `reopen` said why): the collection again, now empty,
+            // rather than photos no longer pinned.
+            if self.folder.collection {
+                self.gather_pins(ctx);
             }
         } else if self.options.filter.contains(FilterKind::Pinned) {
             self.rebuild_view(ctx, None);
         }
-        self.notice = Some(Notice::hint(i18n::t().pins_cleared));
+        // An error (the way back failed) stays until it is read.
+        if !self.notice.as_ref().is_some_and(|notice| notice.error) {
+            self.notice = Some(Notice::hint(i18n::t().pins_cleared));
+        }
     }
 }
 
