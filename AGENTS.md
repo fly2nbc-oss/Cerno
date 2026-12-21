@@ -255,7 +255,7 @@ filelock.rs          who reads / writes which photo; write generations
 filetimes.rs         file timestamp snapshot / restore
 paths.rs             data, model, tool, DB locations (`CERNO_DATA_DIR`)
 theme.rs             design tokens, fonts, buttons, `test_context`
-tools/*.py           one-off model prep, `i18n_edit.py`, `make_icon.py`, `make_lucide_subset.py`, `benchmark_excire.py`
+tools/*.py           one-off model prep, `i18n_edit.py`, `make_icon.py`, `make_lucide_subset.py`, `benchmark_excire.py`, `screenshot_photos.py` (the README screenshot's CC0 photos)
 assets/              icon source → `icon.png` / `icon.ico` (via `tools/make_icon.py`), `lucide/`
 packaging/windows/   build.ps1, test-installer.ps1, installer texts
 packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
@@ -344,7 +344,7 @@ Done: viewer, HEIC, index, analysis modules, culling features, model downloads, 
 ## Release
 
 1. Raise the version in `Cargo.toml` (the only source).
-2. In the same commit: `CHANGELOG.md`'s `[Unreleased]` becomes `## [X.Y.Z] – YYYY-MM-DD` under a new empty `[Unreleased]`, and the AppStream metainfo gets `<release version="X.Y.Z" date="…">` (with its release page as `details` URL) at the top of `<releases>` – the `scripts` job checks both. On a `release/X.Y.Z` branch the metainfo line may come with the bump with a placeholder date (accepted only off `main` and off tags) and the heading later. A visible UI change also renews `screenshots/cerno-main.jpg`.
+2. In the same commit: `CHANGELOG.md`'s `[Unreleased]` becomes `## [X.Y.Z] – YYYY-MM-DD` under a new empty `[Unreleased]`, and the AppStream metainfo gets `<release version="X.Y.Z" date="…">` (with its release page as `details` URL) at the top of `<releases>` – the `scripts` job checks both. On a `release/X.Y.Z` branch the metainfo line may come with the bump with a placeholder date (accepted only off `main` and off tags) and the heading later. A visible UI change also renews `screenshots/cerno-main.jpg` – on the photos `python tools/screenshot_photos.py <new folder>` downloads (CC0 from Wikimedia Commons, pinned by SHA-1; never the author's own photos), opened with `CERNO_DATA_DIR` set to a temporary folder.
 3. Push `main`, wait for a green CI.
 4. Only when the owner says so: `git tag -a vX.Y.Z -m "Cerno X.Y.Z"`, `git push origin vX.Y.Z`.
 5. CI builds, attests and drafts the release (stops when the tag differs from `Cargo.toml` or the CHANGELOG lacks the section). Check notes, files, `SHA256SUMS.txt`. Before re-running a release job that got that far: `gh release delete vX.Y.Z --yes` (the tag stays).
