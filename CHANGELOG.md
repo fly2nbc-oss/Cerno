@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Under the hood
+
+- **CI is faster** – Windows' tests with and without video run side by side, GStreamer and libheif come from a cache of what was installed, the packages are packed in parallel, and the install tests stop as soon as Cerno drew the photo. Only a release is built with full optimisation; the packages of other runs are built quickly instead. The checks are the same; a release still installs GStreamer from the installer, checked by SHA-256.
+
 ## [1.21.0] – 2026-12-21
 
 ### Changed

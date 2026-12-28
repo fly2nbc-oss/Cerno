@@ -21,6 +21,10 @@ Developers: run it once, then before `cargo build --features video`:
 
 -Download keeps the installer in that folder (CI caches it there); a copy already there with
 the pinned SHA-256 is used without downloading.
+
+-Slim (CI) deletes from a fresh installation what neither the build, the tests nor build.ps1
+read: static libraries, debug symbols, headers, introspection data and the Python modules -
+most of its 2 GB. An installation found in place stays as it is.
 #>
 # The root folder is this script's output, which callers read; the progress lines go to the
 # host so they never join it.
@@ -30,15 +34,17 @@ param(
     [string]$Version = "1.28.8",
     [string]$Sha256 = "e4c41ee6ee9c6c32a45d198463ec08d79bac3bd5fa58adc93d13fe4a08abc9d9",
     # Where the installer is kept; empty: the temp folder, deleted after the install.
-    [string]$Download = ""
+    [string]$Download = "",
+    # Keep only what building, testing and packing Cerno needs.
+    [switch]$Slim
 )
 
 $ErrorActionPreference = "Stop"
 $root = "$env:LOCALAPPDATA\Programs\gstreamer\1.0\msvc_x86_64"
 $installed = "$root\bin\gstreamer-1.0-0.dll"
-$current = if (Test-Path "$root\bin\gst-inspect-1.0.exe") {
-    (& "$root\bin\gst-inspect-1.0.exe" --version | Select-Object -First 1) -replace '.*version ', ''
-}
+# From the pkg-config file: `gst-inspect-1.0 --version` scans every plugin first.
+$pc = "$root\lib\pkgconfig\gstreamer-1.0.pc"
+$current = if (Test-Path $pc) { (Select-String -Path $pc -Pattern '^Version:\s*(\S+)').Matches[0].Groups[1].Value }
 if ((Test-Path $installed) -and $current -eq $Version) {
     Write-Host "GStreamer $Version is installed: $root"
 } else {
@@ -70,6 +76,13 @@ if ((Test-Path $installed) -and $current -eq $Version) {
     if ($p.ExitCode) { throw "the GStreamer installer failed ($($p.ExitCode))" }
     if (-not $keep) { Remove-Item $setup }
     if (-not (Test-Path $installed)) { throw "GStreamer is not in $root after the installer" }
+    if ($Slim) {
+        foreach ($part in "include", "share\gir-1.0", "lib\site-packages") {
+            if (Test-Path "$root\$part") { Remove-Item -Recurse -Force "$root\$part" }
+        }
+        Get-ChildItem $root -Recurse -File -Force | Where-Object Extension -in ".a", ".pdb" | Remove-Item -Force
+        Write-Host ("slim: {0:N0} MB kept" -f ((Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+    }
     Write-Host "GStreamer $Version installed: $root"
 }
 if ($env:GITHUB_ENV) { "GSTREAMER_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }

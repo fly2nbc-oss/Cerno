@@ -236,12 +236,20 @@ try {
 }
 
 # --- Zip and installer ----------------------------------------------------------
-Compress-Archive -Path $stage -DestinationPath "$dist\cerno_${version}_x64-portable.zip"
+# Both only read the folder, so the zip is written while the installer is packed. A job has its
+# own working directory: full paths.
+$folder = (Resolve-Path $stage).Path
+$zip = "$((Resolve-Path $dist).Path)\cerno_${version}_x64-portable.zip"
+$zipping = Start-ThreadJob {
+    $ErrorActionPreference = "Stop"
+    Compress-Archive -Path $using:folder -DestinationPath $using:zip
+}
 if (-not $NoInstaller) {
     # Folder, resources, icon and languages are configured in Cargo.toml.
     cargo packager --release --formats nsis
     if ($LASTEXITCODE) { throw "cargo packager failed" }
 }
+Receive-Job $zipping -Wait -AutoRemoveJob
 Get-ChildItem $dist -File | ForEach-Object {
     "{0}  {1,12:N0}  {2}" -f (Get-FileHash $_.FullName SHA256).Hash.ToLower(), $_.Length, $_.Name
 }
