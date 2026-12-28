@@ -141,6 +141,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 ```
 main.rs              eframe bootstrap (wgpu); `--version` first (no window/log/data dir), then `--frames`, `--check-video`
 crashlog.rs          panic hook → `crash.log` in the data folder (≤ 50 KB)
+gpu.rs               graphics set-up: `open_early` (Windows: the driver opened on a thread), `options`
 app/mod.rs           CernoApp: services, `view` / `current` / `options`, one part struct per submodule; `new` → `assemble`, `run_frame`, exit
 app/pairs.rs         RAW + JPG as one photo
 app/camera_time.rs   camera offsets: `facts`, compare row, camera time card
@@ -292,7 +293,8 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 
 | What | Value | How |
 |---|---|---|
-| Start to first photo on screen | ~300 ms | `start-up:` log line, `pwsh tools/measure_startup.ps1` |
+| Start to first photo on screen, since process creation (2026-12) | ~300 ms, ~340–360 ms with FXC shaders (users' case) | `pwsh tools/measure_startup.ps1` |
+| … the first start of a new exe (a virus scanner reads it before `main`) | ~510–710 ms, 210–280 of them before `main` | a fresh copy of the folder, see the script's help |
 | Next photo (neighbour prefetched) / a jump (`End`, fresh decode) | 0 ms / median ~45–50 ms | `browse: photo drawn N ms after the step` |
 | Opening a folder, subfolders on, score sort: 1246 / 96 245 files | 20 ms / 0.63 s | `open:` log line |
 | Exit (window frozen meanwhile) | ~50 ms, 0.3–0.4 s while the analysis runs | `exit:` log lines, `pwsh tools/measure_exit.ps1` |
@@ -301,7 +303,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo
 | Video thumbnail (256 px) from a frame helper | median ~140 ms | – |
 | Training the prediction after a rating | ~30 ms | – |
 
-- `main` builds the `egui::Context` and the whole `CernoApp` **before** `run_native_ext`, so the first photo decodes while wgpu sets up. Before the first frame only the current photo decodes (`START_TARGET` 4K); prefetch starts after the first area-based `set_target`. wgpu uses one backend (DX12 / Vulkan+GL; `WGPU_BACKEND` overrides). `start-up:`, `open:`, `browse:` and `exit:` log lines (info) measure – re-measure after touching these paths.
+- `main` builds the `egui::Context` and the whole `CernoApp` **before** `run_native_ext`, so the first photo decodes while wgpu sets up. Before the first frame only the current photo decodes (`START_TARGET` 4K); prefetch starts after the first area-based `set_target`. wgpu uses one backend (DX12 / Vulkan+GL; `WGPU_BACKEND` overrides). On Windows `gpu::open_early` opens the graphics driver on a thread from the start of `main` and holds its adapters until eframe has its device: D3D12 has one device per adapter and process, so eframe's own, unchanged set-up finds it open. `start-up:`, `open:`, `browse:` and `exit:` log lines (info) measure – re-measure after touching these paths.
 - eframe calls `on_exit`, then drops `CernoApp`, then the window: everything slow there is a visible hang. The taste trainer and analysis check a stop flag; `Analyzer::drop` leaks the ORT sessions to the process end.
 - **A close with marks pending or failed is held** (`CancelClose`, retry, then `Close`; else the exit card after `EXIT_WAIT`).
 - `on_exit` flushes and joins the writer, **then** carries out a pending deletion – keep that order.

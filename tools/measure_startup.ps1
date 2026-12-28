@@ -20,6 +20,14 @@ standby list, so only the first start after a reboot or sign-in is cold. To repe
 without rebooting, empty the standby list first (Sysinternals RAMMap, as administrator:
 Empty > Empty Standby List) and run with -Runs 1. Later runs are warm.
 
+First start of a new exe: copy Cerno's folder to a new name, wait a few seconds and run the copy
+with -Runs 1; use a new copy for each run. A virus scanner looks through an exe it has not seen
+before `main` begins, so on the first start after an install or update. Measured with Kaspersky: ~70 ms
+and 3-7 ms per MB, `main` at 210-280 ms instead of ~20 - the longest for an exe built just now.
+
+Shaders: wgpu compiles with dxcompiler.dll when one is on PATH (the Vulkan SDK's), else with
+Windows' own FXC, 30-60 ms slower. Users have FXC: set WGPU_DX12_COMPILER=fxc to measure theirs.
+
 .EXAMPLE
 pwsh tools/measure_startup.ps1 -Exe dist\windows\Cerno\cerno.exe -Folder D:\Photos -DataDir $env:TEMP\cerno-measure
 #>

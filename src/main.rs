@@ -22,6 +22,7 @@ mod filetimes;
 mod folders;
 mod frames;
 mod gamepad;
+mod gpu;
 mod histogram;
 mod i18n;
 mod jpeg_info;
@@ -57,8 +58,7 @@ mod view;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
-use eframe::{egui, wgpu};
+use eframe::egui;
 
 /// Windows looks for a DLL in the working directory too – opened from Explorer that is the
 /// photo folder, where a planted `version.dll` would be loaded. An empty DLL directory takes it
@@ -120,6 +120,8 @@ fn main() -> eframe::Result {
 
     let start_path = std::env::args_os().nth(1).map(PathBuf::from);
 
+    let gpu = gpu::open_early();
+
     // The app – and with it the decoding of the first photo – starts before the window and
     // the GPU are set up; textures uploaded meanwhile are queued by egui until the first frame.
     let ctx = egui::Context::default();
@@ -141,7 +143,7 @@ fn main() -> eframe::Result {
             // (`app.rs`) is then a no-op. Measured: the restored window shows for ~13 ms.
             .with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
-        wgpu_options: wgpu_options(),
+        wgpu_options: gpu::options(),
         ..Default::default()
     };
 
@@ -150,6 +152,7 @@ fn main() -> eframe::Result {
         options,
         Some(ctx),
         Box::new(move |cc| {
+            drop(gpu);
             theme::apply(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
@@ -163,23 +166,6 @@ fn main() -> eframe::Result {
 fn icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
         .expect("assets/icon.png is a valid PNG")
-}
-
-/// One graphics backend instead of probing all of them saves ~90 ms at start-up (OpenGL even
-/// opens a helper window). DX12 on Windows – DirectML runs on it anyway; Vulkan with an OpenGL
-/// fallback elsewhere. `WGPU_BACKEND` still overrides it.
-fn wgpu_options() -> WgpuConfiguration {
-    let preferred = if cfg!(windows) {
-        wgpu::Backends::DX12
-    } else {
-        wgpu::Backends::VULKAN | wgpu::Backends::GL
-    };
-    let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(preferred);
-    WgpuConfiguration {
-        wgpu_setup: WgpuSetup::CreateNew(setup),
-        ..Default::default()
-    }
 }
 
 #[cfg(test)]

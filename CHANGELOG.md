@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 ### Changed
 
 - **Videos always fill the window** – a video smaller than the photo area is enlarged to fit it, playing and as a still picture; photos still stop at 100 %.
+- **Cerno starts a little faster on Windows** – the graphics driver, the longest single part of a start, is opened at the very beginning, while the folder, the first photo and the window get ready. The first photo shows about 35 ms earlier (about a tenth).
 
 ## [1.21.0] – 2026-12-21
 
