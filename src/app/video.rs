@@ -69,6 +69,8 @@ pub(super) struct Session {
     pointer_moved: Instant,
     /// The last keyframe seek of a drag on the timeline.
     scrubbed: Option<Instant>,
+    /// The pointer is over the bar: it stays visible in full screen.
+    bar_hovered: bool,
 }
 
 /// What `playback::probe` found for one video, read in the background for the details panel.
@@ -150,6 +152,7 @@ impl CernoApp {
                     player,
                     pointer_moved: Instant::now(),
                     scrubbed: None,
+                    bar_hovered: false,
                 });
             }
             Err(err) => self.notice = Some(Notice::error((i18n::t().video_play_failed)(&err))),
@@ -195,6 +198,11 @@ impl CernoApp {
             probe.rx = None;
         }
         probe.result.clone().flatten()
+    }
+
+    /// Whether the pointer is over the playing video's bar.
+    pub(super) fn video_bar_hovered(&self) -> bool {
+        self.videos.session.as_ref().is_some_and(|s| s.bar_hovered)
     }
 
     /// Stops the video (in the background); its file counts as open until it is closed.
@@ -339,6 +347,7 @@ impl CernoApp {
                 area,
                 image_size: [w as u32, h as u32],
                 display_size: [w as u32, h as u32],
+                enlarge: true,
                 pixels_per_point: ui.ctx().pixels_per_point(),
             };
             let rect = viewer::Zoom::default().image_rect(&frame);
@@ -390,6 +399,7 @@ impl CernoApp {
         let Some(session) = &mut self.videos.session else {
             return true;
         };
+        session.bar_hovered = out.hovered;
         if out.hovered {
             session.pointer_moved = now;
         }

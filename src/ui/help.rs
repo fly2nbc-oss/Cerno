@@ -1,5 +1,5 @@
-//! Help page: three tabs – every shortcut with a short explanation, tips on working with
-//! Cerno, and About Cerno (version, licence, where to report a problem or suggest an idea).
+//! Help page: four tabs – every shortcut with a short explanation, tips on working with
+//! Cerno, the gamepad's buttons as a drawing (`ui::gamepad`), and About Cerno (version, licence, where to report a problem or suggest an idea).
 //! `H`/`F1` shows it over the photos (and over the start screen), always on the shortcuts; a
 //! click on a tab or `←`/`→` switches. The start screen is a small card: one sentence, "Open
 //! folder", the folders opened last (CER-76) and the keys to begin with in one line.
@@ -48,12 +48,14 @@ pub enum Page {
     Keys,
     /// How to work with Cerno.
     Tips,
+    /// What the gamepad's buttons do (CER-93).
+    Gamepad,
     /// Version, licence, links to report a problem or suggest an idea.
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 3] = [Self::Keys, Self::Tips, Self::About];
+    pub const ALL: [Page; 4] = [Self::Keys, Self::Tips, Self::Gamepad, Self::About];
 
     /// The page to the right (`→`), from the last one round to the first.
     pub fn next(self) -> Self {
@@ -284,7 +286,12 @@ fn content(
             strip.bottom() - 0.5,
             Stroke::new(1.0, tokens::LINE),
         );
-        let labels = [t.help_tab_keys, t.help_tab_tips, t.help_tab_about];
+        let labels = [
+            t.help_tab_keys,
+            t.help_tab_tips,
+            t.help_tab_pad,
+            t.help_tab_about,
+        ];
         let current = Page::ALL.iter().position(|p| *p == page).unwrap_or(0);
         if let Some(i) = tabs::strip(
             ui,
@@ -314,6 +321,13 @@ fn content(
     if page == Page::Tips && !welcome {
         y = intro(y, t.help_intro);
         y = tips(&painter, left, y, width, &t.help_tips);
+        y = footer(&painter, left, y, width, t);
+        ui.allocate_space(vec2(width, y - top.y));
+        return (out, y - top.y);
+    }
+    if page == Page::Gamepad && !welcome {
+        y = intro(y, t.pad_intro);
+        y = super::gamepad::page(&painter, left, y, width, t);
         y = footer(&painter, left, y, width, t);
         ui.allocate_space(vec2(width, y - top.y));
         return (out, y - top.y);
@@ -576,22 +590,27 @@ fn tips(painter: &Painter, left: f32, y: f32, width: f32, sections: &[TipSection
             painter.galley(pos2(x, cy), galley, tokens::MUTED);
             cy += 22.0;
             for paragraph in paragraphs.iter() {
-                let galley = painter.layout(
-                    i18n::keep_together(paragraph),
-                    FontId::proportional(text::BODY),
-                    tokens::TEXT,
-                    column_width - 14.0,
-                );
-                painter.circle_filled(pos2(x + 3.0, cy + 9.0), 2.0, tokens::MUTED);
-                let height = galley.size().y;
-                painter.galley(pos2(x + 14.0, cy), galley, tokens::TEXT);
-                cy += height + 6.0;
+                cy = bullet(painter, x, cy, column_width, paragraph);
             }
             cy += 14.0;
         }
         bottom = bottom.max(cy);
     }
     bottom
+}
+
+/// A paragraph with a dot in front; returns the bottom.
+pub(super) fn bullet(painter: &Painter, x: f32, y: f32, width: f32, text: &str) -> f32 {
+    let galley = painter.layout(
+        i18n::keep_together(text),
+        FontId::proportional(text::BODY),
+        tokens::TEXT,
+        width - 14.0,
+    );
+    painter.circle_filled(pos2(x + 3.0, y + 9.0), 2.0, tokens::MUTED);
+    let height = galley.size().y;
+    painter.galley(pos2(x + 14.0, y), galley, tokens::TEXT);
+    y + height + 6.0
 }
 
 /// The sections in reading order, cut into `columns` columns of about the same height – by
@@ -833,7 +852,13 @@ fn section(
 
 /// Keys of one row as key caps, wrapping within `max_width`; returns the height used.
 /// `draw: false` only measures.
-fn keycaps(painter: &Painter, origin: Pos2, max_width: f32, keys: &str, draw: bool) -> f32 {
+pub(super) fn keycaps(
+    painter: &Painter,
+    origin: Pos2,
+    max_width: f32,
+    keys: &str,
+    draw: bool,
+) -> f32 {
     const GAP: f32 = 5.0;
     let (mut x, mut y) = (origin.x, origin.y);
     let mut line_height: f32 = 0.0;
@@ -934,7 +959,8 @@ mod tests {
     #[test]
     fn the_arrows_go_round_the_pages() {
         assert_eq!(Page::Keys.next(), Page::Tips);
-        assert_eq!(Page::Tips.next(), Page::About);
+        assert_eq!(Page::Tips.next(), Page::Gamepad);
+        assert_eq!(Page::Gamepad.next(), Page::About);
         assert_eq!(Page::About.next(), Page::Keys);
         assert_eq!(Page::Keys.prev(), Page::About);
         for page in Page::ALL {
@@ -958,7 +984,7 @@ mod tests {
         assert!(COPYRIGHT.ends_with("fly2nbc-oss"), "{COPYRIGHT}");
     }
 
-    /// Every page – the shortcuts, the tips and About – fits a full HD window without
+    /// Every page – the shortcuts, the tips, the gamepad and About – fits a full HD window without
     /// scrolling, in every language (handed in: tests never switch the language); the
     /// shortcuts also fit 1280 × 800 (`page_height`).
     #[test]
@@ -1054,6 +1080,42 @@ mod tests {
                 content + 40.0 <= window.height() - 48.0,
                 "{lang:?} needs {content} px"
             );
+        }
+    }
+
+    /// The gamepad's drawing with its labels beside it fits there too, and four tabs fit the
+    /// narrowest window.
+    #[test]
+    fn the_gamepad_page_fits_small_windows() {
+        for lang in i18n::Lang::ALL {
+            let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
+            let content = page_height(window, lang, Page::Gamepad);
+            assert!(
+                content + 40.0 <= window.height() - 48.0,
+                "{lang:?} needs {content} px"
+            );
+            let ctx = crate::theme::test_context();
+            let t = lang.texts();
+            let mut tabs = 0.0;
+            let mut output = ctx.run_ui(RawInput::default(), |ui| {
+                tabs = [
+                    t.help_tab_keys,
+                    t.help_tab_tips,
+                    t.help_tab_pad,
+                    t.help_tab_about,
+                ]
+                .iter()
+                .map(|label| {
+                    let font = theme::strong(text::BODY);
+                    let galley =
+                        ui.painter()
+                            .layout_no_wrap((*label).to_owned(), font, tokens::TEXT);
+                    galley.size().x + 36.0
+                })
+                .sum();
+            });
+            output.textures_delta.clear();
+            assert!(tabs < 640.0 - 120.0, "{lang:?}: tabs take {tabs} px");
         }
     }
 

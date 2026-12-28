@@ -81,7 +81,7 @@ export NO_STRIP=1
 # GStreamer and GLib come from the host, the whole family: a bundled libgstreamer next
 # to the host's plugins (built against another GStreamer and GLib) would fail to load
 # them. Ubuntu's libavcodec is built with GPL parts, so it must not travel with Cerno
-# either.
+# either. libudev (gamepads) belongs to the host's udev.
 "$tools/linuxdeploy" --appdir "$appdir" \
     --executable "$appdir/usr/bin/cerno" \
     --desktop-file packaging/linux/cerno.desktop \
@@ -90,10 +90,11 @@ export NO_STRIP=1
     --exclude-library 'libgst*' \
     --exclude-library 'libglib-2.0.so*' --exclude-library 'libgobject-2.0.so*' \
     --exclude-library 'libgmodule-2.0.so*' --exclude-library 'libgio-2.0.so*' \
-    --exclude-library 'liborc-0.4.so*'
+    --exclude-library 'liborc-0.4.so*' \
+    --exclude-library 'libudev.so*'
 if find "$appdir/usr/lib" -name '*.so*' -printf '%f\n' |
-    grep -E '^lib(gst|glib-2|gobject-2|gmodule-2|gio-2|orc-0|av(codec|format|util))'; then
-    echo "the AppImage bundles GStreamer, GLib or FFmpeg - they must come from the host" >&2
+    grep -E '^lib(udev|gst|glib-2|gobject-2|gmodule-2|gio-2|orc-0|av(codec|format|util))'; then
+    echo "the AppImage bundles GStreamer, GLib, FFmpeg or libudev - they must come from the host" >&2
     exit 1
 fi
 # linuxdeploy gives every library `$ORIGIN`, but the plugin sits two levels below

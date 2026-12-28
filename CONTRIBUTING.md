@@ -7,7 +7,8 @@ Thank you for helping improve **Cerno**.
 1. [Rust (stable)](https://rustup.rs/)
 2. A C/C++ toolchain (Windows: Visual Studio Build Tools with the C++ workload)
 3. Optional: [ExifTool](https://exiftool.org/) on `PATH` for rating write tests (`winget install OliverBetz.ExifTool` on Windows; `apt install libimage-exiftool-perl` on Debian/Ubuntu)
-4. Optional HEIC: libheif via vcpkg on Windows, or `libheif-dev` (≥ 1.17) on Linux — see [HEIC](#heic)
+4. Linux: `libudev-dev` (gamepads; `apt install libudev-dev`)
+5. Optional HEIC: libheif via vcpkg on Windows, or `libheif-dev` (≥ 1.17) on Linux — see [HEIC](#heic)
 
 ## Getting started
 

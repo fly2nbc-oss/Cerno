@@ -36,6 +36,8 @@ pub struct Frame {
     pub image_size: [u32; 2],
     /// The display image (the loader's texture), decoded to fit the photo area.
     pub display_size: [u32; 2],
+    /// A video: fitting enlarges it to the area too, a photo stops at 100 %.
+    pub enlarge: bool,
     pub pixels_per_point: f32,
 }
 
@@ -44,11 +46,12 @@ impl Frame {
         vec2(self.image_size[0] as f32, self.image_size[1] as f32)
     }
 
-    /// Fits into the view, never enlarged beyond 100 %.
+    /// Fits into the view; a photo is never enlarged beyond 100 %, a video always fills it.
     pub fn fit_scale(&self) -> f32 {
         let area = self.area.size() * self.pixels_per_point;
         let size = self.size();
-        (area.x / size.x).min(area.y / size.y).min(1.0)
+        let fit = (area.x / size.x).min(area.y / size.y);
+        if self.enlarge { fit } else { fit.min(1.0) }
     }
 
     /// Whether the display image is the fitted photo, give or take the rounding of its size.
@@ -322,6 +325,7 @@ mod tests {
             area: Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 500.0)),
             image_size: [4000, 2000],
             display_size: [1000, 500],
+            enlarge: false,
             pixels_per_point: 1.0,
         }
     }
@@ -332,6 +336,7 @@ mod tests {
             area: Rect::from_min_size(pos2(0.0, 0.0), vec2(2048.0, 924.8)),
             image_size: [4000, 2256],
             display_size,
+            enlarge: false,
             pixels_per_point: 1.25,
         }
     }
@@ -453,6 +458,31 @@ mod tests {
             ..zoom
         };
         assert!(needs_full(&small, &zoom));
+    }
+
+    #[test]
+    fn a_small_video_fills_the_area_and_a_small_photo_does_not() {
+        let photo = Frame {
+            image_size: [400, 100],
+            display_size: [400, 100],
+            ..frame()
+        };
+        let rect = Zoom::default().image_rect(&photo);
+        assert_eq!(rect.size(), vec2(400.0, 100.0));
+        let video = Frame {
+            enlarge: true,
+            ..photo
+        };
+        let rect = Zoom::default().image_rect(&video);
+        assert_eq!(rect.size(), vec2(1000.0, 250.0));
+        assert_eq!(rect.center(), video.area.center());
+        assert!(!needs_full(&video, &Zoom::default()));
+        // A large one is drawn pixel for pixel as before.
+        let large = Frame {
+            enlarge: true,
+            ..frame()
+        };
+        assert_eq!(Zoom::default().image_rect(&large), large.area);
     }
 
     #[test]

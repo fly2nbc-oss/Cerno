@@ -27,7 +27,7 @@ CERNO_TEST_HEIC=<file.heic> cargo test --features heic -- --ignored --nocapture 
 ```
 
 - On Windows `cargo` lives in `%USERPROFILE%\.cargo\bin`.
-- `--features video` needs GStreamer. Windows: `pwsh packaging/windows/install-gstreamer.ps1` once (pinned MSVC build, per user), then set `PKG_CONFIG`, `PKG_CONFIG_PATH` – and `PATH` for `cargo test` – as its help text shows. Linux: `apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav`.
+- `--features video` needs GStreamer. Windows: `pwsh packaging/windows/install-gstreamer.ps1` once (pinned MSVC build, per user), then set `PKG_CONFIG`, `PKG_CONFIG_PATH` – and `PATH` for `cargo test` – as its help text shows. Linux (every build needs `libudev-dev`, for gamepads): `apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav`.
 - The release build puts `DirectML.dll` next to `target\release\cerno.exe`; a `heic` build also `heif.dll`, `libde265.dll` and `licenses/` (`build.rs`). Copy them along with the exe. `build.rs` also embeds `assets/icon.ico` and version info (`winresource`, needs the Windows SDK's `rc.exe`).
 - Unit tests live in-module (`#[cfg(test)]`); fixture `tests/fixtures/tiny.jpg`. `rating::tests::writes_stars_and_keeps_file_dates` is a real ExifTool round trip and **silently skips without ExifTool on `PATH`** – make sure it ran before trusting a write-path change.
 - `pwsh tools/measure_startup.ps1` / `tools/measure_exit.ps1` time start and exit (never on the live data folder).
@@ -102,7 +102,10 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **Edit tab** (CER-89, the user's decisions of 2026-12-20): the details panel's middle tab, *Values | Edit | Description* (`DetailsTab::Edit`, saved as `details_tab` = `edit`; no key of its own, `Ctrl+Tab` reaches it). It holds what acts on the photo shown – the rows that were the menu's *This photo* (`photo_items`, `edit_tab_content`) – drawn by the menu bar's `side_bar::show` (`Side::Right`, its own salt), so the same rules hold: clicks only, greyed out with the reason. A list from one of its rows opens left of it (`Placement::Before`).
 - **Cell sizes** of the grid and the scenes (`ui::grid::STEPS`; `viewer.grid_step` / `scene_step`, `Viewer::cell_step` = the view shown): each view keeps its own for the whole program (settings `grid_step` / `scene_step`, the user's decision of 2026-12-20), written only when it changed; `Ctrl` + wheel and the folder bar's three buttons set the one of the view shown.
 - **Folder tab** (CER-88, the user's decisions of 2026-12-19): the left bar has two tabs, *Folders | Menu* (`ui::folders::Tab`, saved as `side_bar_tab`; folders first since CER-89). The folder tab starts with *Open folder* (`Ctrl+O`, Lucide `folder-open`; drawn above the rows, never a row of the folder mode), then *Recently opened* (the start screen's list, gone ones greyed out) over the full tree of the computer's folders (`folders::Tree`: Windows drives, Linux home + `/`; hidden folders, `.originals` and links left out; subfolders read on a thread when unfolded), the open folder's path unfolded once per folder (`follow_open_folder`) and scrolled to – hidden folders on that path show all the same (`Tree::kept`); a deep tree indents less so every name keeps ~110 px. *Recently opened* holds still while the pointer is over the tab or the mode is on (R1). A click opens a folder, its chevron only unfolds it; while crop and straighten is open it opens nothing and says why. **Grid folder bar** (`F6` and `F7`, the user's choices of 2026-12-19 and 2026-12-20, `ui::folders::grid_bar`, `draw_grid_folders`): one fixed-height row over the grid and the scenes – one level up (`folder-up` icon, the parent's name), then the subfolders (`Tree::children`), those that don't fit behind *+n more* (shows the folder tab), and at the right end, in a fixed room, the three cell sizes (`BarClick::Size`, `Command::SetGridStep`; greyed out without photos); no bar for a collection; it also shows over a folder without photos (any view), over a drive without subfolders and over a grid or scenes the filter emptied; hints and pills stand below it (`bar_bottom`). No photo counts, no file management, no info-bar button (`F9` and *View ▸ Show folders*). `F9` / `F10` show the bar on that tab, again hide it; the info bar's button stays a plain switch. **Folder mode** (`Ctrl+F9`, `app/folders.rs`): like the filter mode – a painted frame on one row (`Spot`, kept by folder while the tree changes), `↑`/`↓`/`Home`/`End`, `→`/`←` unfold/fold or step in/out, `Enter` opens and ends, `Alt+↑` opens the parent and stays, `Esc` (a deletion countdown first) / `Ctrl+F9` end; the photo's keys rest; it and the filter mode end each other; the pill names the folder.
+- **Gamepad** (CER-93): a fixed mapping by the buttons' place – no remapping, no profiles, no pointer by stick. D-pad = arrows (held, it repeats), north / west / south = 5 / 3 / 1 stars, east = reject, left shoulder compare, right shoulder 100 %, Start `Ctrl+Z`, Select `Esc`; delete = left trigger held, then east – while the trigger is held no other button acts. The right trigger and the stick clicks are free; what the pad doesn't reach (menu, view switch, cards) is the owner's open decision. Marks move on (`Advance::Yes`; *Settings ▸ Gamepad: on after a mark*, `gamepad_advance`, on by default, apart from auto-advance). `crate::gamepad` has the buttons (`Buttons`, pure) and the reader's thread, `app/gamepad.rs` which command a button gives where (`Place`): it rests wherever the photo's keys do – cards, lists, crop, a text field, no focus – except Select, which ends the filter and folder mode, and the help, whose pages it turns. Its zoom looks at the face or sharpest spot (`split_eyes`, `focus`), as `Z` has the pointer. The help draws it (`ui/gamepad.rs`, third tab).
 - **Edit elsewhere** (`E`): programs the system registers (`external.rs`: Windows shell COM, Linux `.desktop`), choice remembered; goes through `allowed(Change::External)`, keeps the first original before starting; the photo is watched and reloaded after the program saves, restoring marks the program dropped (`app/external.rs`).
+- **Videos fit the photo area in both directions** (`viewer::Frame::enlarge`, the owner's decision of 2026-12-28): a small one is enlarged, playing and as its still picture; GStreamer and the frame helpers still never enlarge, the GPU does. Photos stop at 100 %.
+- **The pointer in full screen** (`F11`, CER-90, `app/pointer.rs`): hidden over the photo on entering and after 2 s of rest, back at a move, click or wheel; it stays over bars, the video bar, layers, crop and straighten, the grid and the scenes. No setting.
 - **Browse arrows** over the single photo while the pointer moves (`overlays::browse_arrows`), fading; single view only.
 - **Navigator** while zoomed in the single view (`ui/navigator.rs`): press/drag centres the view (`Zoom::centre_on`, clamped by `Zoom::reachable`).
 - **Split view** (`Alt+C`): the same photo whole (left, never zooms) and at 100 % (right, shared zoom), aimed at the largest face's eyes, else the sharpest spot (`overlay::sharpest_point`), else the middle; the frame on the whole side drags the 100 % side. Not for videos, not saved. Only stage 1 (no second window).
@@ -112,7 +115,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 - **Compare mode** (`C`): see *Compare mode and deletion*.
 - **Series** are time groups (≤ 2 s apart, same camera model), never collapsed. **Nothing is folded away** anywhere except the scene view.
 - **Show in Explorer** (`Command::Reveal`, `external::reveal`); no key.
-- **About Cerno** is the help's third tab; problems go to GitHub issue forms (link fills only `version` and `os`, never paths). No telemetry.
+- **About Cerno** is the help's last tab; problems go to GitHub issue forms (link fills only `version` and `os`, never paths). No telemetry.
 - **Update check**: **off until the user says yes** (one question card), then at most once a day – a try without an answer counts too (`update_tried_ms`): one GET to `/releases/latest`, reads only the redirect's `Location`, User-Agent `Cerno`. Nothing downloaded or installed (`update.rs`, `app/update.rs`).
 
 ### Filters
@@ -153,6 +156,7 @@ app/gate.rs          one action at a time (`blocked`, `allowed`, `menu_block`)
 app/exiftool.rs      ExifTool found / download / Models & data row / install command
 app/keys.rs          `read_keys` (pure), `KeyInput::commands`, `read_filter_keys`, `handle_keys`, the `Esc` chain
 app/filter_mode.rs   the filter mode (`Ctrl+F`)
+app/gamepad.rs       the gamepad: when its reader starts, a button's command by place, its zoom
 app/folders.rs       the left bar's tabs, the folder tab's tree and the folder mode (`Ctrl+F9`)
 app/command.rs       `Command` from keys, menu rows, clicks; `execute_all`, guarded `run` / `click`
 app/layer.rs         `Layer`: help, a list, or a card – at most one
@@ -171,6 +175,7 @@ app/camera_filter.rs camera box entries, Details' camera button
 app/unsaved.rs       marks not written: count, card, `retry_before`, `exit_step`
 app/pins.rs          marks in Cerno alone (`V`): toggle, undo, reload, clear
 app/selection.rs     the selection (`S`, `Ctrl`/`Shift` + click, CER-89): what the actions on many take
+app/pointer.rs       the resting mouse pointer in full screen (CER-90)
 app/resume.rs        where a folder was left (CER-84): `leave_folder`, `left_at`, `resume_index`, the switch
 app/rename.rs        renaming (`F2`, `Shift+F2`): the card's data, the job for the worker, `finish_rename`
 app/update.rs        update check from the app's side
@@ -192,7 +197,8 @@ ui/details.rs        side panel: values, file info, map links; tabs (values | ed
 ui/tabs.rs           tab strip
 ui/faces.rs          faces grid
 ui/description.rs    description tab: comment, keyword chips, suggestions, IIM length warnings
-ui/help.rs           help (shortcuts | tips | About) and start screen
+ui/help.rs           help (shortcuts | tips | gamepad | About) and start screen
+ui/gamepad.rs        the help's gamepad page: the drawing and its labels
 ui/palette.rs        list beside a menu row, over the photo or below a filter box; `bar_row`
 ui/side_bar.rs       menu bar and the details panel's Edit tab (clicks only)
 ui/folders.rs        the left bar's tab strip and the folder tab (recent folders, tree)
@@ -226,6 +232,7 @@ quicktime.rs         a QuickTime / MP4 file's duration, Apple's content identifi
 sidecar.rs           XMP sidecar paths
 video.rs             frame helpers (`cerno --frames`), protocol, timeouts, placeholder
 frames.rs            one frame through GStreamer (what a helper runs)
+gamepad.rs           the gamepad's buttons held, repeat, delete combination (pure); the `gilrs` thread
 playback/            playback (`engine.rs` with `video`, `stub.rs` without), `probe`, `configure_environment`, `self_test`
 metadata/            rating, label, comment, keywords, hierarchy, capture time, orientation, camera; IIM limits
 analysis/mod.rs      background analysis + ScoreBoard + taste trainer thread
@@ -395,6 +402,7 @@ Done: viewer, HEIC, index, analysis modules, culling features, model downloads, 
 - Modal help/list/cards: `handle_keys` returns early; they are `Order::Foreground` areas; card height is remembered from the last frame.
 - `with_maximized(true)` is unreliable on scaled Windows displays; only the command is used.
 - German layout: `Shift` with `+` / `−` reports `CloseBracket` / `Slash` (crop's `size_keys`).
+- **The gamepad's thread** starts 2 s after the first photo and is never joined. It wakes the window only for a button, never for a stick. On Windows `gilrs` polls every controller 125 times a second while it lives (and gets input only for the focused window), so the thread looks every 2 s whether there is one before it starts `gilrs`, and ends it with the last one. Tests feed events through `Reader::channel` (`Harness::plug_in_gamepad`); they never start `gilrs`.
 - The only `rfd` dialogs are the folder pickers and the program picker.
 - Icon: change `assets/icon-source.jpg` and regenerate with `tools/make_icon.py` – never edit `icon.png` / `icon.ico` by hand.
 

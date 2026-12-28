@@ -21,6 +21,7 @@ mod filelock;
 mod filetimes;
 mod folders;
 mod frames;
+mod gamepad;
 mod histogram;
 mod i18n;
 mod jpeg_info;

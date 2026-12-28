@@ -16,6 +16,7 @@ use super::layer::Layer;
 use super::{CernoApp, Parts, exiftool, keys};
 use crate::db::Db;
 use crate::filelock::FileLocks;
+use crate::gamepad as pad;
 use crate::metadata::Rating;
 use crate::rating::RatingWriter;
 use crate::ui::help::Page;
@@ -46,6 +47,12 @@ pub(super) struct Harness {
     dropped: Option<PathBuf>,
     /// The window's size in points: `SCREEN`, or a narrow one (`with_screen`).
     screen: [f32; 2],
+    /// The window reports full screen from the next frame on.
+    pub(super) fullscreen: bool,
+    /// The mouse pointer the last frame asked for.
+    pub(super) cursor: egui::CursorIcon,
+    /// The window has the keyboard focus.
+    pub(super) focused: bool,
 }
 
 fn no_writer(_: egui::Context, _: Arc<Db>, _: Arc<FileLocks>) -> RatingWriter {
@@ -83,6 +90,7 @@ impl Harness {
             remover: recorder,
             writer: no_writer,
             exiftool: exiftool::ExifToolSetup::found,
+            gamepad: |_| None,
         };
         let mut app = CernoApp::assemble(&ctx, parts, Instant::now());
         let dir = std::env::temp_dir().join(format!(
@@ -117,6 +125,9 @@ impl Harness {
             time: 0.0,
             dropped: None,
             screen: SCREEN,
+            fullscreen: false,
+            cursor: egui::CursorIcon::Default,
+            focused: true,
         }
     }
 
@@ -150,11 +161,18 @@ impl Harness {
                 vec2(self.screen[0], self.screen[1]),
             )),
             time: Some(self.time),
+            focused: self.focused,
             events,
             ..Default::default()
         };
         if let Some(path) = self.dropped.take() {
             raw.dropped_files.push(Arc::new(Dropped(path)));
+        }
+        if self.fullscreen {
+            raw.viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .fullscreen = Some(true);
         }
         if close {
             raw.viewports
@@ -167,6 +185,7 @@ impl Harness {
         let app = &mut self.app;
         let mut output = self.ctx.run_ui(raw, |ui| app.run_frame(ui));
         output.textures_delta.clear();
+        self.cursor = output.platform_output.cursor_icon;
         output
             .viewport_output
             .remove(&egui::ViewportId::ROOT)
@@ -207,6 +226,36 @@ impl Harness {
     /// One key with these modifiers, pressed and released in one frame.
     pub(super) fn press(&mut self, key: Key, modifiers: Modifiers) {
         self.frame(presses(&[(key, modifiers)]));
+    }
+
+    /// Plugs a gamepad in: what is sent arrives in the next frame, as from the reader's thread.
+    pub(super) fn plug_in_gamepad(&mut self) -> std::sync::mpsc::Sender<pad::Event> {
+        let (tx, reader) = pad::Reader::channel();
+        // The real start, due 2 s after the first photo, would put its own in the place.
+        self.app.gamepad.started = true;
+        self.app.gamepad.reader = Some(reader);
+        tx.send(pad::Event::Connected(0)).expect("a reader");
+        self.frame(Vec::new());
+        tx
+    }
+
+    /// One frame with these gamepad buttons going down (`true`) or up. They come a second from
+    /// now: after the moment in which a window that got the focus back takes none.
+    pub(super) fn gamepad(
+        &mut self,
+        tx: &std::sync::mpsc::Sender<pad::Event>,
+        buttons: &[(pad::Button, bool)],
+    ) {
+        for &(button, pressed) in buttons {
+            tx.send(pad::Event::Button {
+                pad: 0,
+                button,
+                pressed,
+                at: Instant::now() + std::time::Duration::from_secs(1),
+            })
+            .expect("a reader");
+        }
+        self.frame(Vec::new());
     }
 
     /// The current photo's mark as the app shows it (the session's, before the writer).
@@ -309,6 +358,325 @@ mod tests {
         assert_eq!(h.rating_of(0), None);
         assert_eq!(h.app.bars.details, details);
         assert_eq!(h.layer(), "models");
+    }
+
+    /// The gamepad (CER-93): a mark goes on to the next photo, once per press; the switch keeps
+    /// it on the photo, and there rejecting toggles.
+    #[test]
+    fn a_gamepads_marks_move_on() {
+        use pad::Button::{East, North, Right, South, Start, West};
+        let mut h = Harness::new(6);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.gamepad(&tx, &[(North, true)]);
+        h.gamepad(&tx, &[]);
+        assert_eq!(h.app.current, 1, "held: once");
+        h.gamepad(&tx, &[(North, false), (West, true), (West, false)]);
+        h.gamepad(&tx, &[(South, true), (South, false)]);
+        h.gamepad(&tx, &[(East, true), (East, false)]);
+        assert_eq!(h.app.current, 4);
+        assert_eq!(h.rating_of(0), Some(Rating::Stars(5)));
+        assert_eq!(h.rating_of(1), Some(Rating::Stars(3)));
+        assert_eq!(h.rating_of(2), Some(Rating::Stars(1)));
+        assert_eq!(h.rating_of(3), Some(Rating::Rejected));
+        assert_eq!(h.rating_of(4), None);
+
+        // Start is `Ctrl+Z`: back to the photo, its mark gone.
+        h.gamepad(&tx, &[(Start, true), (Start, false)]);
+        assert_eq!((h.app.current, h.rating_of(3)), (3, Some(Rating::Unrated)));
+
+        h.app
+            .run(&h.ctx.clone(), Command::GamepadAdvance, Source::Menu, &[]);
+        assert_eq!(h.app.db.setting("gamepad_advance").as_deref(), Some("0"));
+        h.gamepad(&tx, &[(East, true), (East, false)]);
+        assert_eq!((h.app.current, h.rating_of(3)), (3, Some(Rating::Rejected)));
+        h.gamepad(&tx, &[(East, true), (East, false)]);
+        assert_eq!((h.app.current, h.rating_of(3)), (3, Some(Rating::Unrated)));
+        h.gamepad(&tx, &[(Right, true), (Right, false)]);
+        assert_eq!(h.app.current, 4);
+    }
+
+    /// Only the left trigger and then the reject button delete – with the countdown, which
+    /// *View* (`Esc`) or Start end; the trigger alone does nothing, and with it no other button
+    /// does.
+    #[test]
+    fn a_gamepad_deletes_with_two_buttons_only() {
+        use pad::Button::{East, LeftTrigger, North, Select, Start};
+        let mut h = Harness::new(4);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.gamepad(&tx, &[(LeftTrigger, true)]);
+        h.gamepad(&tx, &[(North, true), (North, false)]);
+        assert_eq!((h.app.view.len(), h.app.current), (4, 0));
+        for back in [Select, Start] {
+            h.gamepad(&tx, &[(LeftTrigger, true)]);
+            h.gamepad(&tx, &[(East, true)]);
+            h.gamepad(&tx, &[]);
+            assert_eq!(h.app.view.len(), 3, "one photo, held or not");
+            assert!(h.app.deletions.countdown(Instant::now()).is_some());
+            h.gamepad(&tx, &[(East, false), (LeftTrigger, false)]);
+            h.gamepad(&tx, &[(back, true), (back, false)]);
+            assert_eq!(h.app.view.len(), 4, "{back:?} brings it back");
+        }
+        assert!((0..4).all(|i| h.rating_of(i).is_none()), "no mark was set");
+        // The reject button first: a rejection, no deletion.
+        h.gamepad(&tx, &[(East, true), (LeftTrigger, true)]);
+        assert_eq!(h.app.view.len(), 4);
+        assert!(h.app.deletions.countdown(Instant::now()).is_none());
+    }
+
+    /// Without the focus the gamepad belongs to another program: nothing happens, then or
+    /// later, and nothing is held when the focus comes back.
+    #[test]
+    fn a_gamepad_rests_without_the_focus() {
+        use pad::Button::{East, LeftTrigger, North, Right};
+        let mut h = Harness::new(4);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.gamepad(&tx, &[(LeftTrigger, true)]);
+        h.focused = false;
+        h.gamepad(&tx, &[(North, true), (Right, true)]);
+        h.focused = true;
+        h.settle();
+        assert_eq!((h.app.current, h.rating_of(0)), (0, None));
+        // The trigger is no longer held: the button acts alone.
+        h.gamepad(&tx, &[(East, true)]);
+        assert_eq!(h.app.view.len(), 4);
+        assert_eq!(h.rating_of(0), Some(Rating::Rejected));
+
+        // The press that brought the focus back – right after it – is not for the photo.
+        h.focused = false;
+        h.settle();
+        h.focused = true;
+        tx.send(pad::Event::Button {
+            pad: 0,
+            button: North,
+            pressed: true,
+            at: Instant::now(),
+        })
+        .expect("a reader");
+        h.settle();
+        assert_eq!((h.app.current, h.rating_of(1)), (1, None));
+    }
+
+    /// Buttons pressed while the window stood still (a folder dialog) are not made up for.
+    #[test]
+    fn old_presses_are_dropped() {
+        let mut h = Harness::new(3);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        let Some(at) = Instant::now().checked_sub(std::time::Duration::from_secs(5)) else {
+            return;
+        };
+        for button in [pad::Button::North, pad::Button::Right] {
+            tx.send(pad::Event::Button {
+                pad: 0,
+                button,
+                pressed: true,
+                at,
+            })
+            .expect("a reader");
+        }
+        h.settle();
+        assert_eq!((h.app.current, h.rating_of(0)), (0, None));
+    }
+
+    /// A card, a list, a text field, crop and straighten and the filter mode keep the photo's
+    /// buttons out, and a press made meanwhile doesn't act afterwards.
+    #[test]
+    fn a_gamepad_rests_where_the_photos_keys_do() {
+        use pad::Button::{East, LeftShoulder, LeftTrigger, North, Right, Select};
+        let every = [
+            (North, true),
+            (North, false),
+            (Right, true),
+            (Right, false),
+            (LeftShoulder, true),
+            (LeftShoulder, false),
+            (LeftTrigger, true),
+            (East, true),
+            (East, false),
+            (LeftTrigger, false),
+        ];
+        type Open = fn(&mut Harness);
+        let opens: [(&str, Open, Open); 5] = [
+            (
+                "card",
+                |h| h.app.layer = Layer::Models,
+                |h| h.app.layer = Layer::None,
+            ),
+            (
+                "list",
+                |h| h.app.open_language_list(),
+                |h| h.app.layer = Layer::None,
+            ),
+            (
+                "crop",
+                |h| {
+                    let path = h.app.view.first().cloned().expect("a photo");
+                    h.app.edits.session = Some(EditSession::editing(path));
+                },
+                |h| h.app.edits.session = None,
+            ),
+            (
+                "filter mode",
+                |h| h.app.toggle_filter_mode(),
+                |h| h.app.toggle_filter_mode(),
+            ),
+            (
+                "text field",
+                |h| {
+                    h.ctx
+                        .memory_mut(|m| m.request_focus(egui::Id::unique("a field")));
+                },
+                |h| {
+                    h.ctx
+                        .memory_mut(|m| m.surrender_focus(egui::Id::unique("a field")));
+                },
+            ),
+        ];
+        for (what, open, close) in opens {
+            let mut h = Harness::new(3);
+            h.settle();
+            let tx = h.plug_in_gamepad();
+            open(&mut h);
+            h.gamepad(&tx, &every);
+            close(&mut h);
+            h.settle();
+            assert_eq!(h.app.current, 0, "{what}");
+            assert_eq!(h.app.view.len(), 3, "{what}");
+            assert_eq!(h.rating_of(0), None, "{what}");
+            assert!(h.app.viewer.pinned.is_none(), "{what}");
+        }
+
+        // *View* ends the filter mode, as `Esc` does; the next press is the photo's.
+        let mut h = Harness::new(3);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.app.toggle_filter_mode();
+        h.gamepad(&tx, &[(Select, true), (Select, false)]);
+        assert!(!h.app.filter_mode.is_on());
+        h.gamepad(&tx, &[(Right, true), (Right, false)]);
+        assert_eq!(h.app.current, 1);
+    }
+
+    /// The help's pages turn with the D-pad and close with *View*; marks rest.
+    #[test]
+    fn a_gamepad_turns_the_helps_pages() {
+        use pad::Button::{Left, North, Right, Select};
+        let mut h = Harness::new(3);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.app.open_help();
+        h.gamepad(&tx, &[(Right, true), (Right, false)]);
+        h.gamepad(&tx, &[(Right, true), (Right, false)]);
+        assert_eq!(h.help_page(), Some(Page::Gamepad));
+        h.settle();
+        h.gamepad(&tx, &[(Left, true), (Left, false), (North, true)]);
+        assert_eq!(h.help_page(), Some(Page::Tips));
+        h.gamepad(&tx, &[(Select, true), (Select, false)]);
+        assert_eq!(h.layer(), "none");
+        assert_eq!((h.app.current, h.rating_of(0)), (0, None));
+    }
+
+    /// In the grid the D-pad goes by rows too, a shoulder button compares, *View* ends one thing
+    /// at a time; over the faces grid the D-pad browses.
+    #[test]
+    fn a_gamepad_goes_through_the_views() {
+        use pad::Button::{Down, LeftShoulder, Right, Select, Up};
+        let mut h = Harness::new(40);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.gamepad(&tx, &[(Down, true), (Down, false)]);
+        assert_eq!(h.app.current, 0, "one photo has no rows");
+        h.press(Key::F6, NONE);
+        h.settle();
+        let columns = h.app.viewer.grid_columns;
+        h.gamepad(&tx, &[(Down, true), (Down, false)]);
+        assert!(columns > 1);
+        assert_eq!(h.app.current, columns);
+        h.gamepad(&tx, &[(Up, true), (Up, false)]);
+        assert_eq!(h.app.current, 0);
+        h.gamepad(&tx, &[(LeftShoulder, true), (LeftShoulder, false)]);
+        assert!(h.app.viewer.pinned.is_some() && !h.app.viewer.grid);
+        h.gamepad(&tx, &[(Select, true), (Select, false)]);
+        assert!(h.app.viewer.pinned.is_none());
+
+        h.app.viewer.faces.grid_open = true;
+        let at = h.app.current;
+        h.gamepad(&tx, &[(Right, true), (Right, false)]);
+        assert_eq!(h.app.current, at + 1);
+        h.gamepad(&tx, &[(Select, true), (Select, false)]);
+        assert!(!h.app.viewer.faces.grid_open);
+    }
+
+    /// The first gamepad ever says so once; the settings' switch is greyed out without one.
+    #[test]
+    fn the_first_gamepad_is_announced_once() {
+        let mut h = Harness::new(2);
+        h.settle();
+        let row = |h: &Harness| {
+            h.app
+                .side_bar_content()
+                .sections
+                .into_iter()
+                .flat_map(|section| section.items)
+                .find_map(|item| match item {
+                    crate::ui::side_bar::Item::Row(row)
+                        if row.action == Command::GamepadAdvance =>
+                    {
+                        Some(row)
+                    }
+                    _ => None,
+                })
+                .expect("the row is always there")
+        };
+        assert!(row(&h).disabled.is_some());
+        h.app.notice = None;
+        // Under a card the hint waits: nobody would read it there.
+        h.app.layer = Layer::Models;
+        let tx = h.plug_in_gamepad();
+        h.settle();
+        assert_eq!(h.app.notice_on_screen(), None);
+        h.app.layer = Layer::None;
+        h.settle();
+        let t = crate::i18n::t();
+        assert_eq!(h.app.notice_on_screen(), Some(t.pad_found));
+        assert!(row(&h).disabled.is_none());
+        h.app.notice = None;
+        tx.send(pad::Event::Disconnected(0)).expect("a reader");
+        h.settle();
+        assert!(row(&h).disabled.is_some());
+        tx.send(pad::Event::Connected(0)).expect("a reader");
+        h.settle();
+        assert_eq!(h.app.notice_on_screen(), None, "once");
+        // The reader's thread is gone: so is the gamepad.
+        drop(tx);
+        h.settle();
+        assert!(row(&h).disabled.is_some());
+    }
+
+    /// The gamepad's zoom looks at the photo's sharpest spot (or its faces), not at a pointer it
+    /// doesn't have, and the same button shows the whole photo again.
+    #[test]
+    fn a_gamepad_zooms_and_back() {
+        use pad::Button::RightShoulder;
+        let mut h = Harness::new(2);
+        h.settle();
+        let tx = h.plug_in_gamepad();
+        h.gamepad(&tx, &[(RightShoulder, true), (RightShoulder, false)]);
+        // The photo is decoded on a thread.
+        for _ in 0..500 {
+            if h.app.viewer.zoom.is_zoomed() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.frame(Vec::new());
+        }
+        assert!(h.app.viewer.zoom.is_zoomed());
+        h.gamepad(&tx, &[(RightShoulder, true), (RightShoulder, false)]);
+        h.settle();
+        assert!(!h.app.viewer.zoom.is_zoomed());
     }
 
     /// `F8` closes the faces grid before anything else reads the frame's keys.

@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Cull with a gamepad** – one on USB or Bluetooth is recognised by itself, also when it is plugged in later. The D-pad goes through the photos (and the grid's rows), the four buttons give 5, 3 or 1 star or reject and move on to the next photo, the shoulder buttons compare and zoom to 100 % at the face or sharpest spot, *Menu* / *Options* undoes and *View* / *Share* goes back like `Esc`. Deleting takes two buttons – the left trigger held, then the reject button – and the usual 5 seconds. The help (`F1`) shows the buttons on a page of its own; *Settings ▸ Gamepad: on after a mark* keeps marks on the photo. The gamepad rests while a card is open, while you type and while another window is in front.
+- **The mouse pointer leaves the photo in full screen** – on `F11` it disappears over the photo and comes back at the first move, click or turn of the wheel; after resting for two seconds it goes again. Over a bar, the video controls, a card, the grid and the scenes it stays (CER-90).
+
+### Changed
+
+- **Videos always fill the window** – a video smaller than the photo area is enlarged to fit it, playing and as a still picture; photos still stop at 100 %.
+
 ## [1.21.0] – 2026-12-21
 
 ### Changed

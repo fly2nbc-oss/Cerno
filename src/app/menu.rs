@@ -674,6 +674,13 @@ impl CernoApp {
                 Row::new(Command::AutoAdvance, t.cmd_auto_advance, None)
                     .toggle(self.marks.auto_advance),
             ),
+            // Beside the switch for the keys; there is nothing to switch without a gamepad.
+            Item::Row(
+                Row::new(Command::GamepadAdvance, t.cmd_pad_advance, None)
+                    .toggle(self.gamepad.advance)
+                    .hint(t.pad_advance_hint)
+                    .disabled((!self.gamepad.is_connected()).then_some(t.pad_none)),
+            ),
             Item::Row(
                 Row::new(
                     Command::Subfolders,

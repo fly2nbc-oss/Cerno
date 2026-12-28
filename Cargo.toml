@@ -30,6 +30,9 @@ eframe = "0.37.0"
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 env_logger = "0.11.11"
 fast_image_resize = "6.1.0"
+# Gamepads (CER-93): Windows Gaming Input, on Linux udev and evdev. Its events, not its force
+# feedback; it brings SDL's list of controller mappings (zlib licence) into the binary.
+gilrs = "0.11.2"
 gstreamer = { version = "0.25.4", optional = true }
 gstreamer-app = { version = "0.25.2", optional = true }
 gstreamer-pbutils = { version = "0.25.4", optional = true }
@@ -65,8 +68,9 @@ zune-jpeg = "0.5.15"
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["directml"] }
 # The programs Windows offers for a file type ("Open with"), for editing a photo elsewhere.
 # The same version wgpu already brings in. `Win32_System_Time`: a file date in local time.
+# `Gaming_Input`: whether a game controller is there at all, before `gilrs` starts (`gamepad`).
 # `Win32_Storage_FileSystem`: a file's attributes without opening it (online-only files, `cloud`).
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows = { version = "0.62.2", features = ["Foundation_Collections", "Gaming_Input", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The helpers (ExifTool, the video frame helper) get the parent-death signal: they end with
@@ -115,8 +119,8 @@ custom-language-file = { German = "packaging/windows/German.nsh", Italian = "pac
 appdata-paths = ['$LOCALAPPDATA\$PRODUCTNAME\data']
 
 # Linux .deb via cargo-deb (`--no-build` packs the HEIC + video release binary CI built).
-# `$auto` adds the linked libraries (glibc, libstdc++, libheif1, GStreamer's core and base
-# libraries) with their versions. The rest is loaded at run time with dlopen: HEVC decoding
+# `$auto` adds the linked libraries (glibc, libstdc++, libudev1 for gamepads, libheif1,
+# GStreamer's core and base libraries) with their versions. The rest is loaded at run time with dlopen: HEVC decoding
 # is a libheif plugin (Ubuntu 24.04 only suggests it), windowing and graphics come from
 # winit and wgpu, the system fonts egui falls back to through fontconfig, and video playback
 # needs GStreamer's plugins – containers and audio in base/good, the H.264/H.265 parsers in

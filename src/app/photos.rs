@@ -512,7 +512,10 @@ impl CernoApp {
 
     pub(super) fn frame_of(&self, ctx: &egui::Context, slot: &Slot) -> Option<viewer::Frame> {
         match self.loader.get(slot.index) {
-            Lookup::Ready(image) => Some(frame_for(slot.area, &image, ctx.pixels_per_point())),
+            Lookup::Ready(image) => Some(viewer::Frame {
+                enlarge: self.slot_is_video(slot),
+                ..frame_for(slot.area, &image, ctx.pixels_per_point())
+            }),
             _ => None,
         }
     }
@@ -708,7 +711,11 @@ impl CernoApp {
     /// One loaded photo: its pointer input (unless a menu or card is open over it), the
     /// pixels, then the edit overlay or the compare labels.
     fn draw_photo(&mut self, ui: &egui::Ui, slot: &Slot, image: &LoadedImage) {
-        let frame = frame_for(slot.area, image, ui.ctx().pixels_per_point());
+        let is_video = self.slot_is_video(slot);
+        let frame = viewer::Frame {
+            enlarge: is_video,
+            ..frame_for(slot.area, image, ui.ctx().pixels_per_point())
+        };
         // The split view's 100 % side waits until it knows where to look.
         if slot.side == Side::Detail && !self.aim_split(ui.ctx(), &frame, image) {
             overlays::centred_message(ui, slot.area, i18n::t().loading, tokens::MUTED);
@@ -716,7 +723,6 @@ impl CernoApp {
         }
         let covered = self.layer.is_open() || self.modal_open();
         let editing = self.edits.session.is_some();
-        let is_video = self.slot_is_video(slot);
         // The whole photo of the split view is never zoomed.
         let zoom = if slot.zooms() {
             self.viewer.zoom
@@ -867,6 +873,7 @@ fn frame_for(area: Rect, image: &LoadedImage, pixels_per_point: f32) -> viewer::
         area,
         image_size: image.original_size,
         display_size: [w as u32, h as u32],
+        enlarge: false,
         pixels_per_point,
     }
 }

@@ -612,6 +612,11 @@ pub struct Texts {
     pub cmd_reject: &'static str,
     pub cmd_delete_rejected: fn(usize) -> String,
     pub cmd_auto_advance: &'static str,
+    /// The gamepad (CER-93): *Settings*' switch, why it is greyed out, the first one's hint.
+    pub cmd_pad_advance: &'static str,
+    pub pad_advance_hint: &'static str,
+    pub pad_none: &'static str,
+    pub pad_found: &'static str,
     pub cmd_subfolders: &'static str,
     /// Hint after `Ctrl+U` (or the menu) turned subfolders on.
     pub subfolders_on: &'static str,
@@ -978,11 +983,21 @@ pub struct Texts {
     pub help_intro: &'static str,
     pub help_drop: &'static str,
     pub help_close: &'static str,
-    /// The help page's two tabs.
+    /// The help page's tabs.
     pub help_tab_keys: &'static str,
     pub help_tab_tips: &'static str,
     pub help_pages_hint: &'static str,
     pub help_tab_about: &'static str,
+    /// The help's gamepad page: its drawing's labels and what is said below it.
+    pub help_tab_pad: &'static str,
+    pub pad_intro: &'static str,
+    pub pad_browse: &'static str,
+    pub pad_rows: &'static str,
+    pub pad_zoom: &'static str,
+    pub pad_undo: &'static str,
+    pub pad_back: &'static str,
+    pub pad_delete: &'static str,
+    pub pad_notes: [&'static str; 3],
     pub about_intro: &'static str,
     pub about_version: &'static str,
     pub about_license: &'static str,

@@ -38,13 +38,15 @@ pub(super) enum Advance {
     No,
 }
 
-/// Where a command comes from. Keys and the menu bar let the grid step aside for what needs the
-/// photo; the zoom keys act on the photo under the pointer, the menu's zoom on the current one.
+/// Where a command comes from. Keys, the gamepad and the menu bar let the grid step aside for what needs the
+/// photo; the zoom keys act on the photo under the pointer, the menu's zoom on the current one, the
+/// gamepad's on its face or sharpest spot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Source {
     Keys,
     Menu,
     Mouse,
+    Gamepad,
 }
 
 /// The zoom keys of one frame (in the grid `+`/`−` size the cells instead).
@@ -126,6 +128,8 @@ pub(super) enum Command {
     /// The start screen: a folder opened lately, by its place (a click or `1`–`8`, CER-76).
     OpenRecent(usize),
     AutoAdvance,
+    /// *Settings*: a mark given with the gamepad moves on (CER-93).
+    GamepadAdvance,
 
     /// `Del`: the photo shown, or the selected photos shown while there are any.
     DeleteCurrent,
@@ -293,6 +297,7 @@ impl CernoApp {
             Source::Keys => "key",
             Source::Menu => "menu command",
             Source::Mouse => "click",
+            Source::Gamepad => "gamepad button",
         };
         self.guarded(ctx, what, |app| {
             app.execute_all(ctx, &[command], source, frames);
@@ -416,6 +421,7 @@ impl CernoApp {
                 self.marks.auto_advance = !self.marks.auto_advance;
                 self.db.put_flag("auto_advance", self.marks.auto_advance);
             }
+            Command::GamepadAdvance => self.toggle_gamepad_advance(),
             Command::DeleteCurrent => self.delete_current(ctx),
             Command::DeletePhoto => self.delete_photo(ctx),
             // Crop and straighten needs the photo alone: the four-up view and the split view end
@@ -456,6 +462,7 @@ impl CernoApp {
             Command::Split => self.toggle_split(),
             Command::KeepLeft { next } => self.keep_left(ctx, next),
             Command::KeepRight { next } => self.keep_right(ctx, next),
+            Command::Zoom(_) if source == Source::Gamepad => self.gamepad_zoom(ctx),
             Command::Zoom(keys) => self.zoom_keys(ctx, keys, source, frames, run),
             Command::NextOverlay => self.set_overlay(self.viewer.overlay.next()),
             Command::SetOverlay(mode) => self.set_overlay(mode),

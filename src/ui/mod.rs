@@ -10,6 +10,7 @@ pub mod faces;
 pub mod filmstrip;
 pub mod filter_bar;
 pub mod folders;
+pub mod gamepad;
 pub mod grid;
 pub mod help;
 pub mod icons;

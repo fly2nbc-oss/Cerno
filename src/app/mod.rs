@@ -9,6 +9,7 @@
 //! - `gate`: one action at a time on a photo
 //! - `exiftool`: ExifTool – found or not, its download, the offer
 //! - `keys`: the keyboard
+//! - `gamepad`: the gamepad's buttons
 //! - `filter_mode`: the filter bar from the keyboard (`Ctrl+F`)
 //! - `photos`: the photo area, compare mode, mouse zoom and pan
 //! - `frame`: the layout and the bars around the photo
@@ -35,6 +36,7 @@ mod filter_aside;
 mod filter_mode;
 mod folders;
 mod frame;
+mod gamepad;
 mod gate;
 mod index_care;
 mod keys;
@@ -48,6 +50,7 @@ mod pairs;
 mod panels;
 mod photos;
 mod pins;
+mod pointer;
 mod rename;
 mod resume;
 mod scenes;
@@ -177,6 +180,10 @@ pub struct CernoApp {
     edits: editing::Edits,
     /// The video playing in the single view, its volume, the details panel's probe.
     videos: video::Videos,
+    /// The resting mouse pointer in full screen (CER-90).
+    pointer: pointer::Pointer,
+    /// The gamepad: its reader, the buttons held, its setting (CER-93).
+    gamepad: gamepad::Gamepad,
 }
 
 /// The start, for the start-up log lines; ExifTool, the system's programs and the update check
@@ -192,8 +199,8 @@ struct Startup {
     step: Option<(usize, Instant)>,
 }
 
-/// What `assemble` takes from outside: the index and the parts that write or delete files or
-/// look for ExifTool – the tests pass harmless ones (`harness`).
+/// What `assemble` takes from outside: the index and the parts that write or delete files,
+/// look for ExifTool or read a gamepad – the tests pass harmless ones (`harness`).
 struct Parts {
     db: Arc<Db>,
     /// The index could not be opened (`db` is then in memory).
@@ -201,6 +208,7 @@ struct Parts {
     remover: deletion::Remover,
     writer: fn(egui::Context, Arc<Db>, Arc<FileLocks>) -> RatingWriter,
     exiftool: fn() -> exiftool::ExifToolSetup,
+    gamepad: gamepad::Start,
 }
 
 impl CernoApp {
@@ -231,6 +239,7 @@ impl CernoApp {
             remover: deletion::set_aside,
             writer: RatingWriter::new,
             exiftool: exiftool::ExifToolSetup::new,
+            gamepad: crate::gamepad::Reader::start,
         };
         let mut app = Self::assemble(&ctx, parts, started);
         if let Some(path) = start_path {
@@ -249,6 +258,7 @@ impl CernoApp {
             remover,
             writer,
             exiftool,
+            gamepad,
         } = parts;
         let updates = update::Updates::new(&db);
         let pins = pins::load(&db);
@@ -288,6 +298,7 @@ impl CernoApp {
         let external = external::External::restore(&db);
         let videos = video::Videos::restore(&db);
         let target = target::Target::restore(&db);
+        let gamepad = gamepad::Gamepad::restore(&db, gamepad);
 
         Self {
             loader: Loader::new(
@@ -352,6 +363,8 @@ impl CernoApp {
             external,
             edits: editing::Edits::default(),
             videos,
+            pointer: pointer::Pointer::default(),
+            gamepad,
         }
     }
 
@@ -381,6 +394,7 @@ impl CernoApp {
         self.poll_exiftool(ctx);
         self.poll_editors(ctx);
         self.poll_updates(ctx);
+        self.poll_gamepad(ctx);
         self.poll_unsaved(ctx);
         self.poll_index_care(ctx);
         self.watch_cloud();
@@ -441,7 +455,9 @@ impl CernoApp {
                 .collect()
         };
         self.apply_face_zoom(&frames);
+        self.aim_gamepad_zoom(&ctx, &frames);
         self.guarded(&ctx, "key", |app| app.handle_keys(&ctx, &frames));
+        self.handle_gamepad(&ctx, &frames);
         self.sync_scene_order(&ctx);
         self.update_video(&ctx);
         // A key may have opened an online-only photo: its hint in this frame.
@@ -476,6 +492,7 @@ impl CernoApp {
         };
         self.draw_language_flash(&ctx, flash);
         overlays::drop_hint(ui, window);
+        self.hide_resting_pointer(&ctx, self.uncovered(layout.area));
     }
 }
 
