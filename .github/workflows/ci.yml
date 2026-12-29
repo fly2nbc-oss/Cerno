@@ -393,7 +393,10 @@ jobs:
       - name: cargo-deb
         run: cargo install cargo-deb --version 3.8.0 --locked
       - name: Build (release, HEIC, video)
-        run: cargo build --release --locked --features heic,video
+        run: |
+          quick=()
+          if [ "$GITHUB_REF_TYPE" != tag ]; then quick=(--config profile.release.package.cerno.opt-level=1); fi
+          cargo build --release --locked --features heic,video "${quick[@]}"
       # Also writes the AppImage's .zsync (zsyncmake from `zsync`) and runs its `--version`.
       - name: Package
         run: packaging/linux/build.sh
