@@ -336,10 +336,13 @@ jobs:
         run: |
           $env:PKG_CONFIG = "$env:GSTREAMER_ROOT\bin\pkg-config.exe"
           $env:PKG_CONFIG_PATH = "$env:GSTREAMER_ROOT\lib\pkgconfig"
-          cargo build --release --locked --features heic,video
+          # Cerno's own code is the slowest part of this job, and only a tag's exe is for users.
+          $quick = @(if ($env:GITHUB_REF_TYPE -ne "tag") { "--config", "profile.release.package.cerno.opt-level=1" })
+          cargo build --release --locked --features heic,video @quick
           if ($LASTEXITCODE) { exit 1 }
       - name: Package
-        run: ./packaging/windows/build.ps1
+        # A tag's installer is packed with LZMA, any other with zlib (bigger, but quick).
+        run: ./packaging/windows/build.ps1 -QuickInstaller:($env:GITHUB_REF_TYPE -ne "tag")
       - name: Install, start and uninstall
         run: >
           ./packaging/windows/test-installer.ps1

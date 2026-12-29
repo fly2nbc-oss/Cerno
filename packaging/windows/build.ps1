@@ -30,6 +30,9 @@ param(
     [string]$CrtDir,
     # Only the folder and the zip, no installer.
     [switch]$NoInstaller,
+    # zlib instead of LZMA: a bigger installer in a fraction of the time, for CI runs that
+    # only test it. Never for a release.
+    [switch]$QuickInstaller,
     # GStreamer's MSVC folder (install-gstreamer.ps1).
     [string]$GStreamer = $(if ($env:GSTREAMER_ROOT) { $env:GSTREAMER_ROOT } else {
         "$env:LOCALAPPDATA\Programs\gstreamer\1.0\msvc_x86_64" })
@@ -246,7 +249,20 @@ $zipping = Start-ThreadJob {
 }
 if (-not $NoInstaller) {
     # Folder, resources, icon and languages are configured in Cargo.toml.
-    cargo packager --release --formats nsis
+    if ($QuickInstaller) {
+        # Cargo.toml's configuration with one more key. A configuration from the command line
+        # isn't filled up from the package, so name, version and binary are named here.
+        $package = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json -AsHashtable).packages[0]
+        $config = $package.metadata.packager
+        $config.name = $package.name
+        $config.version = $version
+        $config.description = $package.description
+        $config.binaries = @(@{ path = "cerno"; main = $true })
+        $config.nsis.compression = "zlib"
+        cargo packager --release --formats nsis --config (ConvertTo-Json -Compress -Depth 10 $config)
+    } else {
+        cargo packager --release --formats nsis
+    }
     if ($LASTEXITCODE) { throw "cargo packager failed" }
 }
 Receive-Job $zipping -Wait -AutoRemoveJob
