@@ -636,7 +636,7 @@ fn cosine(a: &[f32], b: &[f32]) -> Option<f32> {
         bb += y * y;
     }
     let norms = (aa * bb).sqrt();
-    (norms > f32::EPSILON).then(|| dot / norms)
+    (norms > f32::EPSILON).then_some(dot / norms)
 }
 
 fn remember_embedding(shared: &Shared, path: &Path, embedding: Option<&[f32]>) {
