@@ -1552,6 +1552,11 @@ mod tests {
         panic!("not done");
     }
 
+    /// Until the photos' shapes are known (on a thread) the grid takes no change.
+    fn looked_at(h: &mut Harness) {
+        wait(h, |h| card(h).looked);
+    }
+
     #[test]
     fn t_opens_the_card_and_enter_runs_the_show_without_music() {
         let mut h = Harness::new(5);
@@ -1610,6 +1615,7 @@ mod tests {
         let mut h = Harness::new(4);
         h.press(Key::X, Modifiers::NONE);
         h.press(Key::T, Modifiers::NONE);
+        looked_at(&mut h);
         h.settle();
         assert_eq!(card(&h).plan.left_out, vec![(0, LeftOut::Rejected)]);
         // In the grid a click puts it in; the others stay as they are.
@@ -1627,6 +1633,7 @@ mod tests {
         // It is still chosen when the card opens again, and `Shift` takes all up to a click.
         h.press(Key::Escape, Modifiers::NONE);
         h.press(Key::T, Modifiers::NONE);
+        looked_at(&mut h);
         h.settle();
         assert_eq!(card(&h).plan.left_out, vec![(1, LeftOut::ByHand)]);
         h.press(Key::L, Modifiers::NONE);
@@ -1663,6 +1670,7 @@ mod tests {
 
         h.press(Key::A, Modifiers::COMMAND);
         h.press(Key::T, Modifiers::NONE);
+        looked_at(&mut h);
         h.settle();
         assert_eq!(card(&h).from, From::Selection);
         assert_eq!(card(&h).plan.photos(), 4, "a selection comes whole");
