@@ -35,6 +35,12 @@ pub fn tools_dir() -> Result<PathBuf> {
 pub fn database_path() -> Result<PathBuf> {
     Ok(data_dir()?.join("cerno.db"))
 }
+
+/// Where Cerno's own pieces for the photo show are written ([`crate::show::builtin`]).
+pub fn own_music_dir() -> Result<PathBuf> {
+    Ok(data_dir()?.join("music"))
+}
+
 /// The user's music folder: where the photo show's folder picker starts.
 pub fn music_dir() -> Option<PathBuf> {
     directories::UserDirs::new()?

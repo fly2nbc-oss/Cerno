@@ -6,8 +6,10 @@
 //! the picking of the peaks follow the authors' `preprocessing.py`, `inference.py` and
 //! `postprocessor.py`; `tools/export_beat_model.py` made the model file.
 
+use std::sync::Arc;
+
 use anyhow::{Context as _, Result, anyhow};
-use ort::session::Session;
+use ort::session::{NoSelectedOutputs, RunOptions, Session};
 use ort::value::Tensor;
 
 static MODEL: &[u8] = include_bytes!("beat_this_small0.onnx");
@@ -34,6 +36,18 @@ pub struct Beats {
 
 pub struct Tracker {
     session: Session,
+    run: Arc<RunOptions<NoSelectedOutputs>>,
+}
+
+/// Breaks off a [`Tracker`]'s run from another thread, for good.
+pub struct Brake(Arc<RunOptions<NoSelectedOutputs>>);
+
+impl Brake {
+    pub fn pull(&self) {
+        if let Err(err) = self.0.terminate() {
+            log::warn!("photo show: the beat model can't be stopped: {err}");
+        }
+    }
 }
 
 impl Tracker {
@@ -42,7 +56,12 @@ impl Tracker {
             .commit_from_memory(MODEL)
             .map_err(|e| anyhow!("{e}"))
             .context("cannot load the beat model")?;
-        Ok(Self { session })
+        let run = Arc::new(RunOptions::new().map_err(|e| anyhow!("{e}"))?);
+        Ok(Self { session, run })
+    }
+
+    pub fn brake(&self) -> Brake {
+        Brake(Arc::clone(&self.run))
     }
 
     /// The beats of `samples` (mono, `SAMPLE_RATE`). `stop` is asked between two windows.
@@ -67,10 +86,15 @@ impl Tracker {
             }
             let tensor =
                 Tensor::from_array(([1usize, WINDOW, BANDS], input)).map_err(|e| anyhow!("{e}"))?;
-            let outputs = self
+            let ran = self
                 .session
-                .run(ort::inputs!["spect" => tensor])
-                .map_err(|e| anyhow!("{e}"))?;
+                .run_with_options(ort::inputs!["spect" => tensor], &*self.run);
+            let outputs = match ran {
+                Ok(outputs) => outputs,
+                // Broken off, not failed.
+                Err(_) if stop() => return Ok(None),
+                Err(err) => return Err(anyhow!("{err}")),
+            };
             for (name, into) in [("beat", &mut beat), ("downbeat", &mut down)] {
                 let logits = outputs[name]
                     .try_extract_tensor::<f32>()
@@ -402,6 +426,12 @@ mod tests {
             );
         }
         assert!(tracker.track(&[0.0; 9000], || true).unwrap().is_none());
+        // Broken off within a window: no beats, and no error either.
+        let mut braked = Tracker::load().unwrap();
+        braked.brake().pull();
+        let asked = std::cell::Cell::new(0);
+        let later = || asked.replace(asked.get() + 1) > 0;
+        assert!(braked.track(&[0.0; 9000], later).unwrap().is_none());
         assert_eq!(
             tracker.track(&[], || false).unwrap(),
             Some(Beats::default())

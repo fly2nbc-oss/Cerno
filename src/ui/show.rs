@@ -40,6 +40,8 @@ pub struct PieceRow {
     pub info: String,
     /// `104 BPM`, in the tooltip.
     pub hint: Option<String>,
+    /// Who made it: one of Cerno's own pieces.
+    pub artist: Option<&'static str>,
     pub ticked: bool,
     pub readable: bool,
 }
@@ -589,6 +591,11 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
                         .on_hover_text(folder.to_string_lossy());
                 });
             });
+        } else if !view.pieces.is_empty() {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let pick = theme::secondary_button(t.show_folder_pick).compact();
+                out.pick_folder = ui.add(pick).on_hover_text(t.show_drop).clicked();
+            });
         }
     });
     let size = vec2(ui.available_width(), PIECES + theme::COMPACT + 8.0);
@@ -691,8 +698,10 @@ fn extras(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
 fn piece(ui: &mut Ui, piece: &PieceRow, index: usize) -> bool {
     let size = vec2(ui.available_width(), PIECE_ROW);
     let row = Rect::from_min_size(ui.cursor().min, size);
-    let hint = piece.hint.as_deref();
-    let clicked = clickable(ui, row, ("piece", index), piece.readable, hint);
+    let made = piece.artist.map(|artist| format!("{artist} · CC0 · Cerno"));
+    let hint: Vec<&str> = made.iter().chain(&piece.hint).map(String::as_str).collect();
+    let hint = (!hint.is_empty()).then(|| hint.join("\n"));
+    let clicked = clickable(ui, row, ("piece", index), piece.readable, hint.as_deref());
     let ticked = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), PIECE_ROW),
         Layout::right_to_left(Align::Center),

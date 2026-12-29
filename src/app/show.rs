@@ -17,7 +17,7 @@ use crate::show::library::{Known, Library, pieces_in};
 use crate::show::music::{self, Piece};
 use crate::show::plan::{LeftOut, Plan, Shot, Tempo, Wish, plan};
 use crate::show::stage::{Source, Stage, best_part};
-use crate::show::{Style, stage};
+use crate::show::{Style, builtin, stage};
 use crate::theme::{self, tokens};
 use crate::ui::show::{self as card, Choice, ListRow, PieceRow, ShotRow};
 use crate::ui::video_controls::{self, Controls, clock};
@@ -508,7 +508,8 @@ impl CernoApp {
             }),
             None => Vec::new(),
         };
-        for path in &card.dropped {
+        // Cerno's own come last: the user's music first.
+        for path in card.dropped.iter().chain(&builtin::files()) {
             if !card.pieces.contains(path) {
                 card.pieces.push(path.clone());
             }
@@ -873,6 +874,7 @@ impl CernoApp {
                         Known::Ready(piece) => piece.bpm.map(|bpm| format!("{bpm:.0} BPM")),
                         _ => None,
                     },
+                    artist: builtin::artist(path),
                     info: match known {
                         Known::Waiting => "…".to_owned(),
                         Known::Ready(piece) => clock(Duration::from_secs_f64(piece.seconds)),

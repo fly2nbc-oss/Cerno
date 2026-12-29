@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use eframe::egui;
 
-use super::beats::{SAMPLE_RATE, Tracker};
+use super::beats::{Brake, SAMPLE_RATE, Tracker};
 use super::music::{self, Piece};
 use crate::playback;
 use crate::sync::lock;
@@ -37,12 +37,15 @@ struct Shared {
     state: Mutex<State>,
     wake: Condvar,
     stop: AtomicBool,
+    /// Breaks off the model's run, once it is loaded.
+    brake: Mutex<Option<Brake>>,
     ctx: egui::Context,
 }
 
 /// Its thread ends with it.
 pub struct Library {
     shared: Arc<Shared>,
+    worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Library {
@@ -51,16 +54,17 @@ impl Library {
             state: Mutex::default(),
             wake: Condvar::new(),
             stop: AtomicBool::new(false),
+            brake: Mutex::default(),
             ctx: ctx.clone(),
         });
         let worker = Arc::clone(&shared);
         let spawned = std::thread::Builder::new()
             .name("cerno-music".into())
             .spawn(move || work(&worker));
-        if let Err(err) = spawned {
-            log::error!("photo show: {err}");
-        }
-        Self { shared }
+        let worker = spawned
+            .inspect_err(|err| log::error!("photo show: {err}"))
+            .ok();
+        Self { shared, worker }
     }
 
     /// What is known of each of `paths`.
@@ -96,8 +100,24 @@ impl Library {
 
 impl Drop for Library {
     fn drop(&mut self) {
-        self.shared.stop.store(true, Ordering::Release);
+        let started = std::time::Instant::now();
+        {
+            // Under the lock the thread waits with, or it could miss the call.
+            let _state = lock(&self.shared.state);
+            self.shared.stop.store(true, Ordering::Release);
+        }
         self.shared.wake.notify_all();
+        if let Some(brake) = &*lock(&self.shared.brake) {
+            brake.pull();
+        }
+        // Waited for: ONNX Runtime must not be taken down under a running model.
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+        log::info!(
+            "exit: music stopped after {} ms",
+            started.elapsed().as_millis()
+        );
     }
 }
 
@@ -121,11 +141,10 @@ fn work(shared: &Shared) {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
         };
-        let known = match listen(&path, &mut tracker, &|| {
-            !shared.stop.load(Ordering::Acquire)
-        }) {
+        let known = match listen(&path, &mut tracker, shared) {
             Ok(Some(piece)) => Known::Ready(Arc::new(piece)),
             Ok(None) => return,
+            Err(_) if shared.stop.load(Ordering::Acquire) => return,
             Err(err) => {
                 log::warn!("photo show: {}: {err}", path.display());
                 Known::Failed
@@ -143,17 +162,25 @@ fn work(shared: &Shared) {
 fn listen(
     path: &Path,
     tracker: &mut Option<Tracker>,
-    go_on: &dyn Fn() -> bool,
+    shared: &Shared,
 ) -> Result<Option<Piece>, String> {
+    let stop = || shared.stop.load(Ordering::Acquire);
     let started = std::time::Instant::now();
-    let samples = playback::samples(path, SAMPLE_RATE, go_on)?;
+    let samples = playback::samples(path, SAMPLE_RATE, &|| !stop())?;
+    if stop() {
+        return Ok(None);
+    }
     let read = started.elapsed();
     let tracker = match tracker {
         Some(tracker) => tracker,
-        empty => empty.insert(Tracker::load().map_err(|err| format!("{err:#}"))?),
+        empty => {
+            let loaded = Tracker::load().map_err(|err| format!("{err:#}"))?;
+            *lock(&shared.brake) = Some(loaded.brake());
+            empty.insert(loaded)
+        }
     };
     let Some(beats) = tracker
-        .track(&samples, || !go_on())
+        .track(&samples, stop)
         .map_err(|err| format!("{err:#}"))?
     else {
         return Ok(None);

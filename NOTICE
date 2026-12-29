@@ -19,6 +19,12 @@ Embedded in the binary:
   MIT, Copyright (c) 2024 Institute of Computational Perception, JKU Linz
   https://github.com/CPJKU/beat_this
 
+- Four pieces of music for the photo show, CC0 1.0 (public domain):
+  "Vaporware" by The Cynic Project, "Balance" by Komiku, "Apple Cider" by
+  Zane Little Music, "Rhythm Garden" by congusbongus
+  https://opengameart.org (each piece's page: assets/music/README.md in the
+  source)
+
 - CLIP prompt vectors, computed with OpenAI CLIP
   MIT, Copyright OpenAI
   https://github.com/openai/CLIP

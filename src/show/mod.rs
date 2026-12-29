@@ -3,6 +3,7 @@
 //! at a moment.
 
 pub mod beats;
+pub mod builtin;
 pub mod draw;
 pub mod library;
 pub mod music;
