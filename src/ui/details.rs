@@ -223,7 +223,9 @@ pub fn draw(ui: &mut Ui, rect: Rect, d: &Details<'_>, attributes_open: &mut bool
             ui.set_width(rect.width());
             ui.add_space(PAD);
             ui.spacing_mut().item_spacing.y = 4.0;
-            if let Some(hist) = d.histogram {
+            // A video's would be its still picture's, whatever plays (the owner's word of
+            // 2026-12-29).
+            if let Some(hist) = d.histogram.filter(|_| !d.video) {
                 histogram(ui, hist, d.raw_preview);
                 ui.add_space(8.0);
             }
@@ -1562,6 +1564,49 @@ mod tests {
             click_camera(Some("one camera")),
             [false, false, false, false]
         );
+    }
+
+    /// The histogram is a photo's; a video has none.
+    #[test]
+    fn a_video_has_no_histogram() {
+        let ctx = crate::theme::test_context();
+        let status = status();
+        let panel = Rect::from_min_size(pos2(0.0, 0.0), vec2(WIDTH, 1200.0));
+        let histogram = crate::histogram::compute(&[90, 120, 200].repeat(64));
+        let shapes = |video: bool, histogram: Option<&RgbHistogram>| {
+            let details = Details {
+                path: Path::new("D:/Fotos/IMG_1.mp4"),
+                scores: None,
+                personal: None,
+                frame_percentile: None,
+                eyes_percentile: None,
+                attributes: None,
+                histogram,
+                status: &status,
+                file: None,
+                file_bytes: None,
+                jpeg: None,
+                raw_preview: false,
+                position: None,
+                media: None,
+                video,
+                overlay: overlay::Mode::Off,
+                camera: None,
+            };
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(panel),
+                    ..Default::default()
+                },
+                |ui| {
+                    draw(ui, panel, &details, &mut false);
+                },
+            );
+            output.textures_delta.clear();
+            output.shapes.len()
+        };
+        assert_eq!(shapes(true, Some(&histogram)), shapes(true, None));
+        assert!(shapes(false, Some(&histogram)) > shapes(false, None));
     }
 
     /// The eye next to "Sharpness" turns the sharpness overlay on, and off again when lit.

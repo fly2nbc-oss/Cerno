@@ -218,6 +218,13 @@ fn card_with_content(
     out
 }
 
+/// The page's room, from its `top` down to `bottom`. Not `allocate_space`: that starts below the
+/// widgets put on the page, so the start screen scrolled by its button's place although all of
+/// it was in sight.
+fn take_room(ui: &mut Ui, top: Pos2, width: f32, bottom: f32) {
+    ui.expand_to_include_rect(Rect::from_min_size(top, vec2(width, bottom - top.y)));
+}
+
 /// Draws the page; returns what was clicked and the height it needs.
 fn content(
     ui: &mut Ui,
@@ -332,7 +339,7 @@ fn content(
         y = intro(y, t.help_intro);
         y = tips(&painter, left, y, width, &t.help_tips);
         y = footer(&painter, left, y, width, t);
-        ui.allocate_space(vec2(width, y - top.y));
+        take_room(ui, top, width, y);
         return (out, y - top.y);
     }
     if page == Page::Gamepad && !welcome {
@@ -341,7 +348,7 @@ fn content(
         let scale = extra.pad_scale.min(room / 430.0).max(1.0);
         y = super::gamepad::page(&painter, left, y, width, t, scale);
         y = footer(&painter, left, y, width, t);
-        ui.allocate_space(vec2(width, y - top.y));
+        take_room(ui, top, width, y);
         return (out, y - top.y);
     }
     if page == Page::About && !welcome {
@@ -353,7 +360,7 @@ fn content(
         );
         about(&mut column, &mut out, t, extra.update);
         y = footer(&painter, left, column.min_rect().bottom() + 18.0, width, t);
-        ui.allocate_space(vec2(width, y - top.y));
+        take_room(ui, top, width, y);
         return (out, y - top.y);
     }
 
@@ -413,7 +420,7 @@ fn content(
             painter.galley(pos2(left + 22.0, y + 1.0), line, tokens::MUTED);
             y += height + 8.0;
         }
-        ui.allocate_space(vec2(width, y - top.y));
+        take_room(ui, top, width, y);
         return (out, y - top.y);
     }
 
@@ -446,7 +453,7 @@ fn content(
         bottom = bottom.max(cy);
     }
     y = footer(&painter, left, bottom, width, t);
-    ui.allocate_space(vec2(width, y - top.y));
+    take_room(ui, top, width, y);
     (out, y - top.y)
 }
 
@@ -923,7 +930,9 @@ fn header_button(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::RawInput;
+    use eframe::egui::{
+        Event, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Shape, TouchPhase,
+    };
 
     /// The start screen is a small card that fits a 1280 × 720 window without scrolling.
     #[test]
@@ -964,6 +973,40 @@ mod tests {
                 content + 40.0 <= window.height() - 48.0,
                 "{lang:?}: start screen needs {content} px"
             );
+            // Nothing to scroll: the wheel moves nothing.
+            let places = |events: Vec<Event>| {
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(window),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        welcome(ui, window, lang.texts(), Setup::READY, &recent);
+                    },
+                );
+                output.textures_delta.clear();
+                let texts = output.shapes.iter().filter_map(|shape| match &shape.shape {
+                    Shape::Text(text) => Some(text.pos),
+                    _ => None,
+                });
+                texts.collect::<Vec<Pos2>>()
+            };
+            // Without the warning line the card takes its new height first.
+            for _ in 0..3 {
+                places(Vec::new());
+            }
+            let before = places(vec![Event::PointerMoved(window.center())]);
+            for _ in 0..10 {
+                places(vec![Event::MouseWheel {
+                    unit: MouseWheelUnit::Point,
+                    delta: vec2(0.0, -60.0),
+                    phase: TouchPhase::Move,
+                    modifiers: Modifiers::NONE,
+                    source: MouseWheelSource::Unknown,
+                }]);
+            }
+            assert_eq!(places(Vec::new()), before, "{lang:?}: it scrolled");
         }
     }
 

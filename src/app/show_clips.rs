@@ -140,9 +140,8 @@ impl Clips {
             }
             if !clip.ready && player.texture().is_some() {
                 let shot = slot.shots[0];
-                let looks = stage.get(shot);
                 let from = best_part(
-                    looks.as_ref().map_or(&[], |loaded| &loaded.movement[..]),
+                    &stage.movement(shot),
                     shots[shot].video.unwrap_or(VIDEO_LENGTH),
                     slot.end - slot.start,
                     slot.loud > 0.5,
@@ -160,5 +159,138 @@ impl Clips {
             }
         }
         gone
+    }
+}
+
+#[cfg(all(test, feature = "video"))]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use super::*;
+    use crate::library::{self, Format};
+    use crate::show::Style;
+    use crate::show::music::Piece;
+    use crate::show::plan::{Tempo, Wish, plan};
+    use crate::show::stage::Source;
+
+    /// `CERNO_FRAMES_EXE=<cerno.exe> CERNO_VIDEO_DIR=<folder> cargo test --release --features
+    /// video -- --ignored --nocapture a_show_of_videos` runs the first pictures of a folder as a
+    /// show for up to 50 s, in real time and in the size of a 4K display, and prints for each
+    /// video how long it was seen as a still, playing, and how many frames came. Only reads the
+    /// files. `CERNO_SHOW` takes `sound` (at volume 0), a style's name and `largest` (the
+    /// largest videos only).
+    #[test]
+    #[ignore = "set CERNO_VIDEO_DIR"]
+    fn a_show_of_videos() {
+        let _turn = crate::playback::test_lock();
+        let _ = env_logger::Builder::from_default_env().try_init();
+        let Ok(dir) = std::env::var("CERNO_VIDEO_DIR") else {
+            return;
+        };
+        let wishes = std::env::var("CERNO_SHOW").unwrap_or_default();
+        let wants = |what: &str| wishes.split(' ').any(|wish| wish == what);
+        crate::playback::ready().expect("GStreamer");
+        let is_video = |path: &std::path::PathBuf| library::format_of(path) == Some(Format::Video);
+        let mut paths: Vec<_> = std::fs::read_dir(&dir)
+            .expect("the folder")
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|path| library::format_of(path).is_some())
+            .collect();
+        paths.sort();
+        if wants("largest") {
+            paths.retain(is_video);
+            paths.sort_by_key(|path| {
+                std::cmp::Reverse(std::fs::metadata(path).map_or(0, |m| m.len()))
+            });
+        }
+        paths.truncate(12);
+        let shots: Vec<Shot> = paths
+            .iter()
+            .map(|path| Shot {
+                video: is_video(path)
+                    .then(|| crate::playback::probe(path).ok()?.duration)
+                    .flatten()
+                    .map(|d| d.as_secs_f64()),
+                ..Shot::default()
+            })
+            .collect();
+        let style = Style::ALL
+            .into_iter()
+            .find(|style| wants(&format!("{style:?}").to_lowercase()))
+            .unwrap_or(Style::Clear);
+        let wish = Wish {
+            style,
+            tempo: Tempo::Music,
+            whole: true,
+        };
+        let plan = plan(&shots, &[&Piece::even(shots.len())], &wish);
+        let ctx = egui::Context::default();
+        let sources = paths
+            .iter()
+            .map(|path| Source {
+                path: path.clone(),
+                fingerprint: None,
+            })
+            .collect();
+        let db = Arc::new(crate::db::Db::open_in_memory().expect("an index"));
+        let stage = Stage::new(&ctx, Arc::default(), db, sources, true);
+        let mut clips = Clips::default();
+        // Still there, playing there: seconds of each slot; and the frames that came.
+        let mut seen = vec![([0.0_f64; 2], 0_usize); plan.slots.len()];
+        let target = [3840, 2160];
+        stage.want(&plan, 0, target);
+        let opened = Instant::now();
+        while !stage.settled(&plan.slots[0].shots) && opened.elapsed() < Duration::from_secs(4) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        println!("{style:?}, first picture after {:?}", opened.elapsed());
+        let (began, mut before) = (Instant::now(), 0.0);
+        let end = plan.seconds.min(50.0);
+        loop {
+            let at = began.elapsed().as_secs_f64();
+            if at >= end {
+                break;
+            }
+            let now = plan.at(at).unwrap_or(0);
+            stage.want(&plan, now, target);
+            let how = Rolling {
+                at,
+                paused: false,
+                target,
+                speaks: wants("sound"),
+                volume: 0.0,
+            };
+            let _ = clips.roll(&ctx, &plan, &stage, &shots, &how);
+            let shot = plan.slots[now].shots[0];
+            let frame = clips.texture(&plan, shot);
+            let new = ctx.tex_manager().write().take_delta();
+            let ([still, plays], frames) = &mut seen[now];
+            *still += f64::from(u8::from(stage.get(shot).is_some())) * (at - before);
+            if let Some(frame) = frame {
+                *plays += at - before;
+                *frames += new.set.iter().filter(|(id, _)| **id == frame.id()).count();
+            }
+            before = at;
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        for (slot, ([still, plays], frames)) in plan.slots.iter().zip(&seen) {
+            if slot.start >= end {
+                break;
+            }
+            println!(
+                "{:>5.1}-{:>5.1} s  video {:>6.1} s: still {still:.1} s, playing {plays:.1} s, {frames} frames  {}",
+                slot.start,
+                slot.end,
+                shots[slot.shots[0]].video.unwrap_or(0.0),
+                paths[slot.shots[0]].display()
+            );
+        }
+        for release in clips.stop() {
+            let until = Instant::now() + Duration::from_secs(10);
+            while !release.done() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
     }
 }

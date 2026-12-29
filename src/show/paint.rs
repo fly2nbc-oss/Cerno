@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, FontId, Rect};
 
+use super::draw::Picture;
 use super::plan::Plan;
 use super::stage::{self, Stage};
 use super::{Style, draw};
@@ -29,11 +30,21 @@ pub fn paint_sprites(
         }
     }
     let known = |shot: usize| loaded.get(&shot).and_then(Option::as_ref);
-    for sprite in draw::sprites(plan, style, at, room, |shot| known(shot).map(|l| l.picture)) {
-        let Some(loaded) = known(sprite.shot) else {
+    // A video that plays needs no still picture: it shows even when that is late or failed.
+    let picture = |shot: usize| {
+        known(shot).map(|l| l.picture).or_else(|| {
+            video(shot).map(|frame| Picture {
+                size: frame.size_vec2(),
+                focus: [0.5, 0.5],
+                video: true,
+            })
+        })
+    };
+    for sprite in draw::sprites(plan, style, at, room, picture) {
+        let still = || known(sprite.shot).map(|loaded| loaded.texture.clone());
+        let Some(texture) = video(sprite.shot).or_else(still) else {
             continue;
         };
-        let texture = video(sprite.shot).unwrap_or_else(|| loaded.texture.clone());
         painter.image(
             texture.id(),
             sprite.rect,

@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **The folder tab's top stands still** – *Open folder*, the folders opened last (five at most) and the title *All folders* stay in sight; only the tree below them scrolls. The start screen still lists eight.
+- **No histogram for videos** – it showed the still picture's, whatever was playing.
+
+### Fixed
+
+- **Videos in the photo show** – a video stayed black until all of it had been looked through for its best part: several seconds for half a minute of video, its whole place in the show for a long one, and the photos after it could stay black, too. It now shows from its first moment, the search goes on beside it and takes six seconds at most (30 when the show is saved as a video).
+- **The start screen no longer scrolls** when all of it is in sight.
+
 ## [1.22.0] – 2026-12-29
 
 ### Added

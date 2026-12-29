@@ -115,6 +115,9 @@ struct Helper {
 impl Helper {
     fn start() -> Result<Self> {
         let exe = std::env::current_exe().context("cannot find Cerno itself")?;
+        // A test's own exe knows no `--frames`: measurements on real videos name Cerno's.
+        #[cfg(test)]
+        let exe = std::env::var_os("CERNO_FRAMES_EXE").map_or(exe, Into::into);
         let mut command = Command::new(exe);
         command
             .arg("--frames")

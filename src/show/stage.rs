@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use eframe::egui::{self, TextureHandle, TextureOptions, vec2};
@@ -20,6 +21,9 @@ use crate::{decode, metadata, overlay, playback, video};
 const AHEAD: usize = 6;
 const BEHIND: usize = 3;
 const WORKERS: usize = 3;
+/// A video is looked through for its best part this long at most: the part is chosen from what
+/// was seen until then. One of an hour takes minutes, and its place in the show comes before.
+const LOOK: Duration = Duration::from_secs(6);
 
 /// One photo or video of the show.
 #[derive(Debug, Clone)]
@@ -32,8 +36,6 @@ pub struct Source {
 pub struct Loaded {
     pub texture: TextureHandle,
     pub picture: Picture,
-    /// How a video moves, for its best part.
-    pub movement: Vec<playback::Movement>,
 }
 
 #[derive(Default)]
@@ -46,6 +48,8 @@ struct State {
     target: [u32; 2],
     /// Raised with the size: what is decoded for the old one still shows meanwhile.
     stale: HashSet<usize>,
+    /// How the videos looked through move, for their best parts.
+    movement: HashMap<usize, Vec<playback::Movement>>,
     stop: bool,
 }
 
@@ -56,8 +60,6 @@ struct Shared {
     files: Arc<FileLocks>,
     db: Arc<Db>,
     ctx: egui::Context,
-    /// Videos are looked through for their best part (not for the card's preview).
-    movement: bool,
 }
 
 pub struct Stage {
@@ -79,16 +81,22 @@ impl Stage {
             files,
             db,
             ctx: ctx.clone(),
-            movement,
         });
-        for i in 0..WORKERS {
+        let start = |name: String, run: fn(&Shared)| {
             let worker = Arc::clone(&shared);
             let spawned = std::thread::Builder::new()
-                .name(format!("cerno-show-{i}"))
-                .spawn(move || work(&worker));
+                .name(name)
+                .spawn(move || run(&worker));
             if let Err(err) = spawned {
                 log::error!("photo show: {err}");
             }
+        };
+        for i in 0..WORKERS {
+            start(format!("cerno-show-{i}"), work);
+        }
+        // On a thread of its own: no picture waits for it.
+        if movement {
+            start("cerno-show-look".to_owned(), look);
         }
         Self { shared }
     }
@@ -149,6 +157,12 @@ impl Stage {
 
     pub fn get(&self, shot: usize) -> Option<Arc<Loaded>> {
         lock(&self.shared.state).ready.get(&shot).cloned()
+    }
+
+    /// How a video moves, as far as it was looked through by now.
+    pub fn movement(&self, shot: usize) -> Vec<playback::Movement> {
+        let state = lock(&self.shared.state);
+        state.movement.get(&shot).cloned().unwrap_or_default()
     }
 
     /// Whether the pictures of these shots are there, or never will be.
@@ -216,18 +230,53 @@ fn work(shared: &Shared) {
     }
 }
 
+/// The next video to look through. The one shown now comes last: its part is chosen already.
+fn next_look(state: &State, is_video: impl Fn(usize) -> bool) -> Option<usize> {
+    let later = state.wanted.iter().skip(1);
+    later
+        .chain(state.wanted.first())
+        .copied()
+        .find(|shot| is_video(*shot) && !state.movement.contains_key(shot))
+}
+
+/// Looks the videos through that come next, one after another.
+fn look(shared: &Shared) {
+    let is_video =
+        |shot: usize| library::format_of(&shared.sources[shot].path) == Some(Format::Video);
+    loop {
+        let shot = {
+            let mut state = lock(&shared.state);
+            loop {
+                if state.stop {
+                    return;
+                }
+                if let Some(shot) = next_look(&state, is_video) {
+                    break shot;
+                }
+                state = shared
+                    .wake
+                    .wait(state)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+        };
+        let path = &shared.sources[shot].path;
+        let started = Instant::now();
+        let go_on = || {
+            let state = lock(&shared.state);
+            !state.stop && started.elapsed() < LOOK && state.wanted.contains(&shot)
+        };
+        let movement = playback::movement(path, &go_on).unwrap_or_else(|err| {
+            log::info!("photo show: {}: {err}", path.display());
+            Vec::new()
+        });
+        lock(&shared.state).movement.insert(shot, movement);
+    }
+}
+
 fn load(shared: &Shared, source: &Source, target: [u32; 2]) -> Result<Loaded> {
     let path = &source.path;
     let format = library::format_of(path).context("no photo")?;
-    let mut movement = Vec::new();
     let decoded = if format == Format::Video {
-        if shared.movement {
-            let go_on = || !lock(&shared.state).stop;
-            movement = playback::movement(path, &go_on).unwrap_or_else(|err| {
-                log::info!("photo show: {}: {err}", path.display());
-                Vec::new()
-            });
-        }
         video::poster(path, target)?
     } else {
         let bytes = shared.files.read(path)?;
@@ -260,7 +309,6 @@ fn load(shared: &Shared, source: &Source, target: [u32; 2]) -> Result<Loaded> {
             focus,
             video: format == Format::Video,
         },
-        movement,
     })
 }
 
@@ -350,6 +398,22 @@ mod tests {
         assert!(calm < 2.1 || calm > 11.9, "{calm}");
         assert_eq!(best_part(&[], 18.0, 4.0, true), 7.0, "unknown: the middle");
         assert_eq!(best_part(&looks, 3.0, 4.0, true), 0.0, "a short one whole");
+    }
+
+    /// Videos coming up are looked through first, each once; photos never.
+    #[test]
+    fn the_videos_coming_up_are_looked_through_first() {
+        let mut state = State {
+            wanted: vec![3, 4, 5, 6],
+            ..State::default()
+        };
+        let is_video = |shot: usize| shot != 4;
+        assert_eq!(next_look(&state, is_video), Some(5));
+        state.movement.insert(5, Vec::new());
+        state.movement.insert(6, Vec::new());
+        assert_eq!(next_look(&state, is_video), Some(3), "the one shown last");
+        state.movement.insert(3, Vec::new());
+        assert_eq!(next_look(&state, is_video), None);
     }
 
     #[test]

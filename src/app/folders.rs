@@ -73,6 +73,8 @@ pub(super) struct FolderTab {
     /// mode is on, so opening a folder moves no row under the pointer (R1); it catches up
     /// once the pointer leaves.
     recent: Vec<(PathBuf, bool)>,
+    /// How many of them have room (`tab_ui::recent_room`); none known before the first frame.
+    room: Option<usize>,
     /// The pointer was over the tab in the last frame.
     hovered: bool,
     /// The bottom of the grid's folder bar in this frame: hints and the filter mode's pill
@@ -234,8 +236,10 @@ impl CernoApp {
             }
         } else {
             tab.recent = live;
+            tab.recent.truncate(tab_ui::RECENT_MOST);
         }
-        (tab.recent.clone(), lines)
+        let room = tab.room.unwrap_or(tab_ui::RECENT_MOST);
+        (tab.recent.iter().take(room).cloned().collect(), lines)
     }
 
     /// The left bar: its tabs, then the menu or the folders.
@@ -257,6 +261,7 @@ impl CernoApp {
 
     fn draw_folder_tab(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let ctx = ui.ctx().clone();
+        self.folder_tab.room = Some(tab_ui::recent_room(rect.height()));
         let (recent, lines) = self.folder_rows();
         if self.tree().reading() {
             // Answers come from threads: look again soon.
@@ -528,6 +533,26 @@ mod tests {
         // No pointer over it any more (the frame found none): it catches up.
         h.frame(Vec::new());
         assert!(folders::same(&h.app.folder_tab.recent[0].0, &b));
+    }
+
+    /// Five recent folders at most, fewer in a low window – there the tree keeps its lines.
+    #[test]
+    fn the_folder_tab_shows_five_recent_folders_at_most() {
+        let (mut h, _, _) = harness();
+        let many: Vec<PathBuf> = (0..8).map(|i| h.dir.join(format!("R{i}"))).collect();
+        h.app.folder.recent = many.clone();
+        h.app.folder.recent_there = Some(vec![true; 8]);
+        h.app.folder.recent_look = None;
+        h.press(Key::F9, Modifiers::NONE);
+        h.settle();
+        let shown = h.app.folder_rows().0;
+        assert!(shown.len() <= tab_ui::RECENT_MOST && !shown.is_empty());
+        assert_eq!(shown[0].0, many[0]);
+        assert_eq!(h.app.folder_tab.recent.len(), tab_ui::RECENT_MOST);
+        assert_eq!(h.app.folder.recent.len(), 8, "the start screen keeps all");
+        assert_eq!(tab_ui::recent_room(1000.0), 5);
+        assert_eq!(tab_ui::recent_room(300.0), 2);
+        assert_eq!(tab_ui::recent_room(100.0), 1);
     }
 
     /// A folder opened from the tab while a deletion counts down: as with *Open folder* the

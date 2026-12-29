@@ -30,6 +30,8 @@ const AFTER: f64 = 2.0;
 const BLOCK: usize = 480;
 /// The share of the progress that looking at the videos takes.
 const LOOKING: f64 = 0.04;
+/// A video is looked through for its best part this long at most; one of an hour took minutes.
+const LOOK: Duration = Duration::from_secs(30);
 
 /// A video's part in the show.
 #[derive(Default)]
@@ -137,7 +139,9 @@ fn look_at_videos(job: &Job, shared: &Shared) -> Result<HashMap<usize, Part>> {
                     let slot = &job.plan.slots[index];
                     let path = &job.sources[shot].path;
                     let length = slot.end - slot.start;
-                    let looks = playback::movement(path, &go_on).unwrap_or_else(|err| {
+                    let started = Instant::now();
+                    let looks_on = || go_on() && started.elapsed() < LOOK;
+                    let looks = playback::movement(path, &looks_on).unwrap_or_else(|err| {
                         log::info!("photo show: {}: {err}", path.display());
                         Vec::new()
                     });

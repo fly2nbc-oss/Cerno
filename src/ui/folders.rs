@@ -1,5 +1,6 @@
-//! The left bar's tabs and its folder tab (CER-88): *Recently opened* – the start screen's
-//! list – and below it the tree of the computer's folders (`folders::Tree`). A click on a
+//! The left bar's tabs and its folder tab (CER-88): *Recently opened* – the first of the start
+//! screen's list, always in sight – and below it the tree of the computer's folders
+//! (`folders::Tree`), which alone scrolls (the owner's word of 2026-12-29). A click on a
 //! folder opens it, its chevron only unfolds it (the owner's decision E3 of 2026-12-19). Like
 //! the menu, the rows never take egui's focus (`Sense::CLICK`); the keyboard reaches them
 //! through the folder mode (`Ctrl+F9`), whose frame Cerno paints itself.
@@ -125,6 +126,17 @@ pub struct Output {
 /// folder mode, whose frame counts the recent folders and the tree only.
 const OPEN_ROW: f32 = 36.0;
 
+/// So many recently opened folders show at most; the start screen has the whole list.
+pub const RECENT_MOST: usize = 5;
+/// The tree keeps at least this many lines in a low window; fewer recent folders show then.
+const TREE_LEAST: f32 = 4.0;
+
+/// How many recently opened folders have room in a tab `height` high.
+pub fn recent_room(height: f32) -> usize {
+    let room = height - OPEN_ROW - 2.0 * TITLE - TREE_LEAST * ROW;
+    ((room / RECENT_ROW).floor().max(1.0) as usize).min(RECENT_MOST)
+}
+
 /// Draws the folder tab into `rect`.
 pub fn draw(ui: &mut Ui, rect: Rect, shown: &Shown<'_>) -> Output {
     let t = i18n::t();
@@ -157,33 +169,38 @@ pub fn draw(ui: &mut Ui, rect: Rect, shown: &Shown<'_>) -> Output {
         top.bottom() - 0.5,
         Stroke::new(1.0, tokens::LINE),
     );
-    let mut panel = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("folder-tab"));
     let id = Id::unique("folder-tab");
     let current = shown.current;
+    let width = rect.width() - 1.0;
+    // The recent folders stand still, and so do both titles: only the tree scrolls.
+    let mut fixed = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("folder-tab-recent"));
+    fixed.set_clip_rect(rect.intersect(ui.clip_rect()));
+    fixed.spacing_mut().item_spacing.y = 0.0;
+    if !shown.recent.is_empty() {
+        title(&mut fixed, width, t.welcome_recent);
+    }
+    for (i, (path, there)) in shown.recent.iter().enumerate() {
+        let (slot, _) = fixed.allocate_exact_size(vec2(width, RECENT_ROW), Sense::hover());
+        let area = slot.shrink2(vec2(4.0, 1.0));
+        let here = current.is_some_and(|c| crate::folders::same(c, path));
+        let response = recent_row(&mut fixed, area, id.with(("recent", i)), path, *there, here);
+        frame(&fixed, area, shown, i, false);
+        if response.clicked() {
+            out.row = Some(i);
+            if *there {
+                out.open_recent = Some(i);
+            }
+        }
+    }
+    title(&mut fixed, width, t.folders_all);
+    let rect = Rect::from_min_max(pos2(rect.left(), fixed.min_rect().bottom()), rect.max);
+    let mut panel = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("folder-tab"));
     ScrollArea::vertical()
         .auto_shrink(false)
         .id_salt("folder-tab-scroll")
         .show(&mut panel, |ui| {
             ui.set_width(rect.width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            let width = rect.width() - 1.0;
-            if !shown.recent.is_empty() {
-                title(ui, width, t.welcome_recent);
-            }
-            for (i, (path, there)) in shown.recent.iter().enumerate() {
-                let (slot, _) = ui.allocate_exact_size(vec2(width, RECENT_ROW), Sense::hover());
-                let area = slot.shrink2(vec2(4.0, 1.0));
-                let here = current.is_some_and(|c| crate::folders::same(c, path));
-                let response = recent_row(ui, area, id.with(("recent", i)), path, *there, here);
-                frame(ui, area, shown, i);
-                if response.clicked() {
-                    out.row = Some(i);
-                    if *there {
-                        out.open_recent = Some(i);
-                    }
-                }
-            }
-            title(ui, width, t.folders_all);
             let deepest = shown.lines.iter().map(|line| line.depth).max().unwrap_or(0);
             let step = indent_step(width, deepest);
             for (k, line) in shown.lines.iter().enumerate() {
@@ -200,7 +217,7 @@ pub fn draw(ui: &mut Ui, rect: Rect, shown: &Shown<'_>) -> Output {
                 }
                 let area = slot.shrink2(vec2(4.0, 0.0));
                 let clicked = tree_row(ui, area, id.with(("line", k)), line, here, step);
-                frame(ui, area, shown, row);
+                frame(ui, area, shown, row, true);
                 match clicked {
                     Some(Hit::Chevron) => {
                         out.row = Some(row);
@@ -231,8 +248,8 @@ fn title(ui: &mut Ui, width: f32, label: &str) {
     painter.galley(pos2(slot.left() + 14.0, y), galley, tokens::MUTED);
 }
 
-/// The folder mode's frame on row `row`, scrolled into view when it moved.
-fn frame(ui: &Ui, area: Rect, shown: &Shown<'_>, row: usize) {
+/// The folder mode's frame on row `row`; one that `scrolls` comes into view when it moved.
+fn frame(ui: &Ui, area: Rect, shown: &Shown<'_>, row: usize, scrolls: bool) {
     if shown.frame != Some(row) {
         return;
     }
@@ -242,7 +259,7 @@ fn frame(ui: &Ui, area: Rect, shown: &Shown<'_>, row: usize) {
         Stroke::new(2.0, tokens::ACCENT),
         StrokeKind::Inside,
     );
-    if shown.scroll {
+    if scrolls && shown.scroll {
         ui.scroll_to_rect(area.expand(4.0), None);
     }
 }
