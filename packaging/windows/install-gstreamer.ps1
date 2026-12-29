@@ -42,12 +42,16 @@ param(
 $ErrorActionPreference = "Stop"
 $root = "$env:LOCALAPPDATA\Programs\gstreamer\1.0\msvc_x86_64"
 $installed = "$root\bin\gstreamer-1.0-0.dll"
-# From the pkg-config file: `gst-inspect-1.0 --version` scans every plugin first.
-$pc = "$root\lib\pkgconfig\gstreamer-1.0.pc"
-$current = if (Test-Path $pc) { (Select-String -Path $pc -Pattern '^Version:\s*(\S+)').Matches[0].Groups[1].Value }
+# Written below after an install. The pkg-config file was asked before, and on a CI runner it did
+# not match: the installer ran again over a tree from the cache.
+$stamp = "$root\cerno-installed-version.txt"
+$current = if (Test-Path $stamp) { (Get-Content -Raw $stamp).Trim() }
 if ((Test-Path $installed) -and $current -eq $Version) {
     Write-Host "GStreamer $Version is installed: $root"
 } else {
+    $pc = "$root\lib\pkgconfig\gstreamer-1.0.pc"
+    $said = if (Test-Path $pc) { "pkg-config: " + (Select-String -Path $pc -Pattern '^Version:').Line } else { "no pkg-config file" }
+    Write-Host "GStreamer $Version is not installed (library: $(Test-Path $installed), stamp: '$current', $said)"
     $file = "gstreamer-1.0-msvc-x86_64-$Version.exe"
     $keep = [bool]$Download
     $folder = if ($keep) { (New-Item -ItemType Directory -Force $Download).FullName } else { [IO.Path]::GetTempPath() }
@@ -83,6 +87,7 @@ if ((Test-Path $installed) -and $current -eq $Version) {
         Get-ChildItem $root -Recurse -File -Force | Where-Object Extension -in ".a", ".pdb" | Remove-Item -Force
         Write-Host ("slim: {0:N0} MB kept" -f ((Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
     }
+    Set-Content -Path $stamp -Value $Version
     Write-Host "GStreamer $Version installed: $root"
 }
 if ($env:GITHUB_ENV) { "GSTREAMER_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
