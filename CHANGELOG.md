@@ -14,7 +14,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
   - **Five styles** – Still (long cross-fades), Clear (clean cuts, portraits in pairs), Glide (a band), Layers (two or three photos build up) and Pulse (fast cuts on the beats) – and three paces. Crops keep faces, else the sharpest spot, in sight.
   - **Videos show their best part** – lively where the music is loud, calm where it is quiet; their sound is off or soft, then the music steps back.
   - In the show `Space` pauses, `←` / `→` change the picture, `↑` / `↓` the volume, `Esc` ends it; on a gamepad the triggers, A and B. The display stays on (Windows).
-
 - **Cull with a gamepad** – one on USB or Bluetooth is recognised by itself, also when it is plugged in later. The triggers and the left stick go through the photos (the stick also through the grid's rows), the D-pad gives 2 to 5 stars, X rejects and Y pins; the same button again takes the mark away. Shortly after stars or a rejection the next photo comes – until then the mark can be changed. A goes in (100 % at the face or sharpest spot, or the grid's photo) and B back, the right stick moves the enlarged photo, LB compares, RB shows the grid, Back undoes. Start opens a quick menu, large enough for the sofa: delete, with the usual 5 seconds to bring the photo back, and full screen. In a question A chooses and B goes back; what can't be undone only the mouse or keyboard confirm. The help (`F1`) shows the buttons in their colours on a page of its own; hints grow while the gamepad is in use. *Settings ▸ Gamepad: move on after a mark* keeps marks on the photo. The gamepad rests while you type and while another window is in front.
 - **The mouse pointer leaves the photo in full screen** – on `F11` it disappears over the photo and comes back at the first move, click or turn of the wheel; after resting for two seconds it goes again. Over a bar, the video controls, a card, the grid and the scenes it stays (CER-90).
 
@@ -29,6 +28,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 - **Cards are only as high as their content again** – since 1.21.0 *Models & data*, questions and the other cards (rename, file list, keywords, camera time, unsaved marks) filled the window from top to bottom.
 - **Cards in a small window** – the lists on the rename, file list and keyword cards get shorter there, so the buttons stay in sight; long button texts keep their distance from the edges, and the keyword search field is as high as the others.
 - **Long lists scroll** – in a low window a list of programs or languages ended at the window's edge, and the rows below it could not be seen.
+
+### Under the hood
+
+- **CI is faster** – Windows' tests with and without video run side by side, GStreamer and libheif come from a cache of what was installed, the packages are packed in parallel, and the install tests stop as soon as Cerno drew the photo. Only a release is built with full optimisation; the packages of other runs are built quickly instead. The checks are the same; a release still installs GStreamer from the installer, checked by SHA-256.
 
 ## [1.21.0] – 2026-12-21
 

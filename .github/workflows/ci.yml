@@ -9,10 +9,11 @@ name: CI
 # can't bring other code into this workflow. Bumping one is by hand (AGENTS.md, "Actions pinned by commit");
 # zizmor in the `scripts` job checks the workflow on every run.
 #
-# The caches (cargo, vcpkg's binary cache, the GStreamer installer) carry
-# `zizmor: ignore[cache-poisoning]`: GitHub restores a tag's caches only from the
-# tag itself or from main, and whoever can write main's cache can already change
-# the release; the GStreamer installer is checked by SHA-256 before every use.
+# The caches (cargo, vcpkg's binary cache and installed tree, the GStreamer installer and
+# tree) carry `zizmor: ignore[cache-poisoning]`: GitHub restores a tag's caches only from
+# the tag itself or from main, and whoever can write main's cache can already change
+# the release. The GStreamer installer is checked by SHA-256 before every use; the tree it
+# leaves behind is cached for everything but tags, so a release installs it afresh.
 on:
   push:
     branches: [main]
@@ -137,6 +138,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libheif-dev libxkbcommon-dev libwayland-dev libimage-exiftool-perl \
+            libudev-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       - run: cargo fmt --all -- --check
@@ -182,13 +184,42 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2 # zizmor: ignore[cache-poisoning]
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      # The installer (543 MB) is kept between runs: its server sometimes cuts transfers off.
+      # Outside pull requests the packaging job builds the release (with HEIC and video).
+      - if: github.event_name == 'pull_request'
+        run: cargo build --release --locked
+
+  # The same tests with the player (playback/engine.rs; without `video` it is a stub): a job of
+  # its own, so it runs beside the one above.
+  windows-video:
+    name: Lint & test (Windows, video)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2 # zizmor: ignore[cache-poisoning]
+      # The installer unpacks 2 GB in about a minute, so what it leaves behind is cached without
+      # the parts nobody here uses (`-Slim`). A tag never takes that tree: it installs from the
+      # installer, checked by SHA-256. The installer (543 MB) is cached as well: its server
+      # sometimes cuts transfers off. It is restored here even when the tree is there: GitHub
+      # drops a cache nobody read for 7 days, and the next tag needs it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        id: gstreamer
+        if: github.ref_type != 'tag'
+        with:
+          path: ~/AppData/Local/Programs/gstreamer/1.0/msvc_x86_64
+          key: gstreamer-tree-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: ${{ runner.temp }}/gstreamer-download
           key: gstreamer-installer-1.28.8
       - name: GStreamer
-        run: ./packaging/windows/install-gstreamer.ps1 -Download "$env:RUNNER_TEMP/gstreamer-download"
+        run: ./packaging/windows/install-gstreamer.ps1 -Slim -Download "$env:RUNNER_TEMP/gstreamer-download"
       # A runner has no GPU: D3D12 runs on WARP, Windows' software device. `test_rounds`
       # repeats the tests like on Linux.
       - name: Lint & test (video)
@@ -212,9 +243,6 @@ jobs:
           }
           Write-Output "$failed of $rounds test rounds failed"
           if ($failed) { exit 1 }
-      # Outside pull requests the packaging job builds the release (with HEIC and video).
-      - if: github.event_name == 'pull_request'
-        run: cargo build --release --locked
 
   package-windows:
     name: Package (Windows installer, portable)
@@ -224,6 +252,10 @@ jobs:
     permissions:
       contents: read
     env:
+      # Only a tag builds with Cargo.toml's release profile. Everywhere else the build is
+      # quick and the exe somewhat slower; dependencies keep opt-level 3 either way.
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.ref_type == 'tag' && 'thin' || 'off' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && '1' || '16' }}
       # libheif from vcpkg at the revision pinned in Cargo.toml, in target\vcpkg where
       # build.rs looks for the DLLs. Built packages are cached as vcpkg binary cache.
       VCPKG_ROOT: ${{ github.workspace }}\target\vcpkg
@@ -244,12 +276,23 @@ jobs:
         run: |
           echo "rev=$(sed -n 's/^rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
           echo "image=${ImageOS:-windows}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      # What vcpkg installed for exactly this revision and image, all the build reads of it:
+      # with it, neither vcpkg nor its search for the compiler has to run.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        id: libheif
+        with:
+          path: |
+            target/vcpkg/.vcpkg-root
+            target/vcpkg/installed
+          key: vcpkg-installed-${{ steps.vcpkg.outputs.rev }}-x64-windows-libheif-core-libde265-${{ steps.vcpkg.outputs.image }}
+      # Read every time, or GitHub drops it before the next runner image needs it (`restore-keys`).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: .vcpkg-cache
           key: vcpkg-${{ steps.vcpkg.outputs.rev }}-x64-windows-libheif-core-libde265-${{ steps.vcpkg.outputs.image }}
           restore-keys: vcpkg-${{ steps.vcpkg.outputs.rev }}-x64-windows-libheif-core-libde265-
       - name: libheif (vcpkg, dynamic triplet)
+        if: steps.libheif.outputs.cache-hit != 'true'
         env:
           REV: ${{ steps.vcpkg.outputs.rev }}
         run: |
@@ -263,24 +306,43 @@ jobs:
           New-Item -ItemType Directory -Force .vcpkg-cache | Out-Null
           target\vcpkg\bootstrap-vcpkg.bat -disableMetrics
           target\vcpkg\vcpkg.exe install "libheif[core,libde265]:x64-windows"
+      # Saved here and not after the job: the last step deletes target\vcpkg.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.libheif.outputs.cache-hit != 'true' && github.ref_type != 'tag'
+        with:
+          path: |
+            target/vcpkg/.vcpkg-root
+            target/vcpkg/installed
+          key: ${{ steps.libheif.outputs.cache-primary-key }}
       - name: cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
       # GStreamer to build against and to ship; never on PATH here, so the package's own
-      # self-test (build.ps1) and the installed exe find only what they bring along.
+      # self-test (build.ps1) and the installed exe find only what they bring along. Cached
+      # as in the `windows-video` job.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        id: gstreamer
+        if: github.ref_type != 'tag'
+        with:
+          path: ~/AppData/Local/Programs/gstreamer/1.0/msvc_x86_64
+          key: gstreamer-tree-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        if: steps.gstreamer.outputs.cache-hit != 'true'
         with:
           path: ${{ runner.temp }}/gstreamer-download
           key: gstreamer-installer-1.28.8
       - name: GStreamer
-        run: ./packaging/windows/install-gstreamer.ps1 -Download "$env:RUNNER_TEMP/gstreamer-download"
+        run: ./packaging/windows/install-gstreamer.ps1 -Slim -Download "$env:RUNNER_TEMP/gstreamer-download"
       - name: Build (release, HEIC, video)
         run: |
           $env:PKG_CONFIG = "$env:GSTREAMER_ROOT\bin\pkg-config.exe"
           $env:PKG_CONFIG_PATH = "$env:GSTREAMER_ROOT\lib\pkgconfig"
-          cargo build --release --locked --features heic,video
+          # Cerno's own code is the slowest part of this job, and only a tag's exe is for users.
+          $quick = @(if ($env:GITHUB_REF_TYPE -ne "tag") { "--config", "profile.release.package.cerno.opt-level=1" })
+          cargo build --release --locked --features heic,video @quick
           if ($LASTEXITCODE) { exit 1 }
       - name: Package
-        run: ./packaging/windows/build.ps1
+        # A tag's installer is packed with LZMA, any other with zlib (bigger, but quick).
+        run: ./packaging/windows/build.ps1 -QuickInstaller:($env:GITHUB_REF_TYPE -ne "tag")
       - name: Install, start and uninstall
         run: >
           ./packaging/windows/test-installer.ps1
@@ -310,6 +372,10 @@ jobs:
     # The oldest Ubuntu with libheif >= 1.17; sets the AppImage's glibc floor (2.39).
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      # As in `package-windows`.
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.ref_type == 'tag' && 'thin' || 'off' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && '1' || '16' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -322,12 +388,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libheif-dev libheif-plugin-libde265 libxkbcommon-dev libwayland-dev \
-            patchelf desktop-file-utils zsync libheif-examples libheif-plugin-x265 \
+            libudev-dev patchelf desktop-file-utils zsync libheif-examples libheif-plugin-x265 \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - name: cargo-deb
         run: cargo install cargo-deb --version 3.8.0 --locked
       - name: Build (release, HEIC, video)
-        run: cargo build --release --locked --features heic,video
+        run: |
+          quick=()
+          if [ "$GITHUB_REF_TYPE" != tag ]; then quick=(--config profile.release.package.cerno.opt-level=1); fi
+          cargo build --release --locked --features heic,video "${quick[@]}"
       # Also writes the AppImage's .zsync (zsyncmake from `zsync`) and runs its `--version`.
       - name: Package
         run: packaging/linux/build.sh
@@ -335,7 +404,7 @@ jobs:
         run: |
           mkdir -p target/smoke
           heif-enc --quality 80 -o target/smoke/smoke.heic tests/fixtures/tiny.jpg
-          cp tests/fixtures/tiny.mp4 target/smoke/
+          cp tests/fixtures/tiny.mp4 packaging/linux/draw-photo.sh target/smoke/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-appimage
@@ -356,6 +425,7 @@ jobs:
           path: |
             target/smoke/smoke.heic
             target/smoke/tiny.mp4
+            target/smoke/draw-photo.sh
           if-no-files-found: error
           retention-days: 3
 
@@ -449,7 +519,7 @@ jobs:
           version=$(basename "$appimage" | cut -d_ -f2)
           said=$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --version)
           if [ "$said" != "cerno $version" ]; then echo "--version said '$said'"; exit 1; fi
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 30 "$appimage" pkg/smoke.heic >cerno.log 2>&1 || true
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a sh pkg/draw-photo.sh cerno.log "$appimage" pkg/smoke.heic
           APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 "$appimage" --check-video pkg/tiny.mp4
       - name: deb
         if: matrix.package == 'deb'
@@ -462,7 +532,7 @@ jobs:
           if [ "$said" != "cerno $version" ]; then echo "--version said '$said'"; exit 1; fi
           ldd /usr/bin/cerno | tee ldd.txt
           if grep -q "not found" ldd.txt; then exit 1; fi
-          xvfb-run -a timeout 30 cerno pkg/smoke.heic >cerno.log 2>&1 || true
+          xvfb-run -a sh pkg/draw-photo.sh cerno.log cerno pkg/smoke.heic
           # Recommended fonts: egui's bundled one lacks the arrows.
           if grep -q "no system UI font found" cerno.log; then cat cerno.log; exit 1; fi
           timeout 60 cerno --check-video pkg/tiny.mp4
@@ -474,7 +544,7 @@ jobs:
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [scripts, linux, windows, package-windows, package-linux, test-linux-packages]
+    needs: [scripts, linux, windows, windows-video, package-windows, package-linux, test-linux-packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -36,7 +36,11 @@ rm -rf "$dist"
 mkdir -p "$dist"
 
 # --- .deb -------------------------------------------------------------------
-cargo deb --no-build --output "$dist/cerno_${version}_amd64.deb"
+# Compressing it takes as long as the whole AppImage, so it runs beside that; both only read
+# target/release. Its output comes at the end, where a failure stops the script.
+deb_log=$(mktemp)
+cargo deb --no-build --output "$dist/cerno_${version}_amd64.deb" >"$deb_log" 2>&1 &
+deb=$!
 
 # --- AppImage ---------------------------------------------------------------
 # Pinned tools, checked by hash. linuxdeploy collects the libraries, appimagetool
@@ -143,6 +147,15 @@ fi
 said=$("$appimage" --version)
 if [[ $said != "cerno $version" ]]; then
     echo "the AppImage says '$said' to --version, expected 'cerno $version'" >&2
+    exit 1
+fi
+
+deb_failed=0
+wait "$deb" || deb_failed=$?
+cat "$deb_log"
+rm -f "$deb_log"
+if ((deb_failed)); then
+    echo "cargo deb failed ($deb_failed)" >&2
     exit 1
 fi
 
