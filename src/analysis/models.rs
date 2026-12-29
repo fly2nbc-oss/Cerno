@@ -120,7 +120,7 @@ fn remove_files(dir: &Path) -> Result<()> {
 /// model load and kept to the process end – as ort's implicit global one was before rc.14
 /// (the sessions hold it too, and `Analyzer::drop` leaves CLIP and SigLIP to the process end).
 /// Telemetry off: Cerno sends nothing (ort's own binaries are built without it anyway).
-pub(super) fn session_builder() -> Result<ort::session::builder::SessionBuilder> {
+pub(crate) fn session_builder() -> Result<ort::session::builder::SessionBuilder> {
     static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
     let mut environment = lock(&ENVIRONMENT);
     let environment = match &mut *environment {

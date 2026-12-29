@@ -13,7 +13,7 @@ pub mod attributes;
 pub mod exposure;
 pub mod faces;
 pub mod manifest;
-mod models;
+pub(crate) mod models;
 pub mod sharpness;
 pub mod taste;
 

@@ -43,6 +43,7 @@ mod raw;
 mod recent;
 mod rename;
 mod resume;
+mod show;
 mod sidecar;
 mod sync;
 mod system;
