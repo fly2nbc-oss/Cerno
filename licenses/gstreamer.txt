@@ -1,7 +1,7 @@
 GStreamer (video playback)
 ==========================
 
-A Windows build of Cerno with the video feature plays videos through
+A Windows build of Cerno with the video feature plays videos and music through
 GStreamer. Its libraries are loaded at run time as separate DLLs beside
 cerno.exe, its plugins from the gstreamer-1.0 folder. They come from the
 official GStreamer 1.28.8 MSVC build, unchanged. The licence texts of each
@@ -18,6 +18,7 @@ project are in the gstreamer folder next to this file.
     gst-plugins-rs (dav1d plugin)  MIT or Apache-2.0
     dav1d                          BSD-2-Clause
     libvpx                         BSD-3-Clause (+ patent grant, PATENTS)
+    libogg, libvorbis, Opus        BSD-3-Clause
     orc                            BSD-2-Clause
     libffi                         MIT
     PCRE2                          BSD-3-Clause

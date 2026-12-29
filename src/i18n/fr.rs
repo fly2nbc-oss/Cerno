@@ -39,6 +39,77 @@ pub static TEXTS: Texts = Texts {
     cmd_pin: "Épingler",
     cmd_clear_pins: "Tout désépingler",
     cmd_open_pins: "Voir la collection",
+    cmd_show: "Diaporama",
+    show_hint: "Montre photos et vidéos en plein écran, au rythme de la musique",
+    show_photos: "Photos",
+    show_from: ["Sélection", "Affichées", "Retenues"],
+    show_from_hints: [
+        "Les photos sélectionnées que le filtre affiche – toutes passent",
+        "Toutes les photos affichées – si la musique est trop courte, Cerno laisse les plus faibles de côté",
+        "Les photos retenues de ce dossier – toutes passent",
+    ],
+    show_music: "Musique",
+    show_folder_pick: "Choisir le dossier de musique …",
+    show_folder_change: "Changer …",
+    show_folder_empty: "Pas de musique dans ce dossier",
+    show_drop: "On peut aussi déposer des fichiers de musique ici",
+    show_style: "Style",
+    show_styles: ["Calme", "Net", "Glissé", "Calques", "Pouls"],
+    show_style_hints: [
+        "Longs fondus, lentement plus près",
+        "Coupes nettes sur la mesure, portraits par deux",
+        "Les photos défilent en bande",
+        "Deux ou trois photos se construisent ensemble",
+        "Coupes rapides sur les temps",
+    ],
+    show_tempo: "Rythme",
+    show_tempos: ["Calme", "Selon la musique", "Vif"],
+    show_name: "Titre",
+    show_name_hint: "Sur la première photo ; vide : pas de titre",
+    show_sound: "Son des vidéos",
+    show_sounds: ["Coupé", "Doux"],
+    show_sound_hint: "Doux : la musique baisse pendant une vidéo",
+    show_no_videos: "Aucune vidéo parmi elles",
+    show_start: "Lancer",
+    show_listening: "Cerno écoute la musique …",
+    show_line: |length, photos, of, videos| {
+        let photos = if photos == of {
+            format!("{photos} photos")
+        } else {
+            format!("{photos} photos sur {of}")
+        };
+        match videos {
+            0 => format!("{length} · {photos}"),
+            1 => format!("{length} · {photos} · 1 vidéo"),
+            n => format!("{length} · {photos} · {n} vidéos"),
+        }
+    },
+    show_left_out: |n| format!("{n} écartées …"),
+    show_left_hint: "Cochée, une photo passe dans le diaporama",
+    show_reasons: [
+        "Rejetée",
+        "Probablement floue",
+        "Fichier incomplet",
+        "Doublon",
+        "Série : une autre est meilleure",
+        "Musique trop courte",
+        "À la main",
+    ],
+    show_put_in: "Ajoutée à la main",
+    show_back: "Retour",
+    show_suggest: |name, length, all| {
+        if all {
+            format!("Avec « {name} » ({length}), toutes passent")
+        } else {
+            format!("Avec « {name} » ({length}), plus de photos passent")
+        }
+    },
+    show_add: "Ajouter",
+    show_rounds: |n| format!("La musique passe {n} fois pour que toutes tiennent"),
+    show_online: |n| format!("{n} en ligne seulement – absentes"),
+    show_unplayable: "Illisible",
+    show_silent: "Aucune sortie audio – le diaporama passe sans musique",
+    show_keys: "Entrée lance · ← → style · Échap ferme",
     pins_title: "Photos épinglées",
     pins_hint: "Photos épinglées de tous les dossiers – ouvrir un dossier termine la collection",
     pins_folder_only: "Seulement dans un dossier, pas dans les photos épinglées",
@@ -973,7 +1044,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F5 – F8", "Photo · grille · scènes · visages"),
                 ("Esc", "Retour à la photo"),
-                ("F11", "Plein écran"),
+                ("F11, T", "Plein écran / diaporama"),
             ],
         ),
         (

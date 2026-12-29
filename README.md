@@ -21,6 +21,7 @@ Cerno (Latin *cerno* – "I sift, see clearly") helps you go through a folder of
 - **Two helpers under every photo** – *Aesthetics* (two local AI models, downloaded once when you ask) and *Sharpness*, both in percent; empty stars fill lightly with Cerno's guess of your rating.
 - **Sort and filter** – by capture time, rating, aesthetics, sharpness, camera or keyword; blurry shots, duplicates, similar photos, photos with or without people, a client's list of file names – and *Top 10 … Top 250*, the best photos for a slideshow or a photo book.
 - **Compare** two or four photos side by side, thin out a burst pair by pair, or see the folder as a grid or grouped into scenes.
+- **Photo show** (`T`) – photos and videos in full screen, cut to the beat of your music, in five styles. The music sets the length; when it is too short for all photos shown, the weakest stay out and Cerno names a piece that would fit.
 - **RAW + JPG as one photo**, and **crop and straighten** (one tool, `R`) **and rotate** JPEGs – the original is kept and `Ctrl+Z` brings it back.
 - **Nothing is lost** – deleting moves a photo into a hidden `.originals` folder beside it (empty it yourself – it is not the Recycle Bin); `Ctrl+Z` puts it back.
 - **Formats** – JPEG, HEIC, PNG, TIFF, WebP, BMP, GIF, RAW (its embedded preview) and videos (MP4, MOV, MKV, WebM, AVI, MTS …), which play right here with sound; **five languages** – German, English, French, Spanish, Italian.
@@ -54,6 +55,7 @@ The Windows files are not signed: SmartScreen asks once (*More info* → *Run an
 | `F5` / `F6` / `F7` / `F8` | Photo / grid / scenes / faces |
 | `F10` or `Alt+1` / `Tab` or `Alt+2` / `F` or `Alt+3` / `F4` or `Alt+4` | Menu bar / details / filter bar / filmstrip |
 | `F9` / `Ctrl+F9` | Folders in the left bar / choose a folder with the keyboard |
+| `T` | Photo show of the selection or the photos shown – `Enter` starts it |
 | `Ctrl+Z` | Undo the last mark or edit – on a deleted photo: put it back |
 | Gamepad | Browse, 2–5 stars, reject, pin, zoom, compare, grid, undo, quick menu with delete – the help's *Gamepad* page shows the buttons |
 | `F1`, `H` | Help: every key, and tips on working with Cerno |

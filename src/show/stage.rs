@@ -136,11 +136,6 @@ impl Stage {
             .iter()
             .all(|shot| state.ready.contains_key(shot) || state.failed.contains(shot))
     }
-
-    /// Files that could not be shown.
-    pub fn failed(&self) -> usize {
-        lock(&self.shared.state).failed.len()
-    }
 }
 
 impl Drop for Stage {
@@ -241,6 +236,7 @@ fn load(shared: &Shared, source: &Source, target: [u32; 2]) -> Result<Loaded> {
         picture: Picture {
             size: vec2(w as f32, h as f32),
             focus,
+            video: format == Format::Video,
         },
         movement,
     })

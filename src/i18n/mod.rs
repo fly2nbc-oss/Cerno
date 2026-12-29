@@ -260,6 +260,58 @@ pub struct Texts {
     pub cmd_clear_pins: &'static str,
     /// *Pinned ▸ Show collection*: the collection (CER-74).
     pub cmd_open_pins: &'static str,
+    /// The photo show: the menu row and the card's title.
+    pub cmd_show: &'static str,
+    pub show_hint: &'static str,
+    pub show_photos: &'static str,
+    /// Selection, shown, pinned.
+    pub show_from: [&'static str; 3],
+    pub show_from_hints: [&'static str; 3],
+    pub show_music: &'static str,
+    pub show_folder_pick: &'static str,
+    pub show_folder_change: &'static str,
+    pub show_folder_empty: &'static str,
+    /// Under the list of pieces.
+    pub show_drop: &'static str,
+    pub show_style: &'static str,
+    /// As `show::Style::ALL`.
+    pub show_styles: [&'static str; 5],
+    pub show_style_hints: [&'static str; 5],
+    pub show_tempo: &'static str,
+    /// As `show::plan::Tempo::ALL`.
+    pub show_tempos: [&'static str; 3],
+    /// The title over the start.
+    pub show_name: &'static str,
+    pub show_name_hint: &'static str,
+    pub show_sound: &'static str,
+    /// Off, soft.
+    pub show_sounds: [&'static str; 2],
+    pub show_sound_hint: &'static str,
+    pub show_no_videos: &'static str,
+    pub show_start: &'static str,
+    /// The music is being analysed.
+    pub show_listening: &'static str,
+    /// Length, photos in the show, of how many, videos in it.
+    pub show_line: fn(&str, usize, usize, usize) -> String,
+    /// The button to the list of what is not in the show.
+    pub show_left_out: fn(usize) -> String,
+    pub show_left_hint: &'static str,
+    /// As `show::plan::LeftOut`.
+    pub show_reasons: [&'static str; 7],
+    /// The reason of a photo put in by hand.
+    pub show_put_in: &'static str,
+    pub show_back: &'static str,
+    /// A further piece's name and length; whether everything fits then.
+    pub show_suggest: fn(&str, &str, bool) -> String,
+    pub show_add: &'static str,
+    /// The ticked music starts over so that all photos fit.
+    pub show_rounds: fn(usize) -> String,
+    pub show_online: fn(usize) -> String,
+    /// A piece that can't be opened.
+    pub show_unplayable: &'static str,
+    pub show_silent: &'static str,
+    /// Under the card.
+    pub show_keys: &'static str,
     /// The collection's name: window title and where a folder's name would be.
     pub pins_title: &'static str,
     pub pins_hint: &'static str,

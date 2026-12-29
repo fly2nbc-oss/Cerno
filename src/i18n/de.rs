@@ -39,6 +39,77 @@ pub static TEXTS: Texts = Texts {
     cmd_pin: "Vormerken",
     cmd_clear_pins: "Alle aufheben",
     cmd_open_pins: "Sammlung zeigen",
+    cmd_show: "Fotoshow",
+    show_hint: "Zeigt Fotos und Videos im Vollbild, geschnitten auf den Takt der Musik",
+    show_photos: "Fotos",
+    show_from: ["Auswahl", "Gezeigte", "Vorgemerkte"],
+    show_from_hints: [
+        "Die ausgewählten Fotos, die der Filter zeigt – alle kommen vor",
+        "Alle gezeigten Fotos – reicht die Musik nicht, lässt Cerno die schwächsten weg",
+        "Die vorgemerkten Fotos dieses Ordners – alle kommen vor",
+    ],
+    show_music: "Musik",
+    show_folder_pick: "Musikordner wählen …",
+    show_folder_change: "Ändern …",
+    show_folder_empty: "In diesem Ordner ist keine Musik",
+    show_drop: "Musikdateien lassen sich auch hierher ziehen",
+    show_style: "Stil",
+    show_styles: ["Still", "Klar", "Gleiten", "Ebenen", "Puls"],
+    show_style_hints: [
+        "Lange Überblendungen, langsam näher",
+        "Klare Schnitte auf dem Takt, Hochformate zu zweit",
+        "Die Fotos ziehen als Band vorbei",
+        "Zwei oder drei Fotos bauen sich zusammen auf",
+        "Schnelle Schnitte auf den Schlägen",
+    ],
+    show_tempo: "Tempo",
+    show_tempos: ["Ruhig", "Nach Musik", "Lebhaft"],
+    show_name: "Titel",
+    show_name_hint: "Steht über dem ersten Foto; leer: kein Titel",
+    show_sound: "Videoton",
+    show_sounds: ["Aus", "Leise"],
+    show_sound_hint: "Leise: die Musik wird leiser, solange ein Video spricht",
+    show_no_videos: "Es sind keine Videos dabei",
+    show_start: "Vorführen",
+    show_listening: "Cerno hört die Musik an …",
+    show_line: |length, photos, of, videos| {
+        let photos = if photos == of {
+            format!("{photos} Fotos")
+        } else {
+            format!("{photos} von {of} Fotos")
+        };
+        match videos {
+            0 => format!("{length} · {photos}"),
+            1 => format!("{length} · {photos} · 1 Video"),
+            n => format!("{length} · {photos} · {n} Videos"),
+        }
+    },
+    show_left_out: |n| format!("{n} weggelassen …"),
+    show_left_hint: "Angehakt kommt ein Foto in die Show",
+    show_reasons: [
+        "Abgelehnt",
+        "Vermutlich unscharf",
+        "Unvollständige Datei",
+        "Duplikat",
+        "Serie: ein anderes ist besser",
+        "Musik zu kurz",
+        "Von Hand",
+    ],
+    show_put_in: "Von Hand dazugenommen",
+    show_back: "Zurück",
+    show_suggest: |name, length, all| {
+        if all {
+            format!("Mit „{name}“ ({length}) passen alle")
+        } else {
+            format!("Mit „{name}“ ({length}) passen mehr")
+        }
+    },
+    show_add: "Hinzufügen",
+    show_rounds: |n| format!("Die Musik läuft {n}-mal, damit alle passen"),
+    show_online: |n| format!("{n} nur online – nicht dabei"),
+    show_unplayable: "Nicht lesbar",
+    show_silent: "Keine Tonausgabe gefunden – die Show läuft ohne Musik",
+    show_keys: "Enter führt vor · ← → Stil · Esc schließt",
     pins_title: "Vorgemerkte Fotos",
     pins_hint: "Vorgemerkte Fotos aller Ordner – wenn du einen Ordner öffnest, endet die Sammlung",
     pins_folder_only: "Geht nur in einem Ordner, nicht in den vorgemerkten Fotos",
@@ -952,7 +1023,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F5 – F8", "Foto · Raster · Szenen · Gesichter"),
                 ("Esc", "Zurück zum Foto"),
-                ("F11", "Vollbild"),
+                ("F11, T", "Vollbild / Fotoshow"),
             ],
         ),
         (

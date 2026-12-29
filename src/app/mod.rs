@@ -56,6 +56,7 @@ mod rename;
 mod resume;
 mod scenes;
 mod selection;
+mod show;
 mod target;
 mod undo;
 mod unsaved;
@@ -185,6 +186,8 @@ pub struct CernoApp {
     pointer: pointer::Pointer,
     /// The gamepad: its reader, the buttons held, its setting (CER-93).
     gamepad: gamepad::Gamepad,
+    /// The photo show (`T`): what it remembers, and the one running.
+    show: show::Show,
 }
 
 /// The start, for the start-up log lines; ExifTool, the system's programs and the update check
@@ -300,6 +303,7 @@ impl CernoApp {
         let videos = video::Videos::restore(&db);
         let target = target::Target::restore(&db);
         let gamepad = gamepad::Gamepad::restore(&db, gamepad);
+        let show = show::Show::restore(&db);
 
         Self {
             loader: Loader::new(
@@ -366,6 +370,7 @@ impl CernoApp {
             videos,
             pointer: pointer::Pointer::default(),
             gamepad,
+            show,
         }
     }
 
@@ -436,6 +441,11 @@ impl CernoApp {
             );
         }
         self.poll_background(&ctx);
+        if self.show_runs() {
+            self.handle_gamepad(&ctx, window, &[]);
+            self.guarded(&ctx, "photo show", |app| app.run_show(ui, window));
+            return;
+        }
         self.sync_scene_order(&ctx);
 
         let layout = self.take_layout(window);
@@ -564,6 +574,7 @@ impl eframe::App for CernoApp {
         self.commit_comment();
         // A playing video keeps its file open: closed before anything moves it.
         self.stop_video();
+        self.stop_show_for_exit();
         self.wait_for_videos(Duration::from_secs(2));
         self.writer.shutdown();
         for outcome in self.transfers.finish_now() {

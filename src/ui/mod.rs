@@ -26,6 +26,7 @@ pub mod pad_menu;
 pub mod palette;
 pub mod rename;
 pub mod scenes;
+pub mod show;
 pub mod side_bar;
 pub mod stars;
 pub mod tabs;

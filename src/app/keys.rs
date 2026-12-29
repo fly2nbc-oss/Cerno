@@ -75,6 +75,7 @@ struct KeyInput {
     pin_and_next: bool,
     /// `Alt+V`: the pinned photos of every folder, or back (CER-81).
     open_pins: bool,
+    show: bool,
     /// `Ctrl+Shift+V`: unpin all – asks first. (`Ctrl+V` alone never arrives: egui-winit makes
     /// it a paste.)
     clear_pins: bool,
@@ -276,6 +277,7 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         pin_and_next: fresh_with(&i.events, Key::V, egui::Modifiers::SHIFT),
         // `Alt` alone, like `Alt+C`: `AltGr` is `Ctrl+Alt`.
         open_pins: i.modifiers == egui::Modifiers::ALT && i.key_pressed(Key::V),
+        show: fresh(&i.events, Key::T),
         clear_pins: fresh_if(&i.events, Key::V, |m| m.command && m.shift && !m.alt),
         select: fresh(&i.events, Key::S),
         select_and_next: fresh_with(&i.events, Key::S, egui::Modifiers::SHIFT),
@@ -516,6 +518,7 @@ impl KeyInput {
         push(self.pin, Command::Pin(Advance::Setting));
         push(self.pin_and_next, Command::Pin(Advance::Yes));
         push(self.open_pins, Command::OpenPins);
+        push(self.show, Command::Show);
         push(self.clear_pins, Command::ClearPins);
         push(self.select, Command::Select(Advance::No));
         push(self.select_and_next, Command::Select(Advance::Yes));
@@ -603,10 +606,14 @@ impl CernoApp {
 
     /// Carries out this frame's keys (see the help page for all).
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, frames: &[viewer::Frame]) {
-        if let Some(path) =
-            ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()))
+        let dropped: Vec<std::path::PathBuf> = ctx.input(|i| {
+            let files = i.raw.dropped_files.iter();
+            files.map(|f| f.path().to_path_buf()).collect()
+        });
+        if let Some(path) = dropped.first()
+            && !self.drop_on_show(ctx, &dropped)
         {
-            self.open_dropped(ctx, &path);
+            self.open_dropped(ctx, path);
         }
         let tabs = std::mem::take(&mut self.pressed.tabs);
         // The faces grid closes with `F8` too – read here, before the grid draws: it would see
@@ -1048,6 +1055,7 @@ mod tests {
             (Key::V, plain, Command::Pin(Advance::Setting)),
             (Key::V, shift, Command::Pin(Advance::Yes)),
             (Key::V, alt, Command::OpenPins),
+            (Key::T, plain, Command::Show),
             (Key::V, ctrl | shift, Command::ClearPins),
             (Key::S, plain, Command::Select(Advance::No)),
             (Key::S, shift, Command::Select(Advance::Yes)),
@@ -1065,7 +1073,6 @@ mod tests {
         for (pressed, modifiers) in [
             (Key::F3, plain),
             (Key::F4, alt),
-            (Key::T, plain),
             (Key::G, plain),
             (Key::Questionmark, shift),
             (Key::Z, shift),

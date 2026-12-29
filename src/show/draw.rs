@@ -13,6 +13,14 @@ pub struct Picture {
     pub size: Vec2,
     /// What must stay in sight when it is cut, 0..=1.
     pub focus: [f32; 2],
+    /// A video: it grows to the stage however small it is.
+    pub video: bool,
+}
+
+impl Picture {
+    fn grow(&self) -> f32 {
+        if self.video { f32::INFINITY } else { GROW }
+    }
 }
 
 /// One picture to draw, in this order.
@@ -30,6 +38,8 @@ pub struct Sprite {
 const GROW: f32 = 1.5;
 /// A picture that would lose more than this share of itself is shown whole.
 const LOSS: f32 = 0.4;
+/// In the small fields of a group it may lose more: whole it would be a stripe.
+const FIELD_LOSS: f32 = 0.6;
 /// A long cross-fade, in seconds at most.
 const LONG_FADE: f64 = 1.6;
 /// The show ends in black over this long.
@@ -51,16 +61,16 @@ fn is_portrait(picture: &Picture) -> bool {
 }
 
 /// `picture` filling `rect`, `zoom` closer – or whole inside it when it is too small or would
-/// lose too much. `whole`: always whole.
-fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, whole: bool) -> Sprite {
+/// lose more than `most` of itself (0: always whole).
+fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, most: f32) -> Sprite {
     let (size, room) = (picture.size.max(Vec2::splat(1.0)), rect.size());
     let (cover, fit) = (
         (room.x / size.x).max(room.y / size.y),
         (room.x / size.x).min(room.y / size.y),
     );
     let loss = 1.0 - fit / cover;
-    if whole || loss > LOSS || cover * zoom > GROW {
-        let scale = (fit * zoom).min(GROW);
+    if loss > most || cover * zoom > picture.grow() {
+        let scale = (fit * zoom).min(picture.grow());
         let drawn = size * scale;
         // Zoomed beyond the room it is cut there.
         let shown = drawn.min(room);
@@ -171,18 +181,18 @@ fn still(
         [only] => {
             if let Some(known) = picture(*only) {
                 // Portraits whole on the dark, but cut to the face where it goes fast.
-                let whole = is_portrait(&known) && style != Style::Pulse;
+                let most = if is_portrait(&known) { 0.0 } else { LOSS };
                 let sprite = if style == Style::Pulse && is_portrait(&known) {
                     cut_portrait(*only, &known, stage, zoom)
                 } else {
-                    fill(*only, &known, stage, zoom, whole)
+                    fill(*only, &known, stage, zoom, most)
                 };
                 out.push(sprite);
             }
         }
         shots if style == Style::Layers => {
             for (shot, rect) in shots.iter().zip(fields(shots, stage, picture)) {
-                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, false)));
+                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, FIELD_LOSS)));
             }
         }
         shots => {
@@ -193,7 +203,7 @@ fn still(
                 let left = stage.left() + i as f32 * (width + gap);
                 let rect =
                     Rect::from_min_size(pos2(left, stage.top()), vec2(width, stage.height()));
-                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, false)));
+                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, FIELD_LOSS)));
             }
         }
     }
@@ -205,8 +215,8 @@ fn still(
 /// A portrait filling a wide stage around its focus – as far as its pixels go.
 fn cut_portrait(shot: usize, picture: &Picture, stage: Rect, zoom: f32) -> Sprite {
     let scale = stage.width() / picture.size.x * zoom;
-    if scale > GROW {
-        return fill(shot, picture, stage, zoom, true);
+    if scale > picture.grow() {
+        return fill(shot, picture, stage, zoom, 0.0);
     }
     Sprite {
         shot,
@@ -265,7 +275,7 @@ fn layers(
         let moved = rect.translate(vec2(0.0, (1.0 - come) * stage.height() * 0.05));
         out.extend(picture(*shot).map(|known| Sprite {
             alpha: come,
-            ..fill(*shot, &known, moved, 1.0, false)
+            ..fill(*shot, &known, moved, 1.0, FIELD_LOSS)
         }));
     }
 }
@@ -290,7 +300,7 @@ fn glide(
     };
     let width = |i: usize| {
         let aspect = shot(i)
-            .and_then(&picture)
+            .and_then(picture)
             .map_or(1.5, |p| p.size.x / p.size.y.max(1.0));
         (height * aspect).min(stage.width() * 0.86)
     };
@@ -304,7 +314,7 @@ fn glide(
             && rect.right() > stage.left()
             && rect.left() < stage.right()
         {
-            out.push(fill(shot, &known, rect, 1.0, false));
+            out.push(fill(shot, &known, rect, 1.0, LOSS));
         }
     };
     let left = stage.center().x - width(now) / 2.0 + step * (1.0 - moved);
@@ -359,6 +369,7 @@ mod tests {
                 _ => vec2(6000.0, 4000.0),
             },
             focus: [0.1 * (i % 10) as f32, 0.9],
+            video: false,
         }
     }
 
@@ -406,12 +417,13 @@ mod tests {
         let small = Picture {
             size: vec2(600.0, 400.0),
             focus: [0.5, 0.5],
+            video: false,
         };
-        let sprite = fill(0, &small, STAGE, 1.0, false);
+        let sprite = fill(0, &small, STAGE, 1.0, LOSS);
         assert_eq!(sprite.rect.size(), vec2(900.0, 600.0));
         assert_eq!(sprite.uv.size(), Vec2::splat(1.0));
         // A panorama is shown whole.
-        let wide = fill(4, &picture(4), STAGE, 1.0, false);
+        let wide = fill(4, &picture(4), STAGE, 1.0, LOSS);
         assert_eq!(wide.uv.size(), Vec2::splat(1.0));
         assert_eq!(wide.rect.width(), 1600.0);
     }
@@ -421,12 +433,14 @@ mod tests {
         let photo = Picture {
             size: vec2(6000.0, 4000.0),
             focus: [0.5, 0.95],
+            video: false,
         };
-        let sprite = fill(0, &photo, STAGE, 1.0, false);
+        let sprite = fill(0, &photo, STAGE, 1.0, LOSS);
         assert!(sprite.uv.bottom() > 0.999, "{sprite:?}");
         let portrait = Picture {
             size: vec2(3000.0, 4000.0),
             focus: [0.5, 0.3],
+            video: false,
         };
         let cut = cut_portrait(0, &portrait, STAGE, 1.0);
         assert!(cut.uv.contains(pos2(0.5, 0.3)) && cut.rect == STAGE);

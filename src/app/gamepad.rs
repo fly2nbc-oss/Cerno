@@ -192,6 +192,8 @@ enum Place {
     Photos,
     /// The faces grid: like the arrow keys, the triggers and the stick browse; marks rest.
     Faces,
+    /// The photo show: the triggers and the stick change the picture, `A` pauses, `B` ends it.
+    Show,
     /// The help: the triggers and the stick turn its pages.
     Help,
     /// The gamepad's quick menu.
@@ -312,6 +314,9 @@ impl CernoApp {
             (Place::Photos, Act::Enter) => self.gamepad_enter(ctx, frames),
             (Place::Photos, Act::Stars(_) | Act::Reject) => self.gamepad_mark(ctx, act, frames),
             (Place::Card, _) => self.gamepad_card_act(ctx, act, now),
+            (Place::Show, Act::Left | Act::Right) => self.skip_show(ctx, act == Act::Right),
+            (Place::Show, Act::Enter) => self.pause_show(),
+            (Place::Show, Act::Back) => self.end_show(ctx),
             (Place::Help, _) => {
                 if let Layer::Help(page) = self.layer {
                     match act {
@@ -453,7 +458,10 @@ impl CernoApp {
             Layer::None => {}
             Layer::Help(_) => return Place::Help,
             Layer::PadMenu(_) => return Place::Menu,
-            Layer::Confirm { .. } | Layer::Unsaved { .. } | Layer::Models => return Place::Card,
+            Layer::Show(_) if self.show_runs() => return Place::Show,
+            Layer::Confirm { .. } | Layer::Unsaved { .. } | Layer::Models | Layer::Show(_) => {
+                return Place::Card;
+            }
             _ => return Place::Elsewhere,
         }
         if !self.folder_open() || self.edits.session.is_some() {

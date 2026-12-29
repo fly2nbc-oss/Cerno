@@ -59,7 +59,7 @@ impl CernoApp {
     /// by its camera's offset, or a video's creation date – for a photo not in the index yet.
     /// Only a file that states none falls back on its modification date (local time) – and an
     /// online-only file, which is not fetched for this (CER-83).
-    fn capture_time_of(&self, path: &Path) -> Option<i64> {
+    pub(super) fn capture_time_of(&self, path: &Path) -> Option<i64> {
         let stated = if self.cloud.contains(path) {
             None
         } else if library::format_of(path) == Some(library::Format::Video) {

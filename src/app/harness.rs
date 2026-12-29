@@ -285,6 +285,7 @@ impl Harness {
             Layer::Keywords(_) => "keywords",
             Layer::CameraTime(_) => "camera time",
             Layer::Rename(_) => "rename",
+            Layer::Show(_) => "show",
             Layer::Unsaved { .. } => "unsaved",
         }
     }

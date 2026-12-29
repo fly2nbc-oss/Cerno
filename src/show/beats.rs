@@ -187,7 +187,7 @@ impl Spectrogram {
         let mut out = vec![0.0f32; frames * BANDS];
         let mut buffer = vec![[0.0f32; 2]; FFT];
         let last = samples.len() as isize - 1;
-        for (frame, bands) in out.chunks_exact_mut(BANDS).enumerate() {
+        for (frame, bands) in out.as_chunks_mut::<BANDS>().0.iter_mut().enumerate() {
             for (i, value) in buffer.iter_mut().enumerate() {
                 // Centred frames; the ends are mirrored.
                 let mut at = (frame * HOP + i) as isize - (FFT / 2) as isize;

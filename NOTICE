@@ -15,6 +15,10 @@ Embedded in the binary:
   MIT, Copyright Shiqi Yu and contributors
   https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
 
+- Beat This! beat tracker (the "small0" model)
+  MIT, Copyright (c) 2024 Institute of Computational Perception, JKU Linz
+  https://github.com/CPJKU/beat_this
+
 - CLIP prompt vectors, computed with OpenAI CLIP
   MIT, Copyright OpenAI
   https://github.com/openai/CLIP

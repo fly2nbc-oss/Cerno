@@ -39,6 +39,76 @@ pub static TEXTS: Texts = Texts {
     cmd_pin: "Fissa",
     cmd_clear_pins: "Sblocca tutte",
     cmd_open_pins: "Mostra raccolta",
+    cmd_show: "Presentazione",
+    show_hint: "Mostra foto e video a schermo intero, a tempo di musica",
+    show_photos: "Foto",
+    show_from: ["Selezione", "Visibili", "Fissate"],
+    show_from_hints: [
+        "Le foto selezionate che il filtro mostra: ci sono tutte",
+        "Tutte le foto visibili: se la musica è corta, Cerno lascia fuori le più deboli",
+        "Le foto fissate di questa cartella: ci sono tutte",
+    ],
+    show_music: "Musica",
+    show_folder_pick: "Scegli cartella musicale …",
+    show_folder_change: "Cambia …",
+    show_folder_empty: "Nessuna musica in questa cartella",
+    show_drop: "Si possono anche trascinare qui file musicali",
+    show_style: "Stile",
+    show_styles: ["Quieto", "Chiaro", "Scorri", "Livelli", "Pulsa"],
+    show_style_hints: [
+        "Dissolvenze lunghe, lentamente più vicino",
+        "Tagli netti sulla battuta, verticali a coppie",
+        "Le foto scorrono come un nastro",
+        "Due o tre foto si compongono insieme",
+        "Tagli rapidi sui tempi",
+    ],
+    show_tempo: "Ritmo",
+    show_tempos: ["Calmo", "Come la musica", "Vivace"],
+    show_name: "Titolo",
+    show_name_hint: "Sopra la prima foto; vuoto: nessun titolo",
+    show_sound: "Audio dei video",
+    show_sounds: ["Spento", "Lieve"],
+    show_sound_hint: "Lieve: la musica si abbassa durante un video",
+    show_no_videos: "Non ci sono video tra queste",
+    show_start: "Avvia",
+    show_listening: "Cerno ascolta la musica …",
+    show_line: |length, photos, of, videos| {
+        let photos = if photos == of {
+            format!("{photos} foto")
+        } else {
+            format!("{photos} foto su {of}")
+        };
+        match videos {
+            0 => format!("{length} · {photos}"),
+            n => format!("{length} · {photos} · {n} video"),
+        }
+    },
+    show_left_out: |n| format!("{n} escluse …"),
+    show_left_hint: "Spuntata, la foto entra nella presentazione",
+    show_reasons: [
+        "Scartata",
+        "Probabilmente mossa",
+        "File incompleto",
+        "Duplicato",
+        "Serie: un'altra è migliore",
+        "Musica corta",
+        "A mano",
+    ],
+    show_put_in: "Aggiunta a mano",
+    show_back: "Indietro",
+    show_suggest: |name, length, all| {
+        if all {
+            format!("Con «{name}» ({length}) ci stanno tutte")
+        } else {
+            format!("Con «{name}» ({length}) ce ne stanno di più")
+        }
+    },
+    show_add: "Aggiungi",
+    show_rounds: |n| format!("La musica si ripete {n} volte perché ci stiano tutte"),
+    show_online: |n| format!("{n} solo online: non ci sono"),
+    show_unplayable: "Non leggibile",
+    show_silent: "Nessuna uscita audio: la presentazione va senza musica",
+    show_keys: "Invio avvia · ← → stile · Esc chiude",
     pins_title: "Foto fissate",
     pins_hint: "Foto fissate di tutte le cartelle – aprire una cartella termina la raccolta",
     pins_folder_only: "Solo in una cartella, non nelle foto fissate",
@@ -946,7 +1016,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F5 – F8", "Foto · griglia · scene · volti"),
                 ("Esc", "Torna alla foto"),
-                ("F11", "Schermo intero"),
+                ("F11, T", "Schermo intero / presentazione"),
             ],
         ),
         (

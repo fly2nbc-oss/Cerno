@@ -39,6 +39,77 @@ pub static TEXTS: Texts = Texts {
     cmd_pin: "Fijar",
     cmd_clear_pins: "Desfijar todas",
     cmd_open_pins: "Ver la colección",
+    cmd_show: "Presentación",
+    show_hint: "Muestra fotos y vídeos a pantalla completa, al compás de la música",
+    show_photos: "Fotos",
+    show_from: ["Selección", "Mostradas", "Fijadas"],
+    show_from_hints: [
+        "Las fotos seleccionadas que muestra el filtro: salen todas",
+        "Todas las fotos mostradas: si la música es corta, Cerno deja fuera las más flojas",
+        "Las fotos fijadas de esta carpeta: salen todas",
+    ],
+    show_music: "Música",
+    show_folder_pick: "Elegir carpeta de música …",
+    show_folder_change: "Cambiar …",
+    show_folder_empty: "No hay música en esta carpeta",
+    show_drop: "También se pueden soltar aquí archivos de música",
+    show_style: "Estilo",
+    show_styles: ["Sereno", "Claro", "Deslizar", "Capas", "Pulso"],
+    show_style_hints: [
+        "Fundidos largos, acercándose despacio",
+        "Cortes limpios en el compás, verticales de dos en dos",
+        "Las fotos pasan como una cinta",
+        "Dos o tres fotos se forman juntas",
+        "Cortes rápidos en los tiempos",
+    ],
+    show_tempo: "Ritmo",
+    show_tempos: ["Tranquilo", "Según la música", "Vivo"],
+    show_name: "Título",
+    show_name_hint: "Sobre la primera foto; vacío: sin título",
+    show_sound: "Sonido de vídeo",
+    show_sounds: ["Sin", "Suave"],
+    show_sound_hint: "Suave: la música baja mientras suena un vídeo",
+    show_no_videos: "No hay vídeos entre ellas",
+    show_start: "Iniciar",
+    show_listening: "Cerno escucha la música …",
+    show_line: |length, photos, of, videos| {
+        let photos = if photos == of {
+            format!("{photos} fotos")
+        } else {
+            format!("{photos} de {of} fotos")
+        };
+        match videos {
+            0 => format!("{length} · {photos}"),
+            1 => format!("{length} · {photos} · 1 vídeo"),
+            n => format!("{length} · {photos} · {n} vídeos"),
+        }
+    },
+    show_left_out: |n| format!("{n} fuera …"),
+    show_left_hint: "Marcada, la foto entra en la presentación",
+    show_reasons: [
+        "Rechazada",
+        "Probablemente borrosa",
+        "Archivo incompleto",
+        "Duplicada",
+        "Serie: otra es mejor",
+        "Música corta",
+        "A mano",
+    ],
+    show_put_in: "Añadida a mano",
+    show_back: "Volver",
+    show_suggest: |name, length, all| {
+        if all {
+            format!("Con «{name}» ({length}) caben todas")
+        } else {
+            format!("Con «{name}» ({length}) caben más")
+        }
+    },
+    show_add: "Añadir",
+    show_rounds: |n| format!("La música suena {n} veces para que quepan todas"),
+    show_online: |n| format!("{n} solo en línea: no salen"),
+    show_unplayable: "No legible",
+    show_silent: "Sin salida de audio: la presentación va sin música",
+    show_keys: "Intro inicia · ← → estilo · Esc cierra",
     pins_title: "Fotos fijadas",
     pins_hint: "Fotos fijadas de todas las carpetas – abrir una carpeta termina la colección",
     pins_folder_only: "Solo en una carpeta, no en las fotos fijadas",
@@ -966,7 +1037,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F5 – F8", "Foto · cuadrícula · escenas · caras"),
                 ("Esc", "Volver a la foto"),
-                ("F11", "Pantalla completa"),
+                ("F11, T", "Pantalla completa / presentación"),
             ],
         ),
         (

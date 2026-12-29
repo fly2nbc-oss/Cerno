@@ -321,6 +321,7 @@ impl CernoApp {
         self.draw_keywords_card(ctx, window);
         self.draw_camera_time_card(ctx, window);
         self.draw_rename_card(ctx, window);
+        self.draw_show_card(ctx, window);
         self.draw_unsaved_card(ctx, window);
         if matches!(self.layer, Layer::Models) {
             let out = models::overlay(
@@ -990,6 +991,13 @@ impl CernoApp {
             delete.or(self.options.top.map(|_| t.bulk_delete_top))
         };
         vec![
+            Row::new(
+                Command::Show,
+                format!("{} …", t.cmd_show),
+                Some("T".to_owned()),
+            )
+            .hint(t.show_hint)
+            .disabled(none),
             Row::new(Command::Copy, t.bulk_copy, None)
                 .hint(hint(t.transfer_copy_cmd))
                 .disabled(transfer.or(none)),

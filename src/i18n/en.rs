@@ -39,6 +39,77 @@ pub static TEXTS: Texts = Texts {
     cmd_pin: "Pin",
     cmd_clear_pins: "Unpin all",
     cmd_open_pins: "Show collection",
+    cmd_show: "Photo show",
+    show_hint: "Shows photos and videos in full screen, cut to the beat of the music",
+    show_photos: "Photos",
+    show_from: ["Selection", "Shown", "Pinned"],
+    show_from_hints: [
+        "The selected photos the filter shows – all of them come",
+        "Every photo shown – when the music is too short, Cerno leaves out the weakest",
+        "The pinned photos of this folder – all of them come",
+    ],
+    show_music: "Music",
+    show_folder_pick: "Choose music folder …",
+    show_folder_change: "Change …",
+    show_folder_empty: "No music in this folder",
+    show_drop: "Music files can be dropped here too",
+    show_style: "Style",
+    show_styles: ["Still", "Clear", "Glide", "Layers", "Pulse"],
+    show_style_hints: [
+        "Long cross-fades, slowly closer",
+        "Clean cuts on the bar, portraits in pairs",
+        "The photos pass by as a band",
+        "Two or three photos build up together",
+        "Fast cuts on the beats",
+    ],
+    show_tempo: "Pace",
+    show_tempos: ["Calm", "As the music", "Lively"],
+    show_name: "Title",
+    show_name_hint: "Stands over the first photo; empty: no title",
+    show_sound: "Video sound",
+    show_sounds: ["Off", "Soft"],
+    show_sound_hint: "Soft: the music steps back while a video plays",
+    show_no_videos: "There are no videos among them",
+    show_start: "Start show",
+    show_listening: "Cerno is listening to the music …",
+    show_line: |length, photos, of, videos| {
+        let photos = if photos == of {
+            format!("{photos} photos")
+        } else {
+            format!("{photos} of {of} photos")
+        };
+        match videos {
+            0 => format!("{length} · {photos}"),
+            1 => format!("{length} · {photos} · 1 video"),
+            n => format!("{length} · {photos} · {n} videos"),
+        }
+    },
+    show_left_out: |n| format!("{n} left out …"),
+    show_left_hint: "A tick puts a photo into the show",
+    show_reasons: [
+        "Rejected",
+        "Probably blurry",
+        "Incomplete file",
+        "Duplicate",
+        "Series: another is better",
+        "Music too short",
+        "By hand",
+    ],
+    show_put_in: "Put in by hand",
+    show_back: "Back",
+    show_suggest: |name, length, all| {
+        if all {
+            format!("With “{name}” ({length}) all of them fit")
+        } else {
+            format!("With “{name}” ({length}) more of them fit")
+        }
+    },
+    show_add: "Add",
+    show_rounds: |n| format!("The music plays {n} times so that all fit"),
+    show_online: |n| format!("{n} online only – not in it"),
+    show_unplayable: "Not readable",
+    show_silent: "No sound output found – the show runs without music",
+    show_keys: "Enter starts · ← → style · Esc closes",
     pins_title: "Pinned photos",
     pins_hint: "Pinned photos of every folder – opening a folder ends the collection",
     pins_folder_only: "Only in a folder, not in the pinned photos",
@@ -933,7 +1004,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("F5 – F8", "Photo · grid · scenes · faces"),
                 ("Esc", "Back to the photo"),
-                ("F11", "Full screen"),
+                ("F11, T", "Full screen / photo show"),
             ],
         ),
         (

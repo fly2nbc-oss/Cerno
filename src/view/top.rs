@@ -94,7 +94,7 @@ pub fn pick_top(
 }
 
 /// One photo's value for Top N, 0..=1: the mean of what is known – none of it, no value.
-pub(super) fn top_value(rating: Rating, facts: &Facts, percentiles: &Percentiles) -> Option<f32> {
+pub fn top_value(rating: Rating, facts: &Facts, percentiles: &Percentiles) -> Option<f32> {
     let stars = match rating {
         Rating::Stars(n) => Some(f32::from(n) / 5.0),
         Rating::Unrated => facts.personal.map(|p| p / 5.0),

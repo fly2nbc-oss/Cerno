@@ -7,7 +7,7 @@ use crate::ui::help::Page;
 use crate::ui::keywords as keyword_card;
 
 use super::menu::{ConfirmAction, RowList};
-use super::{camera_time, name_list, rename};
+use super::{camera_time, name_list, rename, show};
 
 #[derive(Default)]
 pub(super) enum Layer {
@@ -35,6 +35,8 @@ pub(super) enum Layer {
     CameraTime(camera_time::Card),
     /// The rename card (`F2`, `Shift+F2`).
     Rename(rename::Card),
+    /// The photo show's card (`T`); it stays while the show runs.
+    Show(Box<show::Card>),
     /// The marks that could not be written (the info bar's warning); `exiting`: Cerno is being
     /// closed, and the card offers *Quit anyway*.
     Unsaved { exiting: bool },
@@ -73,6 +75,7 @@ impl Layer {
                 | Self::Keywords(_)
                 | Self::CameraTime(_)
                 | Self::Rename(_)
+                | Self::Show(_)
                 | Self::Unsaved { .. }
         )
     }

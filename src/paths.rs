@@ -35,3 +35,9 @@ pub fn tools_dir() -> Result<PathBuf> {
 pub fn database_path() -> Result<PathBuf> {
     Ok(data_dir()?.join("cerno.db"))
 }
+/// The user's music folder: where the photo show's folder picker starts.
+pub fn music_dir() -> Option<PathBuf> {
+    directories::UserDirs::new()?
+        .audio_dir()
+        .map(std::path::Path::to_path_buf)
+}

@@ -85,13 +85,15 @@ function Get-ImportedDll([string]$File) {
 function Get-PackageBinary { Get-ChildItem $stage -File -Recurse | Where-Object Extension -in ".exe", ".dll" }
 
 # --- GStreamer (video playback) ------------------------------------------------------
-# The plugins playback needs, each licence-checked (LGPL; dav1d MIT/BSD): the pipeline,
+# The plugins playback needs, each licence-checked (LGPL; dav1d MIT/BSD; libogg, libvorbis, Opus BSD): the pipeline,
 # containers (MP4/MOV, MKV/WebM, AVI, MTS/M2TS, WMV), parsers, decoders (FFmpeg's, D3D12's,
-# VP8/VP9, AV1), conversion on GPU and CPU, sound out. Not mpegpsdemux (.mpg): it declares
+# VP8/VP9, AV1, Vorbis, Opus), conversion on GPU and CPU, sound out. Not mpegpsdemux (.mpg): it declares
 # no licence.
 $plugins = @(
     "coreelements", "playback", "typefindfunctions", "app", "autodetect",
     "isomp4", "matroska", "avi", "mpegtsdemux", "asf",
+    # The photo show's music: MP3 with tags, WAV, Ogg Vorbis and Opus.
+    "id3demux", "wavparse", "ogg", "vorbis", "opus",
     "videoparsersbad", "audioparsers", "libav", "d3d12", "vpx", "dav1d",
     "videoconvertscale", "videofilter", "deinterlace",
     "audioconvert", "audioresample", "volume", "wasapi2"
@@ -120,7 +122,8 @@ do {
 $licenses = "$stage\licenses\gstreamer"
 New-Item -ItemType Directory -Force $licenses | Out-Null
 foreach ($project in "gstreamer-1.0", "gst-plugins-base-1.0", "gst-plugins-bad-1.0", "gst-plugins-rs",
-    "ffmpeg", "glib", "libffi", "pcre2", "proxy-libintl", "orc", "zlib", "bzip2", "libvpx", "dav1d") {
+    "ffmpeg", "glib", "libffi", "pcre2", "proxy-libintl", "orc", "zlib", "bzip2", "libvpx", "dav1d",
+    "libogg", "libvorbis", "opus") {
     Copy-Item -Recurse "$GStreamer\share\licenses\$project" "$licenses\$project"
 }
 

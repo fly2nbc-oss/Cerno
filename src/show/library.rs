@@ -20,8 +20,8 @@ pub enum Known {
     #[default]
     Waiting,
     Ready(Arc<Piece>),
-    /// It can't be opened (copy-protected, damaged), with the reason.
-    Failed(String),
+    /// It can't be opened (copy-protected, damaged); the reason is in the log.
+    Failed,
 }
 
 #[derive(Default)]
@@ -63,12 +63,13 @@ impl Library {
         Self { shared }
     }
 
-    pub fn known(&self, path: &Path) -> Known {
-        lock(&self.shared.state)
-            .pieces
-            .get(path)
-            .cloned()
-            .unwrap_or_default()
+    /// What is known of each of `paths`.
+    pub fn known(&self, paths: &[PathBuf]) -> Vec<Known> {
+        let state = lock(&self.shared.state);
+        paths
+            .iter()
+            .map(|path| state.pieces.get(path).cloned().unwrap_or_default())
+            .collect()
     }
 
     /// Listens to these next, in this order; what it was asked before and has not begun is
@@ -127,7 +128,7 @@ fn work(shared: &Shared) {
             Ok(None) => return,
             Err(err) => {
                 log::warn!("photo show: {}: {err}", path.display());
-                Known::Failed(err)
+                Known::Failed
             }
         };
         let mut state = lock(&shared.state);

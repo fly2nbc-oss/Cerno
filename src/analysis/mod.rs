@@ -497,11 +497,15 @@ impl Analyzer {
 
     /// `current` indexes the full folder list; also pauses the analysis for a moment.
     pub fn set_current(&self, current: usize) {
+        self.pause();
+        self.set_current_quietly(current);
+    }
+
+    /// The analysis rests for a moment: a photo show asks for it as long as it runs.
+    pub fn pause(&self) {
         // Never earlier than the start-up pause.
         let mut last = lock(&self.shared.last_navigation);
         *last = (*last).max(Instant::now());
-        drop(last);
-        self.set_current_quietly(current);
     }
 
     /// The same without the pause: the grid decodes no big photo that could compete, and its

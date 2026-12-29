@@ -112,6 +112,8 @@ pub(super) enum Command {
     ClearPins,
     /// *Pinned ▸ Show collection* or `Alt+V`.
     OpenPins,
+    /// The photo show's card (`T`).
+    Show,
     /// `S` / `Shift+S`: the current photo into the selection or out (CER-89).
     Select(Advance),
     /// `Ctrl` + click on a cell (`range` false) or `Shift` + click (the cells from the last one).
@@ -410,6 +412,7 @@ impl CernoApp {
             Command::ClearSelection => self.clear_selection(ctx),
             Command::PinSelection => self.pin_selection(ctx),
             Command::OpenPins => self.open_pins(ctx),
+            Command::Show => self.open_show(ctx),
             Command::OpenRecent(at) => self.open_recent(ctx, at),
             Command::ToggleLabel(label, advance) => {
                 self.toggle_label(ctx, label, self.advance(advance));

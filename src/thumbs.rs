@@ -403,6 +403,14 @@ fn load_from_db(db: &Db, path: &Path) -> Result<Option<(u32, u32, Vec<u8>)>> {
     Ok(Some((u32::from(info.width), u32::from(info.height), rgb)))
 }
 
+/// Width and height of a stored thumbnail, from its header.
+pub fn shape(jpeg: &[u8]) -> Option<[u16; 2]> {
+    let mut decoder = JpegDecoder::new(ZCursor::new(jpeg));
+    decoder.decode_headers().ok()?;
+    let info = decoder.info()?;
+    Some([info.width, info.height])
+}
+
 /// Scales RGB8 down to thumbnail size.
 pub fn downscale(rgb: &[u8], width: u32, height: u32) -> Result<(u32, u32, Vec<u8>)> {
     let [w, h] = decode::fit_within([width, height], [THUMB_SIZE, THUMB_SIZE]);

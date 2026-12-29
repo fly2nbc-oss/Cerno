@@ -305,7 +305,7 @@ impl CernoApp {
     }
 
     /// New volume and/or sound on/off, for the player and saved.
-    fn set_video_volume(&mut self, volume: Option<f32>, muted: Option<bool>) {
+    pub(super) fn set_video_volume(&mut self, volume: Option<f32>, muted: Option<bool>) {
         if let Some(volume) = volume {
             // Only a value that changes what is saved: the slider reports every frame of a drag.
             let saved = format!("{volume:.2}");

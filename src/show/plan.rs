@@ -92,6 +92,26 @@ impl Plan {
     pub fn photos(&self) -> usize {
         self.slots.iter().map(|slot| slot.shots.len()).sum()
     }
+
+    /// How loud the music and the video shown are at `at`, 0..=1 each. The music steps back by
+    /// 12 dB while a video with sound shows (`speaks`), softly over a beat, and fades out
+    /// at the end.
+    pub fn sound(&self, at: f64, speaks: impl Fn(usize) -> bool) -> (f32, f32) {
+        const DIP: f32 = 0.25;
+        const RAMP: f64 = 0.5;
+        const OUT: f64 = 2.0;
+        let voice = self
+            .at(at)
+            .map(|now| &self.slots[now])
+            .filter(|slot| slot.shots.iter().any(|shot| speaks(*shot)))
+            .map_or(0.0, |slot| {
+                let edge = (at - slot.start).min(slot.end - at) / RAMP;
+                edge.clamp(0.0, 1.0) as f32
+            });
+        let from = self.fade.unwrap_or(self.seconds - OUT);
+        let left = ((self.seconds - at) / (self.seconds - from).max(0.1)).clamp(0.0, 1.0) as f32;
+        ((1.0 - (1.0 - DIP) * voice) * left, voice * left)
+    }
 }
 
 /// A place a cut may fall on.
@@ -401,6 +421,30 @@ fn weakest_first(shots: &[Shot], kept: &[usize]) -> Vec<(usize, LeftOut)> {
 mod tests {
     use super::super::music::Bar;
     use super::*;
+
+    #[test]
+    fn the_music_steps_back_for_a_video_and_fades_out() {
+        let slot = |start: f64, shot| Slot {
+            start,
+            end: start + 4.0,
+            shots: vec![shot],
+            section: false,
+            beat: start + 1.0,
+            loud: 0.5,
+        };
+        let plan = Plan {
+            slots: vec![slot(0.0, 0), slot(4.0, 1), slot(8.0, 2)],
+            seconds: 12.0,
+            ..Plan::default()
+        };
+        let video = |shot| shot == 1;
+        assert_eq!(plan.sound(2.0, video), (1.0, 0.0));
+        assert_eq!(plan.sound(6.0, video), (0.25, 1.0));
+        assert_eq!(plan.sound(6.0, |_| false), (1.0, 0.0));
+        assert_eq!(plan.sound(4.25, video).1, 0.5);
+        assert_eq!(plan.sound(11.0, video), (0.5, 0.0));
+        assert_eq!(plan.sound(12.0, video), (0.0, 0.0));
+    }
 
     /// `bars` bars of two seconds, the second half loud.
     fn piece(bars: usize) -> Piece {
