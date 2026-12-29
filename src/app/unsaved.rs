@@ -169,7 +169,9 @@ impl CernoApp {
         let status = self.writer.status();
         self.tell_new_failures(&status);
 
-        let close_requested = ctx.input(|i| i.viewport().close_requested());
+        // An export that runs is asked about first (`poll_export`).
+        let close_requested =
+            !self.show.exports.is_running() && ctx.input(|i| i.viewport().close_requested());
         let mut writes = Writes::of(&status, self.writer.stopped());
         if close_requested && self.unsaved.exit == Exit::Open {
             // A comment still in its field is written with the rest – before deciding.

@@ -58,6 +58,7 @@ mod scenes;
 mod selection;
 mod show;
 mod show_clips;
+mod show_export;
 mod target;
 mod undo;
 mod unsaved;
@@ -402,6 +403,7 @@ impl CernoApp {
         self.poll_editors(ctx);
         self.poll_updates(ctx);
         self.poll_gamepad(ctx);
+        self.poll_export(ctx);
         self.poll_unsaved(ctx);
         self.poll_index_care(ctx);
         self.watch_cloud();

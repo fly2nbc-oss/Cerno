@@ -762,7 +762,7 @@ fn sink_caps(gpu: bool, [w, h]: [u32; 2]) -> String {
 
 /// GPU: upload, turn, convert and scale on D3D12, download the RGBA frame. CPU: the same
 /// with `videoflip` and `videoconvertscale`.
-fn sink_description(gpu: bool, target: [u32; 2]) -> String {
+pub(super) fn sink_description(gpu: bool, target: [u32; 2]) -> String {
     let caps = sink_caps(gpu, target);
     if gpu {
         format!(
@@ -778,12 +778,8 @@ fn sink_description(gpu: bool, target: [u32; 2]) -> String {
     }
 }
 
-/// Puts one frame into the texture – here, on GStreamer's thread: the UI thread only
-/// draws it.
-fn deliver(inner: &Inner, sample: &gst::Sample) -> Result<(), gst::FlowError> {
-    if inner.stop.load(Ordering::Acquire) {
-        return Err(gst::FlowError::Flushing);
-    }
+/// A frame's picture.
+pub(super) fn image_of(sample: &gst::Sample) -> Result<egui::ColorImage, gst::FlowError> {
     let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
     let caps = sample.caps().ok_or(gst::FlowError::Error)?;
     let info = gst_video::VideoInfo::from_caps(caps).map_err(|_| gst::FlowError::Error)?;
@@ -794,7 +790,7 @@ fn deliver(inner: &Inner, sample: &gst::Sample) -> Result<(), gst::FlowError> {
     // out striped with the stride the caps imply).
     let stride = frame.info().stride()[0] as usize;
     let data = frame.plane_data(0).map_err(|_| gst::FlowError::Error)?;
-    let image = if stride == w * 4 {
+    Ok(if stride == w * 4 {
         egui::ColorImage::from_rgba_premultiplied([w, h], &data[..w * h * 4])
     } else {
         let mut rgba = Vec::with_capacity(w * h * 4);
@@ -803,7 +799,17 @@ fn deliver(inner: &Inner, sample: &gst::Sample) -> Result<(), gst::FlowError> {
         }
         // Opaque video: alpha is 255, so premultiplied and straight are the same.
         egui::ColorImage::from_rgba_premultiplied([w, h], &rgba)
-    };
+    })
+}
+
+/// Puts one frame into the texture – here, on GStreamer's thread: the UI thread only
+/// draws it.
+fn deliver(inner: &Inner, sample: &gst::Sample) -> Result<(), gst::FlowError> {
+    if inner.stop.load(Ordering::Acquire) {
+        return Err(gst::FlowError::Flushing);
+    }
+    let image = image_of(sample)?;
+    let [w, h] = image.size;
     {
         let mut texture = lock(&inner.texture);
         match texture.as_mut() {
@@ -817,6 +823,8 @@ fn deliver(inner: &Inner, sample: &gst::Sample) -> Result<(), gst::FlowError> {
             }
         }
     }
+    let caps = sample.caps().ok_or(gst::FlowError::Error)?;
+    let info = gst_video::VideoInfo::from_caps(caps).map_err(|_| gst::FlowError::Error)?;
     let fps = info.fps();
     let mut frame_info = lock(&inner.frame);
     frame_info.size = Some([w as u32, h as u32]);

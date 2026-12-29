@@ -41,6 +41,13 @@ pub fn own_music_dir() -> Result<PathBuf> {
     Ok(data_dir()?.join("music"))
 }
 
+/// The user's video folder: where an exported photo show goes until another is chosen.
+pub fn video_dir() -> Option<PathBuf> {
+    directories::UserDirs::new()?
+        .video_dir()
+        .map(std::path::Path::to_path_buf)
+}
+
 /// The user's music folder: where the photo show's folder picker starts.
 pub fn music_dir() -> Option<PathBuf> {
     directories::UserDirs::new()?

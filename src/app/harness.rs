@@ -46,7 +46,7 @@ pub(super) struct Harness {
     /// Dropped on the window in the next frame.
     dropped: Option<PathBuf>,
     /// The window's size in points: `SCREEN`, or a narrow one (`with_screen`).
-    screen: [f32; 2],
+    pub(super) screen: [f32; 2],
     /// The window reports full screen from the next frame on.
     pub(super) fullscreen: bool,
     /// The mouse pointer the last frame asked for.

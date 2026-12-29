@@ -133,6 +133,8 @@ pub(super) enum ConfirmAction {
     ClearPins,
     /// The check found the index damaged: rebuild it from what can be read.
     RepairIndex,
+    /// Cerno is being closed while a photo show is written into a file.
+    QuitExport,
 }
 
 impl CernoApp {
@@ -151,7 +153,8 @@ impl CernoApp {
             Layer::Confirm {
                 action: ConfirmAction::ResetTaste
                     | ConfirmAction::DeleteModels
-                    | ConfirmAction::ClearPins,
+                    | ConfirmAction::ClearPins
+                    | ConfirmAction::QuitExport,
                 ..
             }
         )
@@ -222,6 +225,13 @@ impl CernoApp {
                 cancel: t.btn_cancel,
                 danger: false,
             },
+            ConfirmAction::QuitExport => confirm::Confirm {
+                title: t.export_quit_title,
+                text: t.export_quit_text.to_owned(),
+                confirm: t.btn_quit_anyway,
+                cancel: t.export_quit_no,
+                danger: true,
+            },
         }
     }
 
@@ -238,6 +248,7 @@ impl CernoApp {
             ConfirmAction::UpdateCheck => self.answer_update_question(true),
             ConfirmAction::ClearPins => self.clear_pins(ctx),
             ConfirmAction::RepairIndex => self.repair_index(),
+            ConfirmAction::QuitExport => self.quit_export(ctx),
         }
     }
 

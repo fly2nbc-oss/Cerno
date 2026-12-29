@@ -42,7 +42,7 @@ fn folder_text(dir: Option<&Path>) -> String {
         .unwrap_or_default()
 }
 
-fn invalid_text(invalid: Invalid) -> String {
+pub(super) fn invalid_text(invalid: Invalid) -> String {
     let t = i18n::t();
     match invalid {
         Invalid::Empty => t.rename_empty.to_owned(),

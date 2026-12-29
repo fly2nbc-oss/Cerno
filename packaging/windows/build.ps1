@@ -99,7 +99,10 @@ $plugins = @(
     "id3demux", "wavparse", "ogg", "vorbis", "opus",
     "videoparsersbad", "audioparsers", "libav", "d3d12", "vpx", "dav1d",
     "videoconvertscale", "videofilter", "deinterlace",
-    "audioconvert", "audioresample", "volume", "wasapi2"
+    "audioconvert", "audioresample", "volume", "wasapi2",
+    # Exporting the photo show: H.264 and HEVC through Windows (the graphics card's encoder, else
+    # Microsoft's); AAC and MP4 come from libav and isomp4.
+    "mediafoundation"
 )
 if (-not (Test-Path "$GStreamer\bin\gstreamer-1.0-0.dll")) {
     throw "no GStreamer in $GStreamer - run packaging\windows\install-gstreamer.ps1"

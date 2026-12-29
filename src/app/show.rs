@@ -6,18 +6,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use eframe::egui::{self, Color32, CursorIcon, FontId, Id, Key, Modifiers, Rect, ViewportCommand};
+use eframe::egui::{self, Color32, CursorIcon, Id, Key, Modifiers, Rect, ViewportCommand};
 
 use crate::i18n;
 use crate::library::{self, Format};
 use crate::metadata::Rating;
 use crate::playback::{self, Audio, Music};
-use crate::show::draw;
 use crate::show::library::{Known, Library, pieces_in};
 use crate::show::music::{self, Piece};
+use crate::show::paint::{paint_sprites, paint_title};
 use crate::show::plan::{LeftOut, Plan, Shot, Tempo, Wish, plan};
 use crate::show::stage::{Source, Stage};
-use crate::show::{Style, builtin, stage};
+use crate::show::{Awake, Style, builtin};
 use crate::theme::{self, tokens};
 use crate::ui::icons;
 use crate::ui::show::{self as card, Choice, PieceRow};
@@ -29,6 +29,7 @@ use super::CernoApp;
 use super::layer::Layer;
 use super::notice::Notice;
 use super::show_clips::{Clips, Rolling, VIDEO_LENGTH};
+use super::show_export::Exports;
 
 const STYLE: &str = "show_style";
 const TEMPO: &str = "show_tempo";
@@ -50,18 +51,19 @@ const VOLUME_STEP: f32 = 0.1;
 
 /// What is remembered, the pieces' bars, and the show running.
 pub(super) struct Show {
-    style: Style,
+    pub(super) style: Style,
     tempo: Tempo,
     folder: Option<PathBuf>,
     ticked: HashSet<PathBuf>,
     /// The videos are heard, the music steps back meanwhile.
-    video_sound: bool,
+    pub(super) video_sound: bool,
     library: Option<Library>,
     /// The videos' capture times: they are not in the index, but in their files.
     video_times: HashMap<PathBuf, Option<i64>>,
     /// What was chosen by hand, for as long as Cerno runs.
     chosen: HashMap<From, Chosen>,
     running: Option<Box<Running>>,
+    pub(super) exports: Exports,
 }
 
 /// A choice made by hand: it holds for exactly these photos.
@@ -96,6 +98,7 @@ impl Show {
             video_times: HashMap::new(),
             chosen: HashMap::new(),
             running: None,
+            exports: Exports::restore(db),
         }
     }
 }
@@ -133,8 +136,8 @@ struct Detail {
 
 pub(in crate::app) struct Card {
     from: From,
-    sources: Vec<Source>,
-    shots: Vec<Shot>,
+    pub(super) sources: Vec<Source>,
+    pub(super) shots: Vec<Shot>,
     /// Photos whose file is only online.
     online: usize,
     details: Option<mpsc::Receiver<Vec<Detail>>>,
@@ -142,13 +145,13 @@ pub(in crate::app) struct Card {
     looked: bool,
     /// The analysis' results taken in (`ScoreBoard::version`), and when.
     board: (u64, f64),
-    title: String,
+    pub(super) title: String,
     pieces: Vec<PathBuf>,
     /// Pieces dropped on the card, after the folder's.
     dropped: Vec<PathBuf>,
     /// How many of the pieces were known when the plan was made.
     known: usize,
-    plan: Arc<Plan>,
+    pub(super) plan: Arc<Plan>,
     stale: bool,
     /// The piece that would let more photos in; whether all fit then.
     proposal: Option<(PathBuf, f64, bool)>,
@@ -162,6 +165,10 @@ pub(in crate::app) struct Card {
     /// The pictures were chosen by hand: nothing comes or goes on its own.
     by_hand: bool,
     choose: Option<Choose>,
+    /// The export card is open: the file's name on it.
+    pub(super) export: Option<String>,
+    /// The export has begun: the card goes.
+    pub(super) leave: bool,
     search: String,
     /// The pieces in sight: they are listened to before the others.
     seen: Vec<usize>,
@@ -188,36 +195,6 @@ struct Running {
     was_fullscreen: bool,
     silent_told: bool,
     _awake: Awake,
-}
-
-/// The display stays on while it lives.
-struct Awake;
-
-impl Awake {
-    fn new() -> Self {
-        #[cfg(windows)]
-        {
-            use windows::Win32::System::Power::*;
-            // SAFETY: only sets this thread's flags, taken back in `drop` on the same thread.
-            unsafe {
-                SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
-            }
-        }
-        Self
-    }
-}
-
-impl Drop for Awake {
-    fn drop(&mut self) {
-        #[cfg(windows)]
-        {
-            use windows::Win32::System::Power::*;
-            // SAFETY: as in `new`.
-            unsafe {
-                SetThreadExecutionState(ES_CONTINUOUS);
-            }
-        }
-    }
 }
 
 /// Whether a shot is a video.
@@ -293,6 +270,7 @@ impl CernoApp {
         // The card reads its keys in this frame: this press opened it, it doesn't close it.
         ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::T));
         playback::warm_up();
+        self.ask_encoders(ctx);
         self.stop_video();
         let mut card = self.show_card(ctx, from);
         card.title = self.folder.dir.as_deref().map(title_of).unwrap_or_default();
@@ -336,6 +314,8 @@ impl CernoApp {
             clips: Clips::default(),
             by_hand,
             choose: None,
+            export: None,
+            leave: false,
             search: String::new(),
             seen: Vec::new(),
             start: false,
@@ -655,6 +635,15 @@ impl CernoApp {
             self.layer = Layer::Show(card);
             return;
         }
+        if card.export.is_some() {
+            self.draw_export(ctx, window, &mut card, &known, waiting);
+            if card.leave {
+                self.show_closed();
+            } else {
+                self.layer = Layer::Show(card);
+            }
+            return;
+        }
         self.run_preview(ctx, &mut card, &known);
         let out = self.show_card_ui(ctx, window, &mut card, &known, waiting);
         let close = out.close;
@@ -671,7 +660,7 @@ impl CernoApp {
     }
 
     /// The files the show plays, one after the other, with their lengths.
-    fn playlist(&self, card: &Card, known: &[Known]) -> Vec<(PathBuf, f64)> {
+    pub(super) fn playlist(&self, card: &Card, known: &[Known]) -> Vec<(PathBuf, f64)> {
         let ticked = ticked_pieces(&self.show.ticked, &card.pieces, known);
         (0..card.plan.rounds.max(1))
             .flat_map(|_| ticked.iter())
@@ -1093,6 +1082,11 @@ impl CernoApp {
             self.listen(card);
             card.stale = true;
         }
+        if out.export {
+            card.hearing = None;
+            self.videos.releases.extend(card.clips.stop());
+            Self::open_export(card);
+        }
         if out.choose {
             card.hearing = None;
             self.videos.releases.extend(card.clips.stop());
@@ -1168,7 +1162,7 @@ impl CernoApp {
             clips: Clips::default(),
             was_fullscreen,
             silent_told: false,
-            _awake: Awake::new(),
+            _awake: Awake::showing(),
         }));
         ctx.request_repaint();
     }
@@ -1196,6 +1190,7 @@ impl CernoApp {
             self.videos.releases.extend(card.clips.stop());
         }
         self.show.library = None;
+        self.show.exports.stop();
     }
 
     /// `Space`, the gamepad's `A`.
@@ -1324,7 +1319,7 @@ impl CernoApp {
             &running.stage,
             |shot| clips.texture(plan, shot),
         );
-        paint_title(ui, window, style, &card.title, running.at, plan);
+        paint_title(ui.painter(), window, style, &card.title, running.at, plan);
 
         // The bar while the pointer moves; the show itself has nothing on it.
         if ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO || i.pointer.any_down())
@@ -1408,7 +1403,7 @@ impl Running {
     }
 }
 
-fn choice(label: &str, hint: &'static str, on: bool, enabled: bool) -> Choice {
+pub(super) fn choice(label: &str, hint: &'static str, on: bool, enabled: bool) -> Choice {
     Choice {
         label: label.to_owned(),
         hint,
@@ -1502,39 +1497,6 @@ fn stem(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The pictures of a moment; `video` gives a playing video's frame.
-fn paint_sprites(
-    painter: &egui::Painter,
-    plan: &Plan,
-    style: Style,
-    at: f64,
-    room: Rect,
-    stage: &Stage,
-    video: impl Fn(usize) -> Option<egui::TextureHandle>,
-) {
-    let mut loaded: HashMap<usize, Option<Arc<stage::Loaded>>> = HashMap::new();
-    let near = plan.at(at).unwrap_or(0);
-    let around = near.saturating_sub(3)..(near + 4).min(plan.slots.len());
-    for slot in plan.slots.get(around).unwrap_or_default() {
-        for shot in &slot.shots {
-            loaded.insert(*shot, stage.get(*shot));
-        }
-    }
-    let known = |shot: usize| loaded.get(&shot).and_then(Option::as_ref);
-    for sprite in draw::sprites(plan, style, at, room, |shot| known(shot).map(|l| l.picture)) {
-        let Some(loaded) = known(sprite.shot) else {
-            continue;
-        };
-        let texture = video(sprite.shot).unwrap_or_else(|| loaded.texture.clone());
-        painter.image(
-            texture.id(),
-            sprite.rect,
-            sprite.uv,
-            Color32::WHITE.gamma_multiply(sprite.alpha),
-        );
-    }
-}
-
 /// The next half minute as thumbnails, as wide as each picture shows.
 fn paint_strip(
     ui: &egui::Ui,
@@ -1564,49 +1526,6 @@ fn paint_strip(
             icons::play(&painter, rect.center(), 9.0);
         }
     }
-}
-
-/// The title over the first pictures.
-fn paint_title(ui: &egui::Ui, window: Rect, style: Style, title: &str, at: f64, plan: &Plan) {
-    const SHOWS: f64 = 4.5;
-    let title = title.trim();
-    if title.is_empty() || at > SHOWS || plan.seconds < SHOWS * 2.0 {
-        return;
-    }
-    let alpha = ((at - 0.5) / 0.6).min((SHOWS - at) / 0.8).clamp(0.0, 1.0) as f32;
-    let large = style == Style::Pulse;
-    let (share, anchor, place) = if large {
-        (0.11, egui::Align2::CENTER_CENTER, window.center())
-    } else {
-        let edge = window.height() * 0.07;
-        let corner = window.left_bottom() + egui::vec2(edge, -edge);
-        (0.045, egui::Align2::LEFT_BOTTOM, corner)
-    };
-    // As wide as the window allows.
-    let painter = ui.painter();
-    let mut size = window.height() * share;
-    let font = |size| FontId::new(size, theme::semibold());
-    let width = painter
-        .layout_no_wrap(title.to_owned(), font(size), Color32::WHITE)
-        .size()
-        .x;
-    size *= (window.width() * 0.86 / width.max(1.0)).min(1.0);
-    // A soft shade round the letters, readable on a bright sky: rings, each fainter outside.
-    let shade = Color32::from_black_alpha((16.0 * alpha) as u8);
-    for ring in [0.02, 0.05, 0.08] {
-        for step in 0..8 {
-            let shift = egui::Vec2::angled(step as f32 * std::f32::consts::FRAC_PI_4);
-            painter.text(
-                place + shift * size * ring,
-                anchor,
-                title,
-                font(size),
-                shade,
-            );
-        }
-    }
-    let light = Color32::WHITE.gamma_multiply(alpha);
-    painter.text(place, anchor, title, font(size), light);
 }
 
 #[cfg(test)]

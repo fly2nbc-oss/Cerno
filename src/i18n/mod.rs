@@ -329,6 +329,41 @@ pub struct Texts {
     pub show_hear_none: &'static str,
     /// In the empty search field over a long list of pieces.
     pub show_search: &'static str,
+    /// The show as a file: the button, its tooltip.
+    pub show_export: &'static str,
+    pub show_export_hint: &'static str,
+    pub export_title: &'static str,
+    pub export_name: &'static str,
+    pub export_folder: &'static str,
+    pub export_size: &'static str,
+    /// 720p, 1080p, 4K.
+    pub export_size_hints: [&'static str; 3],
+    pub export_codec: &'static str,
+    /// H.264, HEVC.
+    pub export_codec_hints: [&'static str; 2],
+    pub export_no_codec: &'static str,
+    pub export_no_encoder: &'static str,
+    /// Length, pictures a second, about how much the file takes.
+    pub export_line: fn(&str, usize, &str) -> String,
+    pub export_rights: &'static str,
+    pub export_start: &'static str,
+    pub export_back: &'static str,
+    pub export_reveal: &'static str,
+    /// Percent and the time left.
+    pub export_progress: fn(usize, Option<&str>) -> String,
+    pub export_goes_on: &'static str,
+    pub export_cancel: &'static str,
+    pub export_stopping: &'static str,
+    /// File name, size, folder.
+    pub export_done: fn(&str, &str, &str) -> String,
+    pub export_cancelled: &'static str,
+    pub export_failed: fn(&str) -> String,
+    /// Cerno is being closed while an export runs.
+    pub export_quit_title: &'static str,
+    pub export_quit_text: &'static str,
+    pub export_quit_no: &'static str,
+    /// Why a photo can’t be moved, renamed or deleted.
+    pub busy_exporting: &'static str,
     /// The collection's name: window title and where a folder's name would be.
     pub pins_title: &'static str,
     pub pins_hint: &'static str,

@@ -11,7 +11,7 @@ use eframe::egui::{
 use crate::analysis::aesthetic;
 use crate::i18n::{self, Lang};
 use crate::metadata::Rating;
-use crate::theme::{self, radius, text, tokens};
+use crate::theme::{self, icon, radius, text, tokens};
 use crate::ui::{icons, stars};
 
 /// How long the browse arrows stay after the pointer last moved, and how long they fade.
@@ -228,6 +228,46 @@ pub fn delete_countdown(ui: &Ui, centre: Pos2, count: usize, left: f32, scale: f
 /// (the accent marks progress).
 pub fn transfer_progress(ui: &Ui, centre: Pos2, text: String, done: f32) {
     bar_pill(ui, centre, text, done, tokens::ACCENT, 1.0);
+}
+
+/// How far a photo show's export is, with a button beside it that breaks it off; `true` when it
+/// was clicked.
+pub fn export_progress(ui: &Ui, centre: Pos2, text: String, done: f32, cancel: &str) -> bool {
+    // As wide as the longest text, so the button stays where it is.
+    const WIDTH: f32 = 380.0;
+    let painter = ui.painter();
+    let font = FontId::proportional(text::BODY);
+    let galley = painter.layout_no_wrap(text, font, tokens::TEXT);
+    let width = WIDTH.max(galley.size().x + 72.0);
+    let pill = Rect::from_center_size(centre, vec2(width, 48.0));
+    theme::paint_raised(
+        painter,
+        pill,
+        radius::LG,
+        tokens::SURFACE_RAISED,
+        tokens::ACCENT,
+    );
+    painter.galley(pill.min + vec2(16.0, 9.0), galley, tokens::TEXT);
+    let track = Rect::from_min_size(
+        pos2(pill.left() + 16.0, pill.bottom() - 14.0),
+        vec2(width - 72.0, 4.0),
+    );
+    painter.rect_filled(track, radius::PILL, tokens::LINE);
+    let filled = vec2(track.width() * done.clamp(0.0, 1.0), track.height());
+    let filled = Rect::from_min_size(track.min, filled);
+    painter.rect_filled(filled, radius::PILL, tokens::ACCENT);
+    let button =
+        Rect::from_center_size(pos2(pill.right() - 26.0, pill.center().y), vec2(32.0, 32.0));
+    // The pill takes clicks: a miss must not reach the photo below.
+    ui.interact(pill, ui.scope_id().with("export"), Sense::click());
+    let response = ui
+        .interact(button, ui.scope_id().with("export-cancel"), Sense::click())
+        .on_hover_text(cancel);
+    if response.hovered() {
+        painter.rect_filled(button, radius::MD, tokens::HOVER);
+    }
+    icons::glyph(painter, button.center(), icon::X, 16.0, tokens::TEXT);
+    response.clicked()
 }
 
 /// Where the first thing stacked at the top of the photo area stands below its top edge.

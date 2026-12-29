@@ -196,6 +196,28 @@ pub fn movement(path: &Path, go_on: &dyn Fn() -> bool) -> Result<Vec<Movement>, 
     }
 }
 
+/// How a file's pictures are packed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Codec {
+    /// Plays everywhere.
+    #[default]
+    H264,
+    /// Smaller; older devices and some browsers don't play it.
+    Hevc,
+}
+
+/// Whether this system can write `codec` into a file. Waits for GStreamer, so off the UI
+/// thread.
+pub fn can_encode(codec: Codec) -> bool {
+    #[cfg(feature = "video")]
+    return encode::can_encode(codec);
+    #[cfg(not(feature = "video"))]
+    {
+        let _ = codec;
+        false
+    }
+}
+
 /// GStreamer loaded – waiting for a load in progress – before a video frame is taken
 /// (`frames`, `video`).
 pub fn ready() -> Result<(), String> {
@@ -236,6 +258,8 @@ mod stub;
 #[cfg(not(feature = "video"))]
 pub use stub::{Music, Player};
 
+#[cfg(feature = "video")]
+pub mod encode;
 #[cfg(feature = "video")]
 mod engine;
 #[cfg(feature = "video")]

@@ -63,6 +63,8 @@ pub(super) enum Blocked {
     /// The index is being rebuilt (*Models & data ▸ Index*): every change waits, so none goes
     /// into the old file while the new one is made (CER-92).
     Repairing,
+    /// The photo is part of a photo show being written into a file.
+    Exporting,
 }
 
 impl Blocked {
@@ -81,6 +83,7 @@ impl Blocked {
             Self::ExifToolOld => t.exiftool_too_old,
             Self::ExifToolLoading => t.exiftool_loading,
             Self::Repairing => t.busy_repairing,
+            Self::Exporting => t.busy_exporting,
         }
     }
 
@@ -120,6 +123,8 @@ struct Activity {
     tool: Tool,
     /// The index is being repaired.
     repairing: bool,
+    /// A photo show with the photo is being written into a file.
+    exporting: bool,
 }
 
 fn blocked(change: Change, now: Activity) -> Option<Blocked> {
@@ -131,6 +136,7 @@ fn blocked(change: Change, now: Activity) -> Option<Blocked> {
         deleted,
         tool,
         repairing,
+        exporting,
     } = now;
     // Every change reaches the index; while it is rebuilt, none goes in.
     if repairing {
@@ -171,6 +177,10 @@ fn blocked(change: Change, now: Activity) -> Option<Blocked> {
         }
         _ => {}
     }
+    // The file must stay where it is until the export has read it; marks go in all the same.
+    if exporting && !matches!(change, Change::Mark | Change::Pin) {
+        return Some(Blocked::Exporting);
+    }
     match change {
         Change::Mark => None,
         Change::Delete
@@ -208,6 +218,7 @@ impl CernoApp {
                 deleted: path.is_some_and(|p| self.is_deleted(p)),
                 tool: self.exiftool_tool(),
                 repairing: self.index_repairing(),
+                exporting: self.show.exports.needs(path),
             },
         )
         .or_else(|| {
@@ -330,6 +341,17 @@ mod tests {
         }
         for change in [Mark, Delete, Transfer] {
             assert_eq!(blocked(change, no_index), None);
+        }
+        // What an export still reads stays where it is; marks go in.
+        let exporting = Activity {
+            exporting: true,
+            ..idle
+        };
+        for change in [Delete, Edit, Rewrite, External, Transfer, Rename] {
+            assert_eq!(blocked(change, exporting), Some(Blocked::Exporting));
+        }
+        for change in [Mark, Pin] {
+            assert_eq!(blocked(change, exporting), None);
         }
         // While the index is rebuilt, nothing at all – not even going back.
         let repairing = Activity {

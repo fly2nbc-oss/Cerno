@@ -84,6 +84,8 @@ pub struct Output {
     pub add: bool,
     /// `L`: the grid with every picture, in the show or not.
     pub choose: bool,
+    /// `E`: the show as a file.
+    pub export: bool,
     /// `Space`: with music, or silent again.
     pub hear: bool,
     /// The preview goes on from here, in seconds.
@@ -103,9 +105,9 @@ pub fn show(
 ) -> Output {
     let t = i18n::t();
     let typing = ctx.egui_wants_keyboard_input();
-    let (enter, escape, t_key, l_key, space, left, right) = ctx.input_mut(|i| {
+    let (enter, escape, t_key, l_key, e_key, space, left, right) = ctx.input_mut(|i| {
         let mut key = |key| !typing && i.consume_key(Modifiers::NONE, key);
-        let (t_key, l_key) = (key(Key::T), key(Key::L));
+        let (t_key, l_key, e_key) = (key(Key::T), key(Key::L), key(Key::E));
         let space = key(Key::Space);
         let (left, right) = (key(Key::ArrowLeft), key(Key::ArrowRight));
         (
@@ -114,6 +116,7 @@ pub fn show(
             !typing && i.consume_key(Modifiers::NONE, Key::Escape),
             t_key,
             l_key,
+            e_key,
             space,
             left,
             right,
@@ -169,6 +172,10 @@ pub fn show(
                 None => start.on_hover_text("Enter"),
             };
             out.start = start.clicked();
+            out.export = ui
+                .add(theme::secondary_button(t.show_export))
+                .on_hover_text(t.show_export_hint)
+                .clicked();
             if ui.add(theme::secondary_button(t.btn_cancel)).clicked() {
                 out.close = true;
             }
@@ -182,6 +189,7 @@ pub fn show(
     out.start |= enter && view.blocked.is_none();
     out.hear |= space && view.hearing.is_some();
     out.choose |= l_key;
+    out.export |= e_key;
     out.close |= escape || t_key;
     out.close |= modal.outside;
     if (left || right)

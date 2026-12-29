@@ -194,7 +194,9 @@ impl CernoApp {
                 transfer_text(mode, &progress),
                 progress.fraction(),
             );
+            slot += 1;
         }
+        self.draw_export_progress(ui, overlays::bottom_slot(area, slot));
         // The filter mode (`Ctrl+F`): the box the frame stands on, and its keys – at the top,
         // under the filter bar.
         let stack = self.top_stack(ui.painter(), area);

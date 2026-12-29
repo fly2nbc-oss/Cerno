@@ -28,6 +28,7 @@ pub mod rename;
 pub mod scenes;
 pub mod show;
 pub mod show_choose;
+pub mod show_export;
 pub mod side_bar;
 pub mod stars;
 pub mod tabs;

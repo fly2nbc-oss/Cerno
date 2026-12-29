@@ -19,7 +19,7 @@ const LONGEST: Duration = Duration::from_secs(20 * 60);
 
 /// `playbin3` for one kind of stream only: a cover picture in a music file or a video's sound
 /// are not decoded.
-fn playbin(path: &Path, flags: &str) -> Result<gst::Element> {
+pub(super) fn playbin(path: &Path, flags: &str) -> Result<gst::Element> {
     let uri = gst::glib::filename_to_uri(path, None).context("the file name is no URI")?;
     let playbin = gst::ElementFactory::make("playbin3")
         .property("uri", uri.as_str())
@@ -30,7 +30,7 @@ fn playbin(path: &Path, flags: &str) -> Result<gst::Element> {
 
 /// Runs `path` through `sink` as fast as it decodes, handing each sample to `take`; `false`
 /// from it, or from `go_on`, ends the run early.
-fn pull(
+pub(super) fn pull(
     path: &Path,
     flags: &str,
     property: &str,
