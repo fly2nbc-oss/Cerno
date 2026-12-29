@@ -454,7 +454,7 @@ fn apply_state(inner: &Inner) {
     }
 }
 
-fn apply_volume(pipeline: &gst::Element, volume: f32, muted: bool) {
+pub(super) fn apply_volume(pipeline: &gst::Element, volume: f32, muted: bool) {
     pipeline.set_property("volume", f64::from(volume.clamp(0.0, 1.0)));
     pipeline.set_property("mute", muted);
 }
@@ -533,7 +533,7 @@ fn run(inner: &Arc<Inner>) -> Result<()> {
 
 /// The sound output of an attempt: the system's (`autoaudiosink` picks the device), none
 /// (`fakesink` keeps the clock), or – in tests – one that fails like a missing device.
-fn audio_sink(audio: Audio) -> Result<gst::Element, gst::glib::BoolError> {
+pub(super) fn audio_sink(audio: Audio) -> Result<gst::Element, gst::glib::BoolError> {
     match audio {
         Audio::Device => gst::ElementFactory::make("autoaudiosink").build(),
         Audio::Silent => gst::ElementFactory::make("fakesink")
@@ -547,7 +547,7 @@ fn audio_sink(audio: Audio) -> Result<gst::Element, gst::glib::BoolError> {
 }
 
 /// Whether the error came from the sound output (or an element inside it).
-fn from_sound(err: &gst::message::Error, audio_sink: &gst::Element) -> bool {
+pub(super) fn from_sound(err: &gst::message::Error, audio_sink: &gst::Element) -> bool {
     err.src().is_some_and(|src| {
         src == audio_sink.upcast_ref::<gst::Object>() || src.has_as_ancestor(audio_sink)
     })

@@ -332,3 +332,104 @@ fn a_stalled_gpu_makes_way_for_the_cpu() {
         drop(player);
     }
 }
+
+/// A WAV file of `seconds`, mono, 22050 Hz.
+fn wav(name: &str, seconds: f64) -> PathBuf {
+    let samples: Vec<i16> = (0..(seconds * 22050.0) as usize)
+        .map(|i| ((i as f32 * 0.1).sin() * 9000.0) as i16)
+        .collect();
+    let bytes = samples.len() as u32 * 2;
+    let mut out = Vec::new();
+    out.extend(b"RIFF");
+    out.extend((36 + bytes).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend([1u8, 0, 1, 0]);
+    out.extend(22050u32.to_le_bytes());
+    out.extend(44100u32.to_le_bytes());
+    out.extend([2u8, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend(bytes.to_le_bytes());
+    out.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+    let path = std::env::temp_dir().join(format!("cerno-{name}-{}.wav", std::process::id()));
+    std::fs::write(&path, out).unwrap();
+    path
+}
+
+#[test]
+fn music_is_read_as_mono_samples() {
+    let _turn = test_lock();
+    let file = wav("samples", 2.0);
+    let read = samples(&file, 22_050, &|| true).unwrap();
+    assert!((read.len() as i64 - 44_100).abs() < 1200, "{}", read.len());
+    assert!(read.iter().any(|s| s.abs() > 0.2));
+    // The video's sound track alone; a file without sound and no file at all say so.
+    assert!(!samples(&fixture(), 22_050, &|| true).unwrap().is_empty());
+    assert!(samples(Path::new("Cargo.toml"), 22_050, &|| true).is_err());
+    assert!(samples(Path::new("missing.mp3"), 22_050, &|| true).is_err());
+    std::fs::remove_file(file).unwrap();
+}
+
+#[test]
+fn a_videos_movement_is_measured() {
+    let _turn = test_lock();
+    let looks = movement(&fixture(), &|| true).unwrap();
+    assert!((4..=8).contains(&looks.len()), "{looks:?}");
+    assert!(looks.windows(2).all(|w| w[0].at < w[1].at));
+    assert!(looks.iter().all(|l| (0.0..=1.0).contains(&l.change)));
+}
+
+#[test]
+fn two_pieces_play_as_one() {
+    let _turn = test_lock();
+    let files = [wav("one", 0.6), wav("two", 0.6)];
+    let list = files.iter().map(|f| (f.clone(), 0.6)).collect();
+    let music = Music::new(list, 0.5, Audio::Silent).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(music.position(), 0.0, "paused");
+    music.play(true);
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut last = 0.0;
+    let mut second = false;
+    while !music.ended() {
+        let at = music.position();
+        assert!(at >= last - 1e-6, "{at} after {last}");
+        second |= at > 0.7;
+        last = at;
+        assert!(Instant::now() < until, "stuck at {at}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(second && (last - 1.2).abs() < 0.05, "{last}");
+    music.seek(0.8);
+    music.play(false);
+    let at = music.position();
+    assert!((0.75..1.2).contains(&at), "{at}");
+    assert!(!music.ended());
+    drop(music);
+    std::thread::sleep(Duration::from_millis(400));
+    for file in files {
+        std::fs::remove_file(file).expect("closed");
+    }
+}
+
+/// No sound device: the show runs on without music.
+#[test]
+fn music_goes_on_without_a_sound_output() {
+    let _turn = test_lock();
+    let file = wav("silent", 1.0);
+    let music = Music::new(vec![(file.clone(), 1.0)], 0.5, Audio::Broken);
+    if let Ok(music) = &music {
+        music.play(true);
+        let until = Instant::now() + Duration::from_secs(20);
+        while !music.ended() {
+            music.position();
+            assert!(Instant::now() < until, "stuck");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(music.silent());
+    }
+    assert!(music.is_ok());
+    drop(music);
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = std::fs::remove_file(file);
+}

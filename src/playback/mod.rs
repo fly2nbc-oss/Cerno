@@ -163,6 +163,39 @@ pub fn warm_up() {
     engine::warm_up();
 }
 
+/// One look at a video while it runs: how much changed since the look before, and how much
+/// detail it shows (0..=1 each).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Movement {
+    /// Seconds.
+    pub at: f64,
+    pub change: f32,
+    pub detail: f32,
+}
+
+/// The sound of `path`, mono at `rate`, for the photo show's beat model. Takes a second or
+/// two, so off the UI thread; `go_on` ends it early.
+pub fn samples(path: &Path, rate: u32, go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, String> {
+    #[cfg(feature = "video")]
+    return sound::samples(path, rate, go_on).map_err(|err| format!("{err:#}"));
+    #[cfg(not(feature = "video"))]
+    {
+        let _ = (path, rate, go_on);
+        Err("this build plays no music (feature `video`)".to_owned())
+    }
+}
+
+/// How a video moves, about six looks a second: the photo show takes its best part.
+pub fn movement(path: &Path, go_on: &dyn Fn() -> bool) -> Result<Vec<Movement>, String> {
+    #[cfg(feature = "video")]
+    return sound::movement(path, go_on).map_err(|err| format!("{err:#}"));
+    #[cfg(not(feature = "video"))]
+    {
+        let _ = (path, go_on);
+        Err("this build plays no videos (feature `video`)".to_owned())
+    }
+}
+
 /// GStreamer loaded – waiting for a load in progress – before a video frame is taken
 /// (`frames`, `video`).
 pub fn ready() -> Result<(), String> {
@@ -195,14 +228,18 @@ pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(feature = "video")]
 pub use engine::Player;
+#[cfg(feature = "video")]
+pub use sound::Music;
 
 #[cfg(not(feature = "video"))]
 mod stub;
 #[cfg(not(feature = "video"))]
-pub use stub::Player;
+pub use stub::{Music, Player};
 
 #[cfg(feature = "video")]
 mod engine;
+#[cfg(feature = "video")]
+mod sound;
 
 #[cfg(all(test, feature = "video"))]
 mod tests;

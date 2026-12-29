@@ -65,8 +65,8 @@ impl Tracker {
                         .copy_from_slice(&spect[from..from + BANDS]);
                 }
             }
-            let tensor = Tensor::from_array(([1usize, WINDOW, BANDS], input))
-                .map_err(|e| anyhow!("{e}"))?;
+            let tensor =
+                Tensor::from_array(([1usize, WINDOW, BANDS], input)).map_err(|e| anyhow!("{e}"))?;
             let outputs = self
                 .session
                 .run(ort::inputs!["spect" => tensor])
@@ -396,7 +396,10 @@ mod tests {
                 hits(&found.beats, 60.0 / bpm),
                 hits(&found.downbeats, 240.0 / bpm),
             );
-            assert!(beats > 0.95 && bars > 0.9, "{bpm}: {beats} {bars} {found:?}");
+            assert!(
+                beats > 0.95 && bars > 0.9,
+                "{bpm}: {beats} {bars} {found:?}"
+            );
         }
         assert!(tracker.track(&[0.0; 9000], || true).unwrap().is_none());
         assert_eq!(
