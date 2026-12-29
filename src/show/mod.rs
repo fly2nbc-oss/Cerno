@@ -3,8 +3,11 @@
 //! at a moment.
 
 pub mod beats;
+pub mod draw;
+pub mod library;
 pub mod music;
 pub mod plan;
+pub mod stage;
 
 /// How the pictures follow each other.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

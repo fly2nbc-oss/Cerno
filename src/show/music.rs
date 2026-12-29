@@ -100,6 +100,26 @@ impl Piece {
     }
 }
 
+impl Piece {
+    /// No music: even bars, enough of them for `shots` pictures.
+    pub fn even(shots: usize) -> Self {
+        const BAR: f64 = 2.0;
+        let count = shots.max(1) * 4;
+        Self {
+            seconds: count as f64 * BAR,
+            bpm: None,
+            bars: (0..count)
+                .map(|i| Bar {
+                    start: i as f64 * BAR,
+                    middle: (i as f64 + 0.5) * BAR,
+                    loud: 0.5,
+                    section: i == 0,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The beats a minute, when the beats found are regular and fill the piece.
 fn steady(beats: &[f64], seconds: f64) -> Option<f64> {
     let mut gaps: Vec<f64> = beats.windows(2).map(|w| w[1] - w[0]).collect();
