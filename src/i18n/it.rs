@@ -72,19 +72,29 @@ pub static TEXTS: Texts = Texts {
     show_no_videos: "Non ci sono video tra queste",
     show_start: "Avvia",
     show_listening: "Cerno ascolta la musica …",
-    show_line: |length, photos, of, videos| {
+    show_line: |length, photos, of, videos, all| {
         let photos = if photos == of {
             format!("{photos} foto")
         } else {
             format!("{photos} foto su {of}")
         };
-        match videos {
-            0 => format!("{length} · {photos}"),
-            n => format!("{length} · {photos} · {n} video"),
+        match (videos, all) {
+            (_, 0) => format!("{length} · {photos}"),
+            (1, 1) => format!("{length} · {photos} · 1 video"),
+            _ if videos == all => format!("{length} · {photos} · {videos} video"),
+            _ => format!("{length} · {photos} · {videos} video su {all}"),
         }
     },
-    show_left_out: |n| format!("{n} escluse …"),
-    show_left_hint: "Spuntata, la foto entra nella presentazione",
+    show_choose: "Scegli …",
+    show_choose_hint: "Che cosa entra nella presentazione e che cosa no",
+    show_choose_title: "Immagini della presentazione",
+    show_choose_tabs: ["Tutte", "Dentro", "Fuori", "Video"],
+    show_choose_auto: "Cerno sceglie in base alla durata della musica. Un clic toglie un’immagine o la aggiunge.",
+    show_choose_hand: "Scelte da te: ci sono esattamente le immagini chiare.",
+    show_auto: "Scelta automatica",
+    show_auto_hint: "Cerno sceglie di nuovo, in base alla musica",
+    show_done: "Fatto",
+    show_choose_keys: "Clic o Spazio: dentro o fuori · Maiusc + clic: fin qui · Invio termina",
     show_reasons: [
         "Scartata",
         "Probabilmente mossa",
@@ -94,8 +104,6 @@ pub static TEXTS: Texts = Texts {
         "Musica corta",
         "A mano",
     ],
-    show_put_in: "Aggiunta a mano",
-    show_back: "Indietro",
     show_suggest: |name, length, all| {
         if all {
             format!("Con «{name}» ({length}) ci stanno tutte le buone")
@@ -109,7 +117,6 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Non leggibile",
     show_silent: "Nessuna uscita audio: la presentazione va senza musica",
     show_keys: "Invio avvia · Spazio fa ascoltare · ← → stile · Esc chiude",
-    show_keys_list: "Le foto spuntate si aggiungono · Esc torna",
     show_end: "Termina (Esc)",
     show_hear: "Guarda con la musica",
     show_hear_off: "Audio spento",

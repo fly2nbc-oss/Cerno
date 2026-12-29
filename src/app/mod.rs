@@ -57,6 +57,7 @@ mod resume;
 mod scenes;
 mod selection;
 mod show;
+mod show_clips;
 mod target;
 mod undo;
 mod unsaved;

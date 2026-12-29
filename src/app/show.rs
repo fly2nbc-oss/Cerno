@@ -11,21 +11,24 @@ use eframe::egui::{self, Color32, CursorIcon, FontId, Id, Key, Modifiers, Rect, 
 use crate::i18n;
 use crate::library::{self, Format};
 use crate::metadata::Rating;
-use crate::playback::{self, Audio, Music, Player};
+use crate::playback::{self, Audio, Music};
 use crate::show::draw;
 use crate::show::library::{Known, Library, pieces_in};
 use crate::show::music::{self, Piece};
 use crate::show::plan::{LeftOut, Plan, Shot, Tempo, Wish, plan};
-use crate::show::stage::{Source, Stage, best_part};
+use crate::show::stage::{Source, Stage};
 use crate::show::{Style, builtin, stage};
 use crate::theme::{self, tokens};
-use crate::ui::show::{self as card, Choice, ListRow, PieceRow, ShotRow};
+use crate::ui::icons;
+use crate::ui::show::{self as card, Choice, PieceRow};
+use crate::ui::show_choose;
 use crate::ui::video_controls::{self, Controls, clock};
 use crate::view;
 
 use super::CernoApp;
 use super::layer::Layer;
 use super::notice::Notice;
+use super::show_clips::{Clips, Rolling, VIDEO_LENGTH};
 
 const STYLE: &str = "show_style";
 const TEMPO: &str = "show_tempo";
@@ -35,14 +38,12 @@ const SOUND: &str = "show_video_sound";
 
 /// Pieces not ticked that are listened to as well, for the proposal and their lengths.
 const LISTEN_AHEAD: usize = 20;
-/// A video whose length is not known yet.
-const VIDEO_LENGTH: f64 = 5.0;
 /// What the analysis finds while the card is open is taken in this often, in seconds.
 const REFRESH: f64 = 2.0;
 /// The show waits this long for its first picture at most.
 const FIRST_PICTURE: f64 = 4.0;
-/// A video starts rolling this long before it shows.
-const ROLL: f64 = 1.6;
+/// The preview's picture in points, for the videos in it.
+const PREVIEW: [f32; 2] = [440.0, 248.0];
 /// The pointer and the bar go after this long.
 const RESTS: f64 = 2.0;
 const VOLUME_STEP: f32 = 0.1;
@@ -58,7 +59,15 @@ pub(super) struct Show {
     library: Option<Library>,
     /// The videos' capture times: they are not in the index, but in their files.
     video_times: HashMap<PathBuf, Option<i64>>,
+    /// What was chosen by hand, for as long as Cerno runs.
+    chosen: HashMap<From, Chosen>,
     running: Option<Box<Running>>,
+}
+
+/// A choice made by hand: it holds for exactly these photos.
+struct Chosen {
+    of: Vec<PathBuf>,
+    inside: HashSet<PathBuf>,
 }
 
 impl Show {
@@ -85,13 +94,14 @@ impl Show {
             video_sound: db.setting(SOUND).as_deref() == Some("1"),
             library: None,
             video_times: HashMap::new(),
+            chosen: HashMap::new(),
             running: None,
         }
     }
 }
 
 /// Where the photos come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum From {
     Selection,
     Shown,
@@ -102,20 +112,18 @@ impl From {
     const ALL: [From; 3] = [From::Selection, From::Shown, From::Pinned];
 }
 
-/// Why a photo is in the list: left out, or (`None`) put in by hand.
-type Reason = Option<LeftOut>;
-
-/// The list's groups: first the photos worth putting in.
-const REASONS: [Reason; 8] = [
-    Some(LeftOut::NoRoom),
-    Some(LeftOut::Series),
-    Some(LeftOut::Blurry),
-    Some(LeftOut::Duplicate),
-    Some(LeftOut::Incomplete),
-    Some(LeftOut::Rejected),
-    Some(LeftOut::ByHand),
-    None,
-];
+/// The grid with every picture, in the show or not.
+#[derive(Default)]
+struct Choose {
+    /// Which of them it shows, see `show_tab`.
+    tab: usize,
+    /// They stay while the grid shows them, in the show or not.
+    shown: Vec<usize>,
+    cursor: usize,
+    follow: bool,
+    /// The one changed last, where `Shift` + click begins.
+    last: Option<usize>,
+}
 
 /// What a thread finds out about a photo or video: upright, a video's length.
 struct Detail {
@@ -149,9 +157,11 @@ pub(in crate::app) struct Card {
     at: f64,
     /// The preview's music while it is heard, and the pieces it plays.
     hearing: Option<(Vec<(PathBuf, f64)>, Music)>,
-    /// The photos left out while they are listed, with their reason when the list opened: a
-    /// row keeps its place when it is ticked.
-    list: Option<Vec<(usize, Reason)>>,
+    /// The videos playing in the preview.
+    clips: Clips,
+    /// The pictures were chosen by hand: nothing comes or goes on its own.
+    by_hand: bool,
+    choose: Option<Choose>,
     search: String,
     /// The pieces in sight: they are listened to before the others.
     seen: Vec<usize>,
@@ -174,19 +184,10 @@ struct Running {
     scrubbing: bool,
     /// The pointer moved last.
     moved: f64,
-    clips: Vec<Clip>,
+    clips: Clips,
     was_fullscreen: bool,
     silent_told: bool,
     _awake: Awake,
-}
-
-/// A video of the show, rolled up before its place.
-struct Clip {
-    slot: usize,
-    player: Option<Player>,
-    /// Paused at its best part.
-    ready: bool,
-    playing: bool,
 }
 
 /// The display stays on while it lives.
@@ -303,7 +304,17 @@ impl CernoApp {
     fn show_card(&mut self, ctx: &egui::Context, from: From) -> Card {
         let now = ctx.input(|i| i.time);
         let board = (self.board.version(), now);
-        let (sources, shots, online) = self.show_shots(from);
+        let (sources, mut shots, online) = self.show_shots(from);
+        let chosen = self.show.chosen.get(&from).filter(|chosen| {
+            chosen.of.len() == sources.len()
+                && chosen.of.iter().zip(&sources).all(|(a, b)| *a == b.path)
+        });
+        if let Some(chosen) = chosen {
+            for (shot, source) in shots.iter_mut().zip(&sources) {
+                shot.by_hand = Some(chosen.inside.contains(&source.path));
+            }
+        }
+        let by_hand = chosen.is_some();
         Card {
             from,
             stage: self.show_stage(ctx, sources.clone(), false),
@@ -322,7 +333,9 @@ impl CernoApp {
             proposal: None,
             at: 0.0,
             hearing: None,
-            list: None,
+            clips: Clips::default(),
+            by_hand,
+            choose: None,
             search: String::new(),
             seen: Vec::new(),
             start: false,
@@ -350,6 +363,8 @@ impl CernoApp {
             .zip(&card.shots)
             .collect();
         for (source, shot) in sources.iter().zip(&mut shots) {
+            // New ones stay out of a choice made by hand.
+            shot.by_hand = card.by_hand.then_some(false);
             if let Some(old) = before.get(&source.path) {
                 shot.portrait = old.portrait;
                 shot.video = old.video;
@@ -362,13 +377,17 @@ impl CernoApp {
                 .zip(&card.sources)
                 .all(|(a, b)| a.path == b.path);
         if !same {
-            card.stage = self.show_stage(ctx, sources.clone(), false);
-            // Its rows name photos by their place.
-            card.list = card.list.as_ref().map(|_| Vec::new());
+            let stage = self.show_stage(ctx, sources.clone(), false);
+            stage.take_over(&card.stage);
+            card.stage = stage;
         }
         card.details = self.look_at(ctx, &sources);
         (card.sources, card.shots, card.online) = (sources, shots, online);
         card.stale = true;
+        // Its cells name photos by their place.
+        if !same && let Some(tab) = card.choose.as_ref().map(|choose| choose.tab) {
+            show_tab(card, tab);
+        }
     }
 
     /// Looks at the photos' shapes and the videos' lengths on a thread.
@@ -626,7 +645,13 @@ impl CernoApp {
         if card.start && !waiting && !card.plan.slots.is_empty() {
             card.start = false;
             card.hearing = None;
+            self.videos.releases.extend(card.clips.stop());
             self.start_show(ctx, &card, &known);
+            self.layer = Layer::Show(card);
+            return;
+        }
+        if card.choose.is_some() {
+            self.choose_pictures(ctx, window, &mut card, waiting);
             self.layer = Layer::Show(card);
             return;
         }
@@ -638,6 +663,7 @@ impl CernoApp {
         }
         self.show_card_chose(ctx, &mut card, out);
         if close {
+            self.videos.releases.extend(card.clips.stop());
             self.show_closed();
         } else if !self.layer.is_open() {
             self.layer = Layer::Show(card);
@@ -693,6 +719,19 @@ impl CernoApp {
         if let Some(music) = music {
             music.set_volume(self.videos.volume * card.plan.sound(card.at, |_| false).0);
         }
+        let scale = ctx.pixels_per_point();
+        let how = Rolling {
+            at: card.at,
+            paused: false,
+            target: PREVIEW.map(|side| (side * scale).round() as u32),
+            speaks: false,
+            volume: 0.0,
+        };
+        let gone = card
+            .clips
+            .roll(ctx, &card.plan, &card.stage, &card.shots, &how);
+        self.videos.releases.extend(gone);
+        let _ = self.videos_released();
     }
 
     /// What the card holds is let go; the pieces' bars stay for the next time.
@@ -745,7 +784,10 @@ impl CernoApp {
             tempo: self.show.tempo,
             whole: card.from != From::Shown,
         };
-        card.plan = Arc::new(plan(&card.shots, &pieces, &wish));
+        let new = Arc::new(plan(&card.shots, &pieces, &wish));
+        let gone = card.clips.follow(&new, &card.stage);
+        self.videos.releases.extend(gone);
+        card.plan = new;
         card.proposal = None;
         if card.plan.missing <= 0.0 || ticked.is_empty() {
             return;
@@ -787,21 +829,8 @@ impl CernoApp {
         waiting: bool,
     ) -> card::Output {
         let t = i18n::t();
-        let videos: HashSet<usize> = (0..card.shots.len())
-            .filter(|shot| card.shots[*shot].video.is_some())
-            .collect();
-        let shown = card.plan.slots.iter().flat_map(|slot| &slot.shots);
-        let in_show = shown.clone().filter(|shot| videos.contains(shot)).count();
-        let pictures = shown.count() - in_show;
-        let mut line = (t.show_line)(
-            &clock(Duration::from_secs_f64(card.plan.seconds)),
-            pictures,
-            card.shots.len() - videos.len(),
-            in_show,
-        );
-        if waiting {
-            line = t.show_listening.to_owned();
-        }
+        let line = show_line(card, waiting);
+        let videos = card.shots.iter().any(|shot| shot.video.is_some());
         let note = if let Some((path, seconds, all)) = &card.proposal {
             let length = clock(Duration::from_secs_f64(*seconds));
             Some((t.show_suggest)(&stem(path), &length, *all))
@@ -812,13 +841,6 @@ impl CernoApp {
         } else {
             None
         };
-        let choice = |label: &str, hint, on, enabled| Choice {
-            label: label.to_owned(),
-            hint,
-            on,
-            enabled,
-        };
-        let shots = self.show_left_out(card);
         // A photo each of different scenes, without a flaw: they stay the same for the card.
         let mut scenes = HashSet::new();
         let samples = card.shots.iter().zip(&card.sources);
@@ -854,13 +876,13 @@ impl CernoApp {
                 .into_iter()
                 .zip(t.show_sounds)
                 .map(|(on, label)| {
-                    let hint = if videos.is_empty() {
+                    let hint = if !videos {
                         t.show_no_videos
                     } else {
                         t.show_sound_hint
                     };
                     let on = self.show.video_sound == on;
-                    choice(label, hint, on, !videos.is_empty())
+                    choice(label, hint, on, videos)
                 })
                 .collect(),
             folder: self.show.folder.as_deref(),
@@ -887,8 +909,6 @@ impl CernoApp {
             line,
             note,
             proposes: card.proposal.is_some(),
-            left_out: card.plan.left_out.len(),
-            shots,
             samples,
             search: &mut card.search,
             at,
@@ -898,6 +918,7 @@ impl CernoApp {
             blocked: (card.plan.slots.is_empty() && !waiting).then_some(t.no_match),
         };
         let (plan, stage, sources) = (&card.plan, &card.stage, &card.sources);
+        let (shots, clips) = (&card.shots, &card.clips);
         let (style, thumbs) = (self.show.style, &self.thumbs);
         let out = card::show(ctx, window, &mut view, |ui, picture, strip| {
             let painter = ui.painter().with_clip_rect(picture);
@@ -910,9 +931,12 @@ impl CernoApp {
             if let Some(slot) = plan.at(at) {
                 stage.want(plan, slot, target);
             }
-            paint_sprites(&painter, plan, style, at, picture, stage, |_| None);
+            paint_sprites(&painter, plan, style, at, picture, stage, |shot| {
+                clips.texture(plan, shot)
+            });
             paint_strip(ui, strip, plan, at, |shot| {
-                thumbs.get_or_request(&sources[shot].path)
+                let thumb = thumbs.get_or_request(&sources[shot].path);
+                (thumb, shots[shot].video.is_some())
             });
         });
         // The preview runs.
@@ -922,42 +946,113 @@ impl CernoApp {
         out
     }
 
-    /// The rows of the photos left out, while they are listed: in groups by the reason they had
-    /// when the list opened. Those that fall out while it is open join at its end.
-    fn show_left_out(&self, card: &mut Card) -> Option<Vec<ListRow>> {
+    /// The grid with every picture: which of them are in the show.
+    fn choose_pictures(
+        &mut self,
+        ctx: &egui::Context,
+        window: Rect,
+        card: &mut Card,
+        waiting: bool,
+    ) {
         let t = i18n::t();
-        let list = card.list.as_mut()?;
-        let listed: HashSet<usize> = list.iter().map(|(shot, _)| *shot).collect();
-        let put_in = (0..card.shots.len()).filter(|shot| card.shots[*shot].by_hand == Some(true));
-        let mut new: Vec<(usize, Reason)> = card
-            .plan
-            .left_out
-            .iter()
-            .map(|(shot, why)| (*shot, Some(*why)))
-            .chain(put_in.map(|shot| (shot, None)))
-            .filter(|(shot, _)| !listed.contains(shot))
-            .collect();
-        let group = |why: &Reason| REASONS.iter().position(|reason| reason == why);
-        new.sort_by_key(|(shot, why)| (group(why), *shot));
-        list.extend(new);
-        let mut rows = Vec::new();
-        for of_reason in list.chunk_by(|a, b| a.1 == b.1) {
-            let why = match of_reason[0].1 {
-                Some(why) => t.show_reasons[why as usize],
-                None => t.show_put_in,
+        let Some(choose) = &card.choose else { return };
+        let inside = in_show(card);
+        let videos = card.shots.iter().filter(|shot| shot.video.is_some());
+        let all = card.shots.len();
+        let counts = [all, inside.len(), all - inside.len(), videos.count()];
+        let why: HashMap<usize, LeftOut> = card.plan.left_out.iter().copied().collect();
+        let cell = |index: usize| {
+            let Some(&shot) = choose.shown.get(index) else {
+                return show_choose::Cell::default();
             };
-            rows.push(ListRow::Reason(format!("{why} · {}", of_reason.len())));
-            for (shot, _) in of_reason {
-                let path = &card.sources[*shot].path;
-                rows.push(ListRow::Shot(ShotRow {
-                    shot: *shot,
-                    name: library::file_name_lossy(path),
-                    ticked: card.shots[*shot].by_hand == Some(true),
-                    thumb: self.thumbs.get_or_request(path),
-                }));
+            let what = &card.shots[shot];
+            let why = why.get(&shot).and_then(|why| match why {
+                LeftOut::ByHand => what.flaw,
+                _ => Some(*why),
+            });
+            let path = &card.sources[shot].path;
+            show_choose::Cell {
+                name: library::file_name_lossy(path),
+                inside: inside.contains(&shot),
+                why: why.map(|why| t.show_reasons[why as usize]),
+                video: what.video.map(|s| clock(Duration::from_secs_f64(s))),
+                thumb: self.thumbs.get_or_request(path),
+            }
+        };
+        let view = show_choose::View {
+            tabs: t
+                .show_choose_tabs
+                .iter()
+                .zip(counts)
+                .enumerate()
+                .map(|(i, (label, count))| {
+                    let label = format!("{label} · {count}");
+                    choice(&label, "", choose.tab == i, count > 0)
+                })
+                .collect(),
+            line: show_line(card, waiting),
+            by_hand: card.by_hand,
+            waiting,
+            count: choose.shown.len(),
+            cursor: choose.cursor,
+            follow: choose.follow,
+            cell: &cell,
+        };
+        let out = show_choose::show(ctx, window, &view);
+        let changed = out.change.and_then(|(index, up_to)| {
+            let last = choose.last.filter(|_| up_to);
+            let from = last.unwrap_or(index);
+            // All up to here become what the last one became.
+            let now = inside.contains(choose.shown.get(from)?);
+            let put_in = if last.is_some() { now } else { !now };
+            let range = from.min(index)..=from.max(index);
+            Some((choose.shown.get(range)?.to_vec(), put_in))
+        });
+        if let Some(choose) = &mut card.choose {
+            choose.follow = false;
+            choose.cursor = out.cursor.unwrap_or(choose.cursor);
+            if let Some((index, _)) = out.change {
+                choose.last = Some(index);
             }
         }
-        Some(rows)
+        if let Some((shots, put_in)) = changed {
+            self.choose_by_hand(card, &shots, put_in);
+        }
+        if out.auto {
+            card.by_hand = false;
+            self.show.chosen.remove(&card.from);
+            for shot in &mut card.shots {
+                shot.by_hand = None;
+            }
+            card.stale = true;
+        }
+        if let Some(tab) = out.tab {
+            show_tab(card, tab);
+        }
+        if out.done {
+            card.choose = None;
+        }
+    }
+
+    /// Puts `shots` in or takes them out. From the first change on the choice is the user's:
+    /// all others stay where they are.
+    fn choose_by_hand(&mut self, card: &mut Card, shots: &[usize], put_in: bool) {
+        if !card.by_hand {
+            card.by_hand = true;
+            let inside = in_show(card);
+            for (index, shot) in card.shots.iter_mut().enumerate() {
+                shot.by_hand = Some(inside.contains(&index));
+            }
+        }
+        for shot in shots {
+            card.shots[*shot].by_hand = Some(put_in);
+        }
+        card.stale = true;
+        let of: Vec<PathBuf> = card.sources.iter().map(|s| s.path.clone()).collect();
+        let inside = of.iter().zip(&card.shots);
+        let inside = inside.filter(|(_, shot)| shot.by_hand == Some(true));
+        let inside = inside.map(|(path, _)| path.clone()).collect();
+        self.show.chosen.insert(card.from, Chosen { of, inside });
     }
 
     fn show_card_chose(&mut self, ctx: &egui::Context, card: &mut Card, out: card::Output) {
@@ -967,6 +1062,7 @@ impl CernoApp {
             other.pieces = std::mem::take(&mut card.pieces);
             other.dropped = std::mem::take(&mut card.dropped);
             other.search = std::mem::take(&mut card.search);
+            self.videos.releases.extend(card.clips.stop());
             *card = other;
         }
         if let Some(style) = out.style.and_then(|i| Style::ALL.get(i)) {
@@ -997,15 +1093,15 @@ impl CernoApp {
             self.listen(card);
             card.stale = true;
         }
-        if let Some(shot) = out.shot.and_then(|i| card.shots.get_mut(i)) {
-            shot.by_hand = (shot.by_hand != Some(true)).then_some(true);
-            card.stale = true;
-        }
-        if out.list {
-            card.list = match card.list {
-                Some(_) => None,
-                None => Some(Vec::new()),
-            };
+        if out.choose {
+            card.hearing = None;
+            self.videos.releases.extend(card.clips.stop());
+            show_tab(card, 0);
+            // It opens where the preview is.
+            let slot = card.plan.at(card.at).and_then(|i| card.plan.slots.get(i));
+            if let (Some(choose), Some(slot)) = (&mut card.choose, slot) {
+                choose.cursor = slot.shots[0];
+            }
         }
         if let Some(to) = out.seek {
             // The start of the picture there, so it is seen whole.
@@ -1015,7 +1111,6 @@ impl CernoApp {
                 music.seek(card.at);
             }
         }
-        // While the list of the photos covers the pieces none is in sight.
         if !out.seen.is_empty() && card.seen != out.seen {
             card.seen = out.seen;
             self.listen(card);
@@ -1070,7 +1165,7 @@ impl CernoApp {
             muted: false,
             scrubbing: false,
             moved: f64::NEG_INFINITY,
-            clips: Vec::new(),
+            clips: Clips::default(),
             was_fullscreen,
             silent_told: false,
             _awake: Awake::new(),
@@ -1080,14 +1175,10 @@ impl CernoApp {
 
     /// Back to the card – or, when something else took its place, to that.
     pub(super) fn end_show(&mut self, ctx: &egui::Context) {
-        let Some(running) = self.show.running.take() else {
+        let Some(mut running) = self.show.running.take() else {
             return;
         };
-        for clip in running.clips {
-            if let Some(player) = clip.player {
-                self.videos.releases.push(player.stop());
-            }
-        }
+        self.videos.releases.extend(running.clips.stop());
         if !running.was_fullscreen {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
         }
@@ -1098,9 +1189,11 @@ impl CernoApp {
 
     /// Cerno ends: the show's files are closed with the videos'.
     pub(super) fn stop_show_for_exit(&mut self) {
-        if let Some(running) = self.show.running.take() {
-            let players = running.clips.into_iter().filter_map(|clip| clip.player);
-            self.videos.releases.extend(players.map(Player::stop));
+        if let Some(mut running) = self.show.running.take() {
+            self.videos.releases.extend(running.clips.stop());
+        }
+        if let Layer::Show(card) = &mut self.layer {
+            self.videos.releases.extend(card.clips.stop());
         }
         self.show.library = None;
     }
@@ -1145,11 +1238,7 @@ impl CernoApp {
         if exact && let Some(music) = &running.music {
             music.seek(running.at);
         }
-        for clip in std::mem::take(&mut running.clips) {
-            if let Some(player) = clip.player {
-                self.videos.releases.push(player.stop());
-            }
-        }
+        self.videos.releases.extend(running.clips.stop());
     }
 
     /// One frame of the show: it has the window to itself.
@@ -1211,7 +1300,16 @@ impl CernoApp {
                 self.notice = Some(Notice::hint(i18n::t().show_silent));
             }
         }
-        let gone = running.roll_clips(&ctx, card, target, speaks, loud * voice);
+        let how = Rolling {
+            at: running.at,
+            paused: running.paused,
+            target,
+            speaks,
+            volume: loud * voice,
+        };
+        let gone = running
+            .clips
+            .roll(&ctx, &running.plan, &running.stage, &card.shots, &how);
         self.videos.releases.extend(gone);
 
         ui.painter().rect_filled(window, 0.0, Color32::BLACK);
@@ -1224,13 +1322,7 @@ impl CernoApp {
             running.at,
             window,
             &running.stage,
-            |shot| {
-                clips
-                    .iter()
-                    .filter(|clip| clip.playing)
-                    .find(|clip| plan.slots[clip.slot].shots.contains(&shot))
-                    .and_then(|clip| clip.player.as_ref()?.texture())
-            },
+            |shot| clips.texture(plan, shot),
         );
         paint_title(ui, window, style, &card.title, running.at, plan);
 
@@ -1312,84 +1404,62 @@ impl Running {
         if let Some(music) = self.music.as_ref().filter(|_| self.started) {
             music.play(!self.paused);
         }
-        for clip in self.clips.iter().filter(|clip| clip.playing) {
-            if let Some(player) = &clip.player {
-                player.toggle();
-            }
-        }
+        self.clips.toggle();
     }
+}
 
-    /// Videos roll up shortly before their place, wait at their best part, play in it and go
-    /// a moment after it. The files of those that went are closed by the releases returned.
-    fn roll_clips(
-        &mut self,
-        ctx: &egui::Context,
-        card: &Card,
-        target: [u32; 2],
-        speaks: bool,
-        volume: f32,
-    ) -> Vec<playback::Release> {
-        let at = self.at;
-        let now = self.plan.at(at).unwrap_or(0);
-        let mut gone = Vec::new();
-        for i in (0..self.clips.len()).rev() {
-            let slot = &self.plan.slots[self.clips[i].slot];
-            if at > slot.end + 2.0 || at < slot.start - ROLL - 0.5 {
-                gone.extend(self.clips.swap_remove(i).player.map(Player::stop));
-            }
-        }
-        for index in now..(now + 4).min(self.plan.slots.len()) {
-            let slot = &self.plan.slots[index];
-            let [shot] = slot.shots[..] else { continue };
-            if card.shots[shot].video.is_none()
-                || slot.start - at > ROLL
-                || self.clips.iter().any(|clip| clip.slot == index)
-            {
-                continue;
-            }
-            let audio = if speaks { Audio::Device } else { Audio::Silent };
-            let path = &self.stage.source(shot).path;
-            let player = Player::start(ctx, path, target, 0.0, !speaks, audio)
-                .inspect_err(|err| log::warn!("photo show: {}: {err}", path.display()))
-                .ok();
-            self.clips.push(Clip {
-                slot: index,
-                player,
-                ready: false,
-                playing: false,
-            });
-        }
-        for clip in &mut self.clips {
-            let Some(player) = &clip.player else { continue };
-            let slot = &self.plan.slots[clip.slot];
-            if let Some(err) = player.status().error {
-                log::warn!("photo show: {}: {err}", player.path().display());
-                gone.extend(clip.player.take().map(Player::stop));
-                continue;
-            }
-            if !clip.ready && player.texture().is_some() {
-                let shot = slot.shots[0];
-                let looks = self.stage.get(shot);
-                let from = best_part(
-                    looks.as_ref().map_or(&[], |loaded| &loaded.movement[..]),
-                    card.shots[shot].video.unwrap_or(VIDEO_LENGTH),
-                    slot.end - slot.start,
-                    slot.loud > 0.5,
-                );
-                player.toggle();
-                player.seek(Duration::from_secs_f64(from), true);
-                clip.ready = true;
-            } else if clip.ready && !clip.playing && at >= slot.start && !self.paused {
-                player.toggle();
-                clip.playing = true;
-            }
-            if speaks {
-                let volume = if clip.slot == now { volume } else { 0.0 };
-                player.set_volume(volume, false);
-            }
-        }
-        gone
+fn choice(label: &str, hint: &'static str, on: bool, enabled: bool) -> Choice {
+    Choice {
+        label: label.to_owned(),
+        hint,
+        on,
+        enabled,
     }
+}
+
+/// The shots in the show.
+fn in_show(card: &Card) -> HashSet<usize> {
+    let slots = card.plan.slots.iter();
+    slots.flat_map(|slot| &slot.shots).copied().collect()
+}
+
+/// `2:44 · 58 of 1516 photos · 14 of 168 videos`.
+fn show_line(card: &Card, waiting: bool) -> String {
+    let t = i18n::t();
+    if waiting {
+        return t.show_listening.to_owned();
+    }
+    let is_video = |shot: &usize| card.shots[*shot].video.is_some();
+    let inside = in_show(card);
+    let videos = inside.iter().filter(|shot| is_video(shot)).count();
+    let all = (0..card.shots.len()).filter(is_video).count();
+    (t.show_line)(
+        &clock(Duration::from_secs_f64(card.plan.seconds)),
+        inside.len() - videos,
+        card.shots.len() - all,
+        videos,
+        all,
+    )
+}
+
+/// The grid on one of its tabs: every picture, those in the show, those out of it, the videos.
+fn show_tab(card: &mut Card, tab: usize) {
+    let inside = in_show(card);
+    let shown = (0..card.shots.len())
+        .filter(|shot| match tab {
+            0 => true,
+            1 => inside.contains(shot),
+            2 => !inside.contains(shot),
+            _ => card.shots[*shot].video.is_some(),
+        })
+        .collect();
+    card.choose = Some(Choose {
+        tab,
+        shown,
+        cursor: 0,
+        follow: true,
+        last: None,
+    });
 }
 
 /// The show's place a frame later: the clock runs on its own and leans on the music's, so
@@ -1471,7 +1541,7 @@ fn paint_strip(
     room: Rect,
     plan: &Plan,
     at: f64,
-    thumb: impl Fn(usize) -> Option<egui::TextureHandle>,
+    thumb: impl Fn(usize) -> (Option<egui::TextureHandle>, bool),
 ) {
     let painter = ui.painter().with_clip_rect(room);
     let Some(now) = plan.at(at) else { return };
@@ -1484,8 +1554,14 @@ fn paint_strip(
         }
         let rect = Rect::from_min_max(egui::pos2(from, room.top()), egui::pos2(to, room.bottom()));
         painter.rect_filled(rect, theme::radius::SM, tokens::SURFACE_MUTED);
-        if let Some(texture) = slot.shots.first().and_then(|shot| thumb(*shot)) {
+        let Some((texture, video)) = slot.shots.first().map(|shot| thumb(*shot)) else {
+            continue;
+        };
+        if let Some(texture) = texture {
             card::cover(&painter, rect, &texture);
+        }
+        if video {
+            icons::play(&painter, rect.center(), 9.0);
         }
     }
 }
@@ -1617,26 +1693,41 @@ mod tests {
         h.press(Key::T, Modifiers::NONE);
         h.settle();
         assert_eq!(card(&h).plan.left_out, vec![(0, LeftOut::Rejected)]);
-        let Layer::Show(mut open) = std::mem::take(&mut h.app.layer) else {
-            panic!("no card");
-        };
-        open.list = Some(Vec::new());
-        let rows = |h: &Harness, open: &mut Card| h.app.show_left_out(open).map(|r| r.len());
-        assert_eq!(rows(&h, &mut open), Some(2), "the reason and the photo");
-        let ctx = h.ctx.clone();
-        let tick = card::Output {
-            shot: Some(0),
-            ..Default::default()
-        };
-        h.app.show_card_chose(&ctx, &mut open, tick);
-        h.app.layer = Layer::Show(open);
+        // In the grid a click puts it in; the others stay as they are.
+        h.press(Key::L, Modifiers::NONE);
+        h.press(Key::Home, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::NONE);
         h.settle();
         assert_eq!(card(&h).plan.photos(), 4);
-        // Ticked, it keeps its row and its group.
-        let listed = card(&h).list.clone();
-        assert_eq!(listed, Some(vec![(0, Some(LeftOut::Rejected))]));
+        h.press(Key::ArrowRight, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::NONE);
+        h.settle();
+        assert_eq!(card(&h).plan.left_out, vec![(1, LeftOut::ByHand)]);
+        h.press(Key::Enter, Modifiers::NONE);
+        assert!(card(&h).choose.is_none() && !h.app.show_runs());
+        // It is still chosen when the card opens again, and `Shift` takes all up to a click.
+        h.press(Key::Escape, Modifiers::NONE);
+        h.press(Key::T, Modifiers::NONE);
+        h.settle();
+        assert_eq!(card(&h).plan.left_out, vec![(1, LeftOut::ByHand)]);
         h.press(Key::L, Modifiers::NONE);
-        assert_eq!(card(&h).list, None);
+        h.press(Key::Home, Modifiers::NONE);
+        h.press(Key::ArrowRight, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::NONE);
+        h.press(Key::End, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::SHIFT);
+        h.settle();
+        assert_eq!(card(&h).plan.photos(), 1);
+        h.press(Key::Home, Modifiers::NONE);
+        h.press(Key::ArrowRight, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::NONE);
+        h.press(Key::End, Modifiers::NONE);
+        h.press(Key::Space, Modifiers::SHIFT);
+        h.press(Key::Escape, Modifiers::NONE);
+        h.settle();
+        assert_eq!(card(&h).plan.photos(), 4);
+        let ctx = h.ctx.clone();
         // A click on the line of the whole show goes there.
         let to = card(&h).plan.slots[2].start;
         let Layer::Show(mut open) = std::mem::take(&mut h.app.layer) else {

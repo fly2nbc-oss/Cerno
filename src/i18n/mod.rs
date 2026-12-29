@@ -292,15 +292,22 @@ pub struct Texts {
     /// The music is being analysed.
     pub show_listening: &'static str,
     /// Length, photos in the show, of how many, videos in it.
-    pub show_line: fn(&str, usize, usize, usize) -> String,
-    /// The button to the list of what is not in the show.
-    pub show_left_out: fn(usize) -> String,
-    pub show_left_hint: &'static str,
+    pub show_line: fn(&str, usize, usize, usize, usize) -> String,
+    /// The button to the pictures of the show, its tooltip and the card's title.
+    pub show_choose: &'static str,
+    pub show_choose_hint: &'static str,
+    pub show_choose_title: &'static str,
+    /// Every picture, those in the show, those out of it, the videos.
+    pub show_choose_tabs: [&'static str; 4],
+    /// Who chose the pictures: Cerno or the user.
+    pub show_choose_auto: &'static str,
+    pub show_choose_hand: &'static str,
+    pub show_auto: &'static str,
+    pub show_auto_hint: &'static str,
+    pub show_done: &'static str,
+    pub show_choose_keys: &'static str,
     /// As `show::plan::LeftOut`.
     pub show_reasons: [&'static str; 7],
-    /// The reason of a photo put in by hand.
-    pub show_put_in: &'static str,
-    pub show_back: &'static str,
     /// A further piece's name and length; whether everything fits then.
     pub show_suggest: fn(&str, &str, bool) -> String,
     pub show_add: &'static str,
@@ -312,8 +319,6 @@ pub struct Texts {
     pub show_silent: &'static str,
     /// Under the card.
     pub show_keys: &'static str,
-    /// The same line while the photos left out are listed.
-    pub show_keys_list: &'static str,
     /// Ends the running show: the × in its bar.
     pub show_end: &'static str,
     /// Plays the preview with its music (`Space`).

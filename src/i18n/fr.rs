@@ -72,20 +72,29 @@ pub static TEXTS: Texts = Texts {
     show_no_videos: "Aucune vidéo parmi elles",
     show_start: "Lancer",
     show_listening: "Cerno écoute la musique …",
-    show_line: |length, photos, of, videos| {
+    show_line: |length, photos, of, videos, all| {
         let photos = if photos == of {
             format!("{photos} photos")
         } else {
             format!("{photos} photos sur {of}")
         };
-        match videos {
-            0 => format!("{length} · {photos}"),
-            1 => format!("{length} · {photos} · 1 vidéo"),
-            n => format!("{length} · {photos} · {n} vidéos"),
+        match (videos, all) {
+            (_, 0) => format!("{length} · {photos}"),
+            (1, 1) => format!("{length} · {photos} · 1 vidéo"),
+            _ if videos == all => format!("{length} · {photos} · {videos} vidéos"),
+            _ => format!("{length} · {photos} · {videos} vidéos sur {all}"),
         }
     },
-    show_left_out: |n| format!("{n} écartées …"),
-    show_left_hint: "Cochée, une photo passe dans le diaporama",
+    show_choose: "Choisir …",
+    show_choose_hint: "Ce qui passe dans le diaporama et ce qui reste dehors",
+    show_choose_title: "Images du diaporama",
+    show_choose_tabs: ["Toutes", "Dedans", "Dehors", "Vidéos"],
+    show_choose_auto: "Cerno choisit selon la durée de la musique. Un clic retire une image ou l’ajoute.",
+    show_choose_hand: "Choisies par vous : exactement les images claires passent.",
+    show_auto: "Choix automatique",
+    show_auto_hint: "Cerno choisit de nouveau, selon la musique",
+    show_done: "Terminé",
+    show_choose_keys: "Clic ou Espace : dedans ou dehors · Maj + clic : jusqu’ici · Entrée termine",
     show_reasons: [
         "Rejetée",
         "Probablement floue",
@@ -95,8 +104,6 @@ pub static TEXTS: Texts = Texts {
         "Musique trop courte",
         "À la main",
     ],
-    show_put_in: "Ajoutée à la main",
-    show_back: "Retour",
     show_suggest: |name, length, all| {
         if all {
             format!("Avec « {name} » ({length}), toutes les bonnes passent")
@@ -110,7 +117,6 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Illisible",
     show_silent: "Aucune sortie audio – le diaporama passe sans musique",
     show_keys: "Entrée lance · Espace fait écouter · ← → style · Échap ferme",
-    show_keys_list: "Les photos cochées s'ajoutent · Échap revient",
     show_end: "Terminer (Échap)",
     show_hear: "Voir avec la musique",
     show_hear_off: "Couper le son",

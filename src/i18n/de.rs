@@ -72,20 +72,29 @@ pub static TEXTS: Texts = Texts {
     show_no_videos: "Es sind keine Videos dabei",
     show_start: "Vorführen",
     show_listening: "Cerno hört die Musik an …",
-    show_line: |length, photos, of, videos| {
+    show_line: |length, photos, of, videos, all| {
         let photos = if photos == of {
             format!("{photos} Fotos")
         } else {
             format!("{photos} von {of} Fotos")
         };
-        match videos {
-            0 => format!("{length} · {photos}"),
-            1 => format!("{length} · {photos} · 1 Video"),
-            n => format!("{length} · {photos} · {n} Videos"),
+        match (videos, all) {
+            (_, 0) => format!("{length} · {photos}"),
+            (1, 1) => format!("{length} · {photos} · 1 Video"),
+            _ if videos == all => format!("{length} · {photos} · {videos} Videos"),
+            _ => format!("{length} · {photos} · {videos} von {all} Videos"),
         }
     },
-    show_left_out: |n| format!("{n} weggelassen …"),
-    show_left_hint: "Angehakt kommt ein Foto in die Show",
+    show_choose: "Auswählen …",
+    show_choose_hint: "Was in die Show kommt und was nicht",
+    show_choose_title: "Bilder für die Show",
+    show_choose_tabs: ["Alle", "Drin", "Draußen", "Videos"],
+    show_choose_auto: "Cerno wählt passend zur Länge der Musik. Ein Klick nimmt ein Bild heraus oder herein.",
+    show_choose_hand: "Von dir gewählt: Genau die hellen Bilder kommen in die Show.",
+    show_auto: "Automatisch wählen",
+    show_auto_hint: "Cerno wählt wieder selbst, passend zur Musik",
+    show_done: "Fertig",
+    show_choose_keys: "Klick oder Leertaste: rein oder raus · Umschalt + Klick: bis hierher · Enter fertig",
     show_reasons: [
         "Abgelehnt",
         "Vermutlich unscharf",
@@ -95,8 +104,6 @@ pub static TEXTS: Texts = Texts {
         "Musik zu kurz",
         "Von Hand",
     ],
-    show_put_in: "Von Hand dazugenommen",
-    show_back: "Zurück",
     show_suggest: |name, length, all| {
         if all {
             format!("Mit „{name}“ ({length}) passen alle guten")
@@ -110,7 +117,6 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Nicht lesbar",
     show_silent: "Keine Tonausgabe gefunden – die Show läuft ohne Musik",
     show_keys: "Enter führt vor · Leertaste hört hinein · ← → Stil · Esc schließt",
-    show_keys_list: "Angehakte kommen dazu · Esc zurück",
     show_end: "Beenden (Esc)",
     show_hear: "Mit Musik ansehen",
     show_hear_off: "Ton aus",

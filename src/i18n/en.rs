@@ -72,20 +72,29 @@ pub static TEXTS: Texts = Texts {
     show_no_videos: "There are no videos among them",
     show_start: "Start show",
     show_listening: "Cerno is listening to the music …",
-    show_line: |length, photos, of, videos| {
+    show_line: |length, photos, of, videos, all| {
         let photos = if photos == of {
             format!("{photos} photos")
         } else {
             format!("{photos} of {of} photos")
         };
-        match videos {
-            0 => format!("{length} · {photos}"),
-            1 => format!("{length} · {photos} · 1 video"),
-            n => format!("{length} · {photos} · {n} videos"),
+        match (videos, all) {
+            (_, 0) => format!("{length} · {photos}"),
+            (1, 1) => format!("{length} · {photos} · 1 video"),
+            _ if videos == all => format!("{length} · {photos} · {videos} videos"),
+            _ => format!("{length} · {photos} · {videos} of {all} videos"),
         }
     },
-    show_left_out: |n| format!("{n} left out …"),
-    show_left_hint: "A tick puts a photo into the show",
+    show_choose: "Choose …",
+    show_choose_hint: "What is in the show and what is not",
+    show_choose_title: "Pictures for the show",
+    show_choose_tabs: ["All", "In", "Out", "Videos"],
+    show_choose_auto: "Cerno chooses what fits the length of the music. A click takes a picture out or puts it in.",
+    show_choose_hand: "Chosen by you: exactly the bright pictures are in the show.",
+    show_auto: "Choose automatically",
+    show_auto_hint: "Cerno chooses again, to fit the music",
+    show_done: "Done",
+    show_choose_keys: "Click or Space: in or out · Shift + click: up to here · Enter done",
     show_reasons: [
         "Rejected",
         "Probably blurry",
@@ -95,8 +104,6 @@ pub static TEXTS: Texts = Texts {
         "Music too short",
         "By hand",
     ],
-    show_put_in: "Put in by hand",
-    show_back: "Back",
     show_suggest: |name, length, all| {
         if all {
             format!("With “{name}” ({length}) all the good ones fit")
@@ -110,7 +117,6 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Not readable",
     show_silent: "No sound output found – the show runs without music",
     show_keys: "Enter starts · Space plays the music · ← → style · Esc closes",
-    show_keys_list: "Ticked ones join the show · Esc goes back",
     show_end: "End (Esc)",
     show_hear: "Watch with music",
     show_hear_off: "Sound off",

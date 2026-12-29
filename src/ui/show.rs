@@ -23,7 +23,6 @@ const SEARCH_FROM: usize = 10;
 pub const STRIP_SECONDS: f64 = 32.0;
 const BAR: f32 = 12.0;
 const PIECE_ROW: f32 = 24.0;
-const SHOT_ROW: f32 = 34.0;
 const STRIP: f32 = 34.0;
 
 /// A choice of one among a few.
@@ -46,21 +45,6 @@ pub struct PieceRow {
     pub readable: bool,
 }
 
-/// A photo that is not in the show, or was put in by hand.
-pub struct ShotRow {
-    pub shot: usize,
-    pub name: String,
-    pub ticked: bool,
-    pub thumb: Option<TextureHandle>,
-}
-
-/// A line of the list of the photos left out.
-pub enum ListRow {
-    /// Why the photos below stay out, and how many they are.
-    Reason(String),
-    Shot(ShotRow),
-}
-
 pub struct View<'a> {
     pub from: Vec<Choice>,
     pub styles: Vec<Choice>,
@@ -75,9 +59,6 @@ pub struct View<'a> {
     pub note: Option<String>,
     /// The note proposes a piece: a button adds it.
     pub proposes: bool,
-    pub left_out: usize,
-    /// The list of the photos left out, while it is open.
-    pub shots: Option<Vec<ListRow>>,
     /// Up to three photos of the show, for the styles' little pictures.
     pub samples: Vec<TextureHandle>,
     pub search: &'a mut String,
@@ -101,8 +82,8 @@ pub struct Output {
     pub pick_folder: bool,
     pub piece: Option<usize>,
     pub add: bool,
-    pub shot: Option<usize>,
-    pub list: bool,
+    /// `L`: the grid with every picture, in the show or not.
+    pub choose: bool,
     /// `Space`: with music, or silent again.
     pub hear: bool,
     /// The preview goes on from here, in seconds.
@@ -138,7 +119,6 @@ pub fn show(
             right,
         )
     });
-    let listing = view.shots.is_some();
     let modal = modal::show(ctx, window, Id::unique("show-card"), WIDTH, |ui| {
         let mut out = Output::default();
         let top_right = ui.max_rect().right_top() + vec2(8.0, -8.0);
@@ -165,21 +145,19 @@ pub fn show(
             ui.allocate_ui_with_layout(vec2(rest, height), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(rest);
                 ui.set_min_height(height);
-                match &view.shots {
-                    Some(shots) => shot_list(ui, shots, height, &mut out),
-                    None if !roomy => {
-                        // Always seen: nothing else says that more follows.
-                        ui.spacing_mut().scroll = ScrollStyle::solid();
-                        ScrollArea::vertical()
-                            .id_salt("show-choices")
-                            .max_height(height)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                choices(ui, view, &mut out);
-                                extras(ui, view, &mut out);
-                            });
-                    }
-                    None => choices(ui, view, &mut out),
+                if roomy {
+                    choices(ui, view, &mut out);
+                } else {
+                    // Always seen: nothing else says that more follows.
+                    ui.spacing_mut().scroll = ScrollStyle::solid();
+                    ScrollArea::vertical()
+                        .id_salt("show-choices")
+                        .max_height(height)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            choices(ui, view, &mut out);
+                            extras(ui, view, &mut out);
+                        });
                 }
             });
         });
@@ -195,12 +173,7 @@ pub fn show(
                 out.close = true;
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let keys = if listing {
-                    t.show_keys_list
-                } else {
-                    t.show_keys
-                };
-                ui.add(Label::new(small(keys)).truncate());
+                ui.add(Label::new(small(t.show_keys)).truncate());
             });
         });
         out
@@ -208,16 +181,8 @@ pub fn show(
     let mut out = modal.inner;
     out.start |= enter && view.blocked.is_none();
     out.hear |= space && view.hearing.is_some();
-    // `L`: the photos left out.
-    out.list |= l_key && (listing || view.left_out > 0);
-    // `Esc` and `T` leave the list of the photos first.
-    if escape || t_key {
-        if listing {
-            out.list = true;
-        } else {
-            out.close = true;
-        }
-    }
+    out.choose |= l_key;
+    out.close |= escape || t_key;
     out.close |= modal.outside;
     if (left || right)
         && let Some(on) = view.styles.iter().position(|style| style.on)
@@ -228,7 +193,7 @@ pub fn show(
     out
 }
 
-fn small(text: impl Into<String>) -> RichText {
+pub(super) fn small(text: impl Into<String>) -> RichText {
     RichText::new(text)
         .font(FontId::proportional(text::SMALL))
         .color(tokens::MUTED)
@@ -268,19 +233,11 @@ fn preview(
     };
     ui.horizontal(|ui| {
         ui.set_min_height(theme::COMPACT);
-        if view.left_out == 0 && view.shots.is_none() {
-            return line(ui);
-        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let label = if view.shots.is_some() {
-                t.show_back.to_owned()
-            } else {
-                (t.show_left_out)(view.left_out)
-            };
-            let button = theme::secondary_button(&label).compact().min_width(110.0);
-            out.list = ui
-                .add(button)
-                .on_hover_text(format!("{} (L)", t.show_left_hint))
+            let button = theme::secondary_button(t.show_choose).compact();
+            out.choose = ui
+                .add(button.min_width(110.0))
+                .on_hover_text(format!("{} (L)", t.show_choose_hint))
                 .clicked();
             // What is left of the line, so it ends before the button.
             ui.with_layout(Layout::left_to_right(Align::Center), line);
@@ -473,7 +430,7 @@ fn row(ui: &mut Ui, name: &str, choices: &[Choice]) -> Option<usize> {
 
 /// The design system's segment switch: one frame round the group, only the one chosen filled.
 /// It takes no keyboard focus.
-fn segments(ui: &mut Ui, salt: &str, choices: &[Choice]) -> Option<usize> {
+pub(super) fn segments(ui: &mut Ui, salt: &str, choices: &[Choice]) -> Option<usize> {
     const INSET: f32 = 2.0;
     const PAD: f32 = 10.0;
     let room = ui.available_width();
@@ -722,59 +679,12 @@ fn piece(ui: &mut Ui, piece: &PieceRow, index: usize) -> bool {
     clicked || ticked.inner
 }
 
-fn shot_list(ui: &mut Ui, shots: &[ListRow], height: f32, out: &mut Output) {
-    let t = i18n::t();
-    ui.label(small(t.show_left_hint));
-    ui.add_space(4.0);
-    ui.spacing_mut().item_spacing.y = 0.0;
-    ScrollArea::vertical()
-        .id_salt("show-left-out")
-        .max_height(height - 24.0)
-        .auto_shrink([false, false])
-        .show_rows(ui, SHOT_ROW, shots.len(), |ui, range| {
-            for row in &shots[range] {
-                let shot = match row {
-                    ListRow::Shot(shot) => shot,
-                    ListRow::Reason(why) => {
-                        let size = vec2(ui.available_width(), SHOT_ROW);
-                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                        let at = rect.left_bottom() - vec2(0.0, 6.0);
-                        let font = FontId::proportional(text::SMALL);
-                        ui.painter()
-                            .text(at, Align2::LEFT_BOTTOM, why, font, tokens::MUTED);
-                        continue;
-                    }
-                };
-                let size = vec2(ui.available_width(), SHOT_ROW);
-                let row = Rect::from_min_size(ui.cursor().min, size);
-                if clickable(ui, row, ("shot", shot.shot), true, None) {
-                    out.shot = Some(shot.shot);
-                }
-                ui.allocate_ui_with_layout(
-                    vec2(ui.available_width(), SHOT_ROW),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        let mut ticked = shot.ticked;
-                        if ui.checkbox(&mut ticked, "").clicked() {
-                            out.shot = Some(shot.shot);
-                        }
-                        let (rect, _) = ui.allocate_exact_size(vec2(44.0, 30.0), Sense::hover());
-                        if let Some(thumb) = &shot.thumb {
-                            cover(ui.painter(), rect, thumb);
-                        }
-                        ui.add(Label::new(&shot.name).truncate().selectable(false));
-                    },
-                );
-            }
-        });
-}
-
 /// `texture` filling `rect`, its middle in sight.
 pub fn cover(painter: &Painter, rect: Rect, texture: &TextureHandle) {
     tinted(painter, rect, texture, Color32::WHITE);
 }
 
-fn tinted(painter: &Painter, rect: Rect, texture: &TextureHandle, tint: Color32) {
+pub(super) fn tinted(painter: &Painter, rect: Rect, texture: &TextureHandle, tint: Color32) {
     let size = texture.size_vec2();
     let scale = (rect.width() / size.x).max(rect.height() / size.y);
     let share = rect.size() / (size * scale);

@@ -72,20 +72,29 @@ pub static TEXTS: Texts = Texts {
     show_no_videos: "No hay vídeos entre ellas",
     show_start: "Iniciar",
     show_listening: "Cerno escucha la música …",
-    show_line: |length, photos, of, videos| {
+    show_line: |length, photos, of, videos, all| {
         let photos = if photos == of {
             format!("{photos} fotos")
         } else {
             format!("{photos} de {of} fotos")
         };
-        match videos {
-            0 => format!("{length} · {photos}"),
-            1 => format!("{length} · {photos} · 1 vídeo"),
-            n => format!("{length} · {photos} · {n} vídeos"),
+        match (videos, all) {
+            (_, 0) => format!("{length} · {photos}"),
+            (1, 1) => format!("{length} · {photos} · 1 vídeo"),
+            _ if videos == all => format!("{length} · {photos} · {videos} vídeos"),
+            _ => format!("{length} · {photos} · {videos} de {all} vídeos"),
         }
     },
-    show_left_out: |n| format!("{n} fuera …"),
-    show_left_hint: "Marcada, la foto entra en la presentación",
+    show_choose: "Elegir …",
+    show_choose_hint: "Qué sale en la presentación y qué no",
+    show_choose_title: "Imágenes de la presentación",
+    show_choose_tabs: ["Todas", "Dentro", "Fuera", "Vídeos"],
+    show_choose_auto: "Cerno elige según la duración de la música. Un clic saca una imagen o la mete.",
+    show_choose_hand: "Elegidas por ti: salen exactamente las imágenes claras.",
+    show_auto: "Elegir automáticamente",
+    show_auto_hint: "Cerno vuelve a elegir, según la música",
+    show_done: "Listo",
+    show_choose_keys: "Clic o Espacio: dentro o fuera · Mayús + clic: hasta aquí · Intro termina",
     show_reasons: [
         "Rechazada",
         "Probablemente borrosa",
@@ -95,8 +104,6 @@ pub static TEXTS: Texts = Texts {
         "Música corta",
         "A mano",
     ],
-    show_put_in: "Añadida a mano",
-    show_back: "Volver",
     show_suggest: |name, length, all| {
         if all {
             format!("Con «{name}» ({length}) caben todas las buenas")
@@ -110,7 +117,6 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "No legible",
     show_silent: "Sin salida de audio: la presentación va sin música",
     show_keys: "Intro inicia · Espacio suena la música · ← → estilo · Esc cierra",
-    show_keys_list: "Las marcadas se añaden · Esc vuelve",
     show_end: "Terminar (Esc)",
     show_hear: "Ver con música",
     show_hear_off: "Sin sonido",

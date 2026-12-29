@@ -93,6 +93,28 @@ impl Stage {
         Self { shared }
     }
 
+    /// Takes over the pictures `old` has: the same photos in another order.
+    pub fn take_over(&self, old: &Stage) {
+        let places: HashMap<&PathBuf, usize> = self
+            .shared
+            .sources
+            .iter()
+            .enumerate()
+            .map(|(index, source)| (&source.path, index))
+            .collect();
+        let (ready, target) = {
+            let state = lock(&old.shared.state);
+            (state.ready.clone(), state.target)
+        };
+        let ready = ready.into_iter().filter_map(|(shot, loaded)| {
+            let index = places.get(&old.source(shot).path)?;
+            Some((*index, loaded))
+        });
+        let mut state = lock(&self.shared.state);
+        state.ready = ready.collect();
+        state.target = target;
+    }
+
     pub fn source(&self, shot: usize) -> &Source {
         &self.shared.sources[shot]
     }

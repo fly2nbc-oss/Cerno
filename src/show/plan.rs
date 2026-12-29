@@ -280,13 +280,7 @@ pub fn plan(shots: &[Shot], pieces: &[&Piece], wish: &Wish) -> Plan {
             lay(&groups, shots, &cuts_now, normal, NATURAL).1
         };
         missing = length * (need as f64 / cuts_now.len() as f64 - 1.0).max(0.0);
-        if wish.whole {
-            pace_now.least = 1;
-            while !fits(&kept, &cuts_now, pace_now, 0.0) && rounds < 50 {
-                rounds += 1;
-                (cuts_now, seconds) = cuts(pieces, rounds);
-            }
-        } else {
+        if !wish.whole {
             let order = weakest_first(shots, &kept);
             let without = |count: usize| -> Vec<usize> {
                 let out: std::collections::HashSet<usize> =
@@ -305,6 +299,14 @@ pub fn plan(shots: &[Shot], pieces: &[&Piece], wish: &Wish) -> Plan {
             }
             left_out.extend(order.iter().take(low).copied());
             kept = without(low);
+        }
+        // What was chosen by hand comes whole: faster first, then with the music again.
+        if !fits(&kept, &cuts_now, normal, 0.0) {
+            pace_now.least = 1;
+            while !fits(&kept, &cuts_now, pace_now, 0.0) && rounds < 50 {
+                rounds += 1;
+                (cuts_now, seconds) = cuts(pieces, rounds);
+            }
         }
     }
     left_out.sort_by_key(|(index, _)| *index);
@@ -362,9 +364,12 @@ pub fn plan(shots: &[Shot], pieces: &[&Piece], wish: &Wish) -> Plan {
 /// Music at least this loud (within its piece) is loud, when nothing has to be stretched.
 const NATURAL: f32 = 0.5;
 
-/// The photos in the order they leave the show: a series' weaker ones first, then by value –
-/// a scene's last photo, a video and what was put in by hand only when nothing else is left
-/// (the latter never).
+/// Videos keep at least this share of the pictures (or their own, when there are more of them).
+const VIDEOS: f64 = 0.25;
+
+/// The photos in the order they leave the show: a series' weaker ones first, then by value, a
+/// scene's last photo only when nothing else is left, what was put in by hand never. Videos
+/// have no value to compare: they leave in step with the photos, evenly over the whole time.
 fn weakest_first(shots: &[Shot], kept: &[usize]) -> Vec<(usize, LeftOut)> {
     use std::collections::HashMap;
     let better = |a: usize, b: usize| {
@@ -390,14 +395,14 @@ fn weakest_first(shots: &[Shot], kept: &[usize]) -> Vec<(usize, LeftOut)> {
     }
     let mut order: Vec<(u8, usize, LeftOut)> = kept
         .iter()
-        .filter(|index| shots[**index].by_hand != Some(true))
+        .filter(|index| shots[**index].by_hand != Some(true) && shots[**index].video.is_none())
         .map(|&index| {
             let shot = &shots[index];
             let last_of_scene = of_scene.get(&shot.scene) == Some(&index);
             let of_better_series = shot
                 .series
                 .is_some_and(|series| of_series.get(&series) != Some(&index));
-            if last_of_scene || shot.video.is_some() {
+            if last_of_scene {
                 (2, index, LeftOut::NoRoom)
             } else if of_better_series {
                 (0, index, LeftOut::Series)
@@ -409,12 +414,39 @@ fn weakest_first(shots: &[Shot], kept: &[usize]) -> Vec<(usize, LeftOut)> {
     order.sort_by(|a, b| {
         a.0.cmp(&b.0)
             .then(shots[a.1].value.total_cmp(&shots[b.1].value))
-            .then(b.1.cmp(&a.1))
+            // Equal ones (not analysed yet) leave evenly over the whole time.
+            .then(b.1.reverse_bits().cmp(&a.1.reverse_bits()))
     });
-    order
+    let mut videos: Vec<usize> = kept.to_vec();
+    videos.retain(|index| shots[*index].video.is_some());
+    let mut in_show = videos.len();
+    let mut pictures = kept.len();
+    let share = (in_show as f64 / pictures.max(1) as f64).max(VIDEOS);
+    videos.retain(|index| shots[*index].by_hand != Some(true));
+    // Halves, quarters, eighths …: whichever have left, the others lie evenly.
+    let bits = usize::BITS - videos.len().leading_zeros();
+    let mut spread: Vec<(usize, usize)> = videos
         .into_iter()
-        .map(|(_, index, why)| (index, why))
-        .collect()
+        .enumerate()
+        .map(|(i, index)| (i.reverse_bits() >> (usize::BITS - bits.max(1)), index))
+        .collect();
+    spread.sort_unstable();
+    let mut photos = order.into_iter().map(|(_, index, why)| (index, why));
+    let mut out = Vec::with_capacity(kept.len());
+    loop {
+        let too_many = in_show as f64 > share * pictures as f64;
+        let photo = if too_many { None } else { photos.next() };
+        let next = photo.or_else(|| {
+            let (_, index) = spread.pop()?;
+            in_show -= 1;
+            Some((index, LeftOut::NoRoom))
+        });
+        let Some(next) = next.or_else(|| photos.next()) else {
+            return out;
+        };
+        pictures -= 1;
+        out.push(next);
+    }
 }
 
 #[cfg(test)]
@@ -571,6 +603,66 @@ mod tests {
         assert_eq!(plan.photos(), 5);
         assert!(plan.seconds < 30.0, "{}", plan.seconds);
         assert!(plan.fade.is_some_and(|from| from < plan.seconds));
+    }
+
+    /// A short piece for many photos and some videos: videos have no value, but keep their
+    /// share, from the first to the last.
+    #[test]
+    fn videos_keep_their_share() {
+        let mut shots: Vec<Shot> = (0..400)
+            .map(|i| Shot {
+                value: 0.9,
+                scene: i,
+                ..Shot::default()
+            })
+            .collect();
+        for shot in shots.iter_mut().step_by(10) {
+            shot.video = Some(8.0);
+            shot.value = 0.1;
+        }
+        let piece = Piece::even(60);
+        let wish = Wish {
+            style: Style::Clear,
+            tempo: Tempo::Music,
+            whole: false,
+        };
+        let plan = plan(&shots, &[&piece], &wish);
+        let videos: Vec<usize> = plan
+            .slots
+            .iter()
+            .map(|slot| slot.shots[0])
+            .filter(|shot| shots[*shot].video.is_some())
+            .collect();
+        let all = plan.photos();
+        assert!(
+            videos.len() * 5 >= all && videos.len() * 3 <= all,
+            "{videos:?} of {all}"
+        );
+        assert!(
+            videos[0] < 100 && videos[videos.len() - 1] > 300,
+            "{videos:?}"
+        );
+    }
+
+    /// Chosen by hand it all comes, however short the music is.
+    #[test]
+    fn what_was_put_in_by_hand_always_comes() {
+        let shot = |i| Shot {
+            by_hand: Some(i % 2 == 0),
+            scene: i,
+            ..Shot::default()
+        };
+        let shots: Vec<Shot> = (0..200).map(shot).collect();
+        let piece = Piece::even(10);
+        let wish = Wish {
+            style: Style::Clear,
+            tempo: Tempo::Music,
+            whole: false,
+        };
+        let plan = plan(&shots, &[&piece], &wish);
+        assert_eq!(plan.photos(), 100);
+        assert!(plan.rounds > 1);
+        assert_eq!(plan.left_out.len(), 100);
     }
 
     #[test]
