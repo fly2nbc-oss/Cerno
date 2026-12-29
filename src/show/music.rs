@@ -133,7 +133,7 @@ fn steady(beats: &[f64], seconds: f64) -> Option<f64> {
         .filter(|g| (**g - gap).abs() < gap * 0.15)
         .count();
     let filled = beats.len() as f64 * gap / seconds.max(1.0);
-    (gap > 0.0 && regular * 10 >= gaps.len() * 6 && filled > 0.4).then(|| 60.0 / gap)
+    (gap > 0.0 && regular * 10 >= gaps.len() * 6 && filled > 0.4).then_some(60.0 / gap)
 }
 
 /// The bars' starts from the first beats the model found: gaps where it missed some are
