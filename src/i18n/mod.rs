@@ -316,6 +316,14 @@ pub struct Texts {
     pub show_keys_list: &'static str,
     /// Ends the running show: the × in its bar.
     pub show_end: &'static str,
+    /// Plays the preview with its music (`Space`).
+    pub show_hear: &'static str,
+    /// Goes on without sound.
+    pub show_hear_off: &'static str,
+    /// Why there is nothing to hear.
+    pub show_hear_none: &'static str,
+    /// In the empty search field over a long list of pieces.
+    pub show_search: &'static str,
     /// The collection's name: window title and where a folder's name would be.
     pub pins_title: &'static str,
     pub pins_hint: &'static str,

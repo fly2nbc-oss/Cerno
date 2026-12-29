@@ -4,8 +4,9 @@
 use std::path::Path;
 
 use eframe::egui::{
-    Align, Align2, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui, pos2, style::ScrollStyle, vec2,
+    Align, Align2, Color32, Context, CursorIcon, FontId, Id, Key, Label, Layout, Modifiers,
+    Painter, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui,
+    UiBuilder, Vec2, pos2, style::ScrollStyle, vec2,
 };
 
 use crate::i18n;
@@ -14,8 +15,13 @@ use crate::ui::{icons, modal};
 
 const WIDTH: f32 = 900.0;
 /// The right column is as high as this whatever it shows, so nothing moves on the card.
-const HEIGHT: f32 = 354.0;
-const PIECES: f32 = 112.0;
+const HEIGHT: f32 = 412.0;
+const PIECES: f32 = 146.0;
+/// The search field shows from this many pieces.
+const SEARCH_FROM: usize = 10;
+/// The show's stretch in the strip, in seconds.
+pub const STRIP_SECONDS: f64 = 32.0;
+const BAR: f32 = 12.0;
 const PIECE_ROW: f32 = 24.0;
 const SHOT_ROW: f32 = 34.0;
 const STRIP: f32 = 34.0;
@@ -30,8 +36,10 @@ pub struct Choice {
 
 pub struct PieceRow {
     pub name: String,
-    /// `3:42 · 104 BPM`, or what is wrong with it.
+    /// `3:42`, or what is wrong with it.
     pub info: String,
+    /// `104 BPM`, in the tooltip.
+    pub hint: Option<String>,
     pub ticked: bool,
     pub readable: bool,
 }
@@ -40,9 +48,15 @@ pub struct PieceRow {
 pub struct ShotRow {
     pub shot: usize,
     pub name: String,
-    pub why: &'static str,
     pub ticked: bool,
     pub thumb: Option<TextureHandle>,
+}
+
+/// A line of the list of the photos left out.
+pub enum ListRow {
+    /// Why the photos below stay out, and how many they are.
+    Reason(String),
+    Shot(ShotRow),
 }
 
 pub struct View<'a> {
@@ -61,7 +75,15 @@ pub struct View<'a> {
     pub proposes: bool,
     pub left_out: usize,
     /// The list of the photos left out, while it is open.
-    pub shots: Option<Vec<ShotRow>>,
+    pub shots: Option<Vec<ListRow>>,
+    /// Up to three photos of the show, for the styles' little pictures.
+    pub samples: Vec<TextureHandle>,
+    pub search: &'a mut String,
+    /// The place of the preview in the show, both in seconds.
+    pub at: f64,
+    pub seconds: f64,
+    /// The preview plays with its music; `None`: there is none to hear.
+    pub hearing: Option<bool>,
     pub title: &'a mut String,
     /// Why it can't start.
     pub blocked: Option<&'static str>,
@@ -79,6 +101,12 @@ pub struct Output {
     pub add: bool,
     pub shot: Option<usize>,
     pub list: bool,
+    /// `Space`: with music, or silent again.
+    pub hear: bool,
+    /// The preview goes on from here, in seconds.
+    pub seek: Option<f64>,
+    /// The pieces in sight, by index.
+    pub seen: Vec<usize>,
     pub start: bool,
     pub close: bool,
 }
@@ -92,9 +120,10 @@ pub fn show(
 ) -> Output {
     let t = i18n::t();
     let typing = ctx.egui_wants_keyboard_input();
-    let (enter, escape, t_key, l_key, left, right) = ctx.input_mut(|i| {
+    let (enter, escape, t_key, l_key, space, left, right) = ctx.input_mut(|i| {
         let mut key = |key| !typing && i.consume_key(Modifiers::NONE, key);
         let (t_key, l_key) = (key(Key::T), key(Key::L));
+        let space = key(Key::Space);
         let (left, right) = (key(Key::ArrowLeft), key(Key::ArrowRight));
         (
             i.consume_key(Modifiers::NONE, Key::Enter),
@@ -102,6 +131,7 @@ pub fn show(
             !typing && i.consume_key(Modifiers::NONE, Key::Escape),
             t_key,
             l_key,
+            space,
             left,
             right,
         )
@@ -122,10 +152,11 @@ pub fn show(
         // In a small window the right column scrolls, and the buttons stay in sight.
         let below = 12.0 + theme::CONTROL + 3.0 * ui.spacing().item_spacing.y;
         let height = modal::list_height(ui, window, HEIGHT, below);
+        let roomy = height >= HEIGHT;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(vec2(left, height), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(left);
-                preview(ui, view, paint, &mut out);
+                preview(ui, view, paint, roomy, &mut out);
             });
             ui.add_space(16.0);
             let rest = ui.available_width();
@@ -134,14 +165,17 @@ pub fn show(
                 ui.set_min_height(height);
                 match &view.shots {
                     Some(shots) => shot_list(ui, shots, height, &mut out),
-                    None if height < HEIGHT => {
+                    None if !roomy => {
                         // Always seen: nothing else says that more follows.
                         ui.spacing_mut().scroll = ScrollStyle::solid();
                         ScrollArea::vertical()
                             .id_salt("show-choices")
                             .max_height(height)
                             .auto_shrink([false, false])
-                            .show(ui, |ui| choices(ui, view, &mut out));
+                            .show(ui, |ui| {
+                                choices(ui, view, &mut out);
+                                extras(ui, view, &mut out);
+                            });
                     }
                     None => choices(ui, view, &mut out),
                 }
@@ -171,6 +205,7 @@ pub fn show(
     });
     let mut out = modal.inner;
     out.start |= enter && view.blocked.is_none();
+    out.hear |= space && view.hearing.is_some();
     // `L`: the photos left out.
     out.list |= l_key && (listing || view.left_out > 0);
     // `Esc` and `T` leave the list of the photos first.
@@ -197,17 +232,34 @@ fn small(text: impl Into<String>) -> RichText {
         .color(tokens::MUTED)
 }
 
-fn preview(ui: &mut Ui, view: &View<'_>, paint: impl FnOnce(&Ui, Rect, Rect), out: &mut Output) {
+fn preview(
+    ui: &mut Ui,
+    view: &mut View<'_>,
+    paint: impl FnOnce(&Ui, Rect, Rect),
+    roomy: bool,
+    out: &mut Output,
+) {
     let t = i18n::t();
     let width = ui.available_width();
-    // What the strip and the two lines below take, with the room between them.
-    let rest = STRIP + 2.0 * theme::COMPACT + 20.0 + 3.0 * ui.spacing().item_spacing.y;
+    // What follows below the picture, with the room between the parts.
+    let rest = STRIP + BAR + theme::COMPACT + 16.0 + 4.0 * ui.spacing().item_spacing.y;
+    let rest = if roomy { rest + 70.0 } else { rest };
     let high = (width * 9.0 / 16.0).min((ui.max_rect().height() - rest).max(72.0));
     let (room, _) = ui.allocate_exact_size(vec2(width, high), Sense::hover());
     let picture = Rect::from_center_size(room.center(), vec2(high * 16.0 / 9.0, high));
     ui.add_space(8.0);
     let (strip, _) = ui.allocate_exact_size(vec2(width, STRIP), Sense::hover());
     paint(ui, picture, strip);
+    let pressed = ui.interact(strip, ui.scope_id().with("strip"), Sense::CLICK);
+    if let Some(at) = pressed.interact_pointer_pos().filter(|_| pressed.clicked()) {
+        let on = f64::from((at.x - strip.left()) / strip.width()) * STRIP_SECONDS;
+        if view.at + on < view.seconds {
+            out.seek = Some(view.at + on);
+        }
+    }
+    let (bar, _) = ui.allocate_exact_size(vec2(width, BAR), Sense::hover());
+    whole_bar(ui, bar, view, out);
+    hear_button(ui, picture, view, out);
     ui.add_space(8.0);
     let line = |ui: &mut Ui| {
         ui.add(Label::new(RichText::new(&view.line).color(tokens::TEXT)).truncate());
@@ -232,27 +284,181 @@ fn preview(ui: &mut Ui, view: &View<'_>, paint: impl FnOnce(&Ui, Rect, Rect), ou
             ui.with_layout(Layout::left_to_right(Align::Center), line);
         });
     });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.set_min_height(theme::COMPACT);
-        if let Some(note) = &view.note {
-            let room = ui.available_width() - if view.proposes { 110.0 } else { 0.0 };
-            ui.scope(|ui| {
-                ui.set_max_width(room.max(60.0));
-                ui.add(Label::new(small(note)).truncate())
-                    .on_hover_text(note);
-            });
-            if view.proposes {
-                out.add = ui
-                    .add(
-                        theme::secondary_button(t.show_add)
-                            .compact()
-                            .min_width(100.0),
-                    )
-                    .clicked();
+    if roomy {
+        extras(ui, view, out);
+    }
+}
+
+/// The whole show as a line, the preview's place on it: a click or drag goes there.
+fn whole_bar(ui: &Ui, room: Rect, view: &View<'_>, out: &mut Output) {
+    let track = Rect::from_center_size(room.center(), vec2(room.width(), 4.0));
+    let response = ui
+        .interact(room, ui.scope_id().with("whole"), Sense::click_and_drag())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let mut share = if view.seconds > 0.0 {
+        (view.at / view.seconds).clamp(0.0, 1.0) as f32
+    } else {
+        0.0
+    };
+    if let Some(at) = response.interact_pointer_pos()
+        && (response.clicked() || response.drag_delta() != Vec2::ZERO)
+        && view.seconds > 0.0
+    {
+        share = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        // Not quite the end: the preview would begin again.
+        out.seek = Some(f64::from(share) * view.seconds * 0.999);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(track, theme::radius::PILL, tokens::LINE);
+    let done = Rect::from_min_size(track.min, vec2(track.width() * share, track.height()));
+    painter.rect_filled(done, theme::radius::PILL, tokens::ACCENT);
+    painter.circle_filled(pos2(done.right(), track.center().y), 4.5, tokens::TEXT);
+}
+
+/// On the picture's lower left corner: the preview with its music, or silent again.
+fn hear_button(ui: &Ui, picture: Rect, view: &View<'_>, out: &mut Output) {
+    let t = i18n::t();
+    let on = view.hearing == Some(true);
+    let label = if on { t.show_hear_off } else { t.show_hear };
+    let color = if view.hearing.is_some() {
+        tokens::TEXT
+    } else {
+        tokens::MUTED
+    };
+    let painter = ui.painter();
+    let font = FontId::proportional(text::SMALL);
+    let galley = painter.layout_no_wrap(label.to_owned(), font, color);
+    let size = vec2(galley.size().x + 38.0, theme::COMPACT);
+    let corner = picture.left_bottom() + vec2(8.0, -8.0 - size.y);
+    let rect = Rect::from_min_size(corner, size);
+    let response = ui
+        .interact(rect, ui.scope_id().with("hear"), Sense::CLICK)
+        .on_hover_text(match view.hearing {
+            Some(_) => i18n::t().show_keys,
+            None => t.show_hear_none,
+        });
+    painter.rect_filled(rect, theme::radius::MD, tokens::PHOTO_VEIL);
+    let color = if response.hovered() && view.hearing.is_some() {
+        tokens::ACCENT_STRONG
+    } else {
+        color
+    };
+    let glyph = if on { icon::VOLUME_X } else { icon::PLAY };
+    icons::glyph(
+        painter,
+        rect.left_center() + vec2(15.0, 0.0),
+        glyph,
+        14.0,
+        color,
+    );
+    let place = rect.left_center() + vec2(28.0, -galley.size().y / 2.0);
+    painter.galley_with_override_text_color(place, galley, color);
+    out.hear = response.clicked() && view.hearing.is_some();
+}
+
+/// The styles as little pictures of what they do with the photos; words alone where there is
+/// no room for them.
+fn styles(ui: &mut Ui, view: &View<'_>) -> Option<usize> {
+    const GAP: f32 = 6.0;
+    const PICTURE: f32 = 34.0;
+    let count = view.styles.len().max(1) as f32;
+    let width = (ui.available_width() - GAP * (count - 1.0)) / count;
+    let font = FontId::proportional(text::SMALL);
+    let widest = view.styles.iter().map(|style| {
+        let text = style.label.clone();
+        let galley = ui
+            .painter()
+            .layout_no_wrap(text, font.clone(), tokens::TEXT);
+        galley.size().x
+    });
+    if widest.fold(0.0, f32::max) + 8.0 > width {
+        return row(ui, i18n::t().show_style, &view.styles);
+    }
+    ui.label(small(i18n::t().show_style));
+    let size = vec2(ui.available_width(), PICTURE + 28.0);
+    let (room, _) = ui.allocate_exact_size(size, Sense::hover());
+    let mut chosen = None;
+    for (i, style) in view.styles.iter().enumerate() {
+        let at = pos2(room.left() + (width + GAP) * i as f32, room.top());
+        let rect = Rect::from_min_size(at, vec2(width, room.height()));
+        let response = ui
+            .interact(rect, ui.scope_id().with(("style", i)), Sense::CLICK)
+            .on_hover_text(style.hint);
+        let painter = ui.painter();
+        let (fill, edge) = if style.on {
+            (tokens::ACCENT_SUBTLE, tokens::ACCENT)
+        } else if response.hovered() {
+            (tokens::SURFACE_PRESSED, tokens::LINE)
+        } else {
+            (tokens::SURFACE_MUTED, tokens::LINE)
+        };
+        let edge = Stroke::new(1.0, edge);
+        painter.rect(rect, theme::radius::MD, fill, edge, StrokeKind::Inside);
+        let picture = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(width - 8.0, PICTURE));
+        painter.rect_filled(picture, theme::radius::SM, tokens::BG);
+        style_picture(painter, picture, i, &view.samples);
+        let color = if style.on {
+            tokens::ACCENT_STRONG
+        } else {
+            tokens::TEXT
+        };
+        let at = pos2(rect.center().x, rect.bottom() - 12.0);
+        painter.text(at, Align2::CENTER_CENTER, &style.label, font.clone(), color);
+        if response.clicked() && !style.on {
+            chosen = Some(i);
+        }
+    }
+    ui.add_space(8.0);
+    chosen
+}
+
+/// Where a style puts photos, as shares of the picture: left, top, right, bottom, how solid.
+const LAYOUTS: [&[[f32; 5]]; 5] = [
+    // Still: one melts into the next.
+    &[[0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0, 0.5]],
+    // Clear: a clean cut.
+    &[[0.0, 0.0, 0.49, 1.0, 1.0], [0.51, 0.0, 1.0, 1.0, 1.0]],
+    // Glide: a band.
+    &[
+        [0.0, 0.0, 0.18, 1.0, 1.0],
+        [0.21, 0.0, 0.79, 1.0, 1.0],
+        [0.82, 0.0, 1.0, 1.0, 1.0],
+    ],
+    // Layers: a large one and two small ones.
+    &[
+        [0.03, 0.06, 0.62, 0.94, 1.0],
+        [0.65, 0.06, 0.97, 0.48, 1.0],
+        [0.65, 0.52, 0.97, 0.94, 1.0],
+    ],
+    // Pulse: quick, narrow, tight.
+    &[
+        [0.0, 0.0, 0.24, 1.0, 1.0],
+        [0.255, 0.0, 0.495, 1.0, 1.0],
+        [0.51, 0.0, 0.745, 1.0, 1.0],
+        [0.76, 0.0, 1.0, 1.0, 1.0],
+    ],
+];
+
+fn style_picture(painter: &Painter, room: Rect, style: usize, samples: &[TextureHandle]) {
+    let Some(layout) = LAYOUTS.get(style) else {
+        return;
+    };
+    for (i, [left, top, right, bottom, solid]) in layout.iter().enumerate() {
+        let corner = |x: f32, y: f32| room.min + vec2(room.width() * x, room.height() * y);
+        let rect = Rect::from_min_max(corner(*left, *top), corner(*right, *bottom));
+        match samples.get(i % samples.len().max(1)) {
+            Some(texture) => tinted(
+                painter,
+                rect,
+                texture,
+                Color32::WHITE.gamma_multiply(*solid),
+            ),
+            None => {
+                let grey = tokens::DISABLED.gamma_multiply(*solid * 0.6);
+                painter.rect_filled(rect, 0.0, grey);
             }
         }
-    });
+    }
 }
 
 /// A row of choices under its name; the one chosen, by index.
@@ -343,8 +549,17 @@ fn segments(ui: &mut Ui, salt: &str, choices: &[Choice]) -> Option<usize> {
 }
 
 /// A whole row that can be clicked: lit under the pointer. Its content follows on top.
-fn clickable(ui: &Ui, rect: Rect, id: impl eframe::egui::AsIdSalt, enabled: bool) -> bool {
-    let response = ui.interact(rect, ui.scope_id().with(id), Sense::CLICK);
+fn clickable(
+    ui: &Ui,
+    rect: Rect,
+    id: impl eframe::egui::AsIdSalt,
+    enabled: bool,
+    hint: Option<&str>,
+) -> bool {
+    let mut response = ui.interact(rect, ui.scope_id().with(id), Sense::CLICK);
+    if let Some(hint) = hint {
+        response = response.on_hover_text(hint);
+    }
     if enabled && response.contains_pointer() {
         ui.painter()
             .rect_filled(rect, theme::radius::MD, tokens::SURFACE_PRESSED);
@@ -376,16 +591,17 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
             });
         }
     });
-    let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), PIECES), Sense::hover());
+    let size = vec2(ui.available_width(), PIECES + theme::COMPACT + 8.0);
+    let (room, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter()
         .rect_filled(room, theme::radius::MD, tokens::SURFACE);
-    let mut inner = ui.new_child(
-        eframe::egui::UiBuilder::new()
-            .max_rect(room.shrink2(vec2(8.0, 4.0)))
-            .layout(Layout::top_down(Align::Min)),
-    );
+    let (list, note) = room
+        .shrink2(vec2(8.0, 4.0))
+        .split_top_bottom_at_y(room.top() + PIECES);
+    let part = |rect| UiBuilder::new().max_rect(rect);
+    let mut inner = ui.new_child(part(list).layout(Layout::top_down(Align::Min)));
     if view.pieces.is_empty() {
-        inner.add_space(16.0);
+        inner.add_space(24.0);
         inner.vertical_centered(|ui| {
             if view.folder.is_none() {
                 out.pick_folder = ui
@@ -398,21 +614,59 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
             ui.label(small(t.show_drop));
         });
     } else {
-        inner.spacing_mut().item_spacing.y = 0.0;
-        ScrollArea::vertical()
-            .id_salt("show-pieces")
-            .auto_shrink([false, false])
-            .show_rows(&mut inner, PIECE_ROW, view.pieces.len(), |ui, range| {
-                for i in range {
-                    if piece(ui, &view.pieces[i], i) {
-                        out.piece = Some(i);
-                    }
-                }
-            });
+        piece_list(&mut inner, view, out);
+    }
+    // Always its own room, so the list keeps its place when a proposal comes or goes.
+    let mut inner = ui.new_child(part(note).layout(Layout::right_to_left(Align::Center)));
+    if let Some(text) = &view.note {
+        let line = Stroke::new(1.0, tokens::LINE);
+        ui.painter().hline(note.x_range(), note.top(), line);
+        if view.proposes {
+            let add = theme::secondary_button(t.show_add).compact();
+            out.add = inner.add(add.min_width(100.0)).clicked();
+        }
+        inner.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add(Label::new(RichText::new(text).color(tokens::TEXT)).truncate())
+                .on_hover_text(text);
+        });
     }
     ui.add_space(8.0);
-    out.style = row(ui, t.show_style, &view.styles);
+    out.style = styles(ui, view);
     out.tempo = row(ui, t.show_tempo, &view.tempos);
+}
+
+/// The pieces, with a search field over a long list.
+fn piece_list(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
+    let mut shown: Vec<usize> = (0..view.pieces.len()).collect();
+    if view.pieces.len() >= SEARCH_FROM {
+        let size = vec2(ui.available_width(), theme::COMPACT);
+        theme::field_scope(ui, |ui| {
+            let field = TextEdit::singleline(view.search)
+                .hint_text(i18n::t().show_search)
+                .align(Align2::LEFT_CENTER);
+            ui.add_sized(size, field);
+        });
+        let wanted = view.search.trim().to_lowercase();
+        shown.retain(|i| view.pieces[*i].name.to_lowercase().contains(&wanted));
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .id_salt("show-pieces")
+        .auto_shrink([false, false])
+        .show_rows(ui, PIECE_ROW, shown.len(), |ui, range| {
+            for i in &shown[range] {
+                out.seen.push(*i);
+                if piece(ui, &view.pieces[*i], *i) {
+                    out.piece = Some(*i);
+                }
+            }
+        });
+}
+
+/// What is seldom changed: the title and the videos' sound.
+fn extras(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
+    let t = i18n::t();
+    ui.add_space(8.0);
     ui.horizontal_top(|ui| {
         let half = (ui.available_width() - 16.0) / 2.0;
         ui.vertical(|ui| {
@@ -437,7 +691,8 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
 fn piece(ui: &mut Ui, piece: &PieceRow, index: usize) -> bool {
     let size = vec2(ui.available_width(), PIECE_ROW);
     let row = Rect::from_min_size(ui.cursor().min, size);
-    let clicked = clickable(ui, row, ("piece", index), piece.readable);
+    let hint = piece.hint.as_deref();
+    let clicked = clickable(ui, row, ("piece", index), piece.readable, hint);
     let ticked = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), PIECE_ROW),
         Layout::right_to_left(Align::Center),
@@ -458,7 +713,7 @@ fn piece(ui: &mut Ui, piece: &PieceRow, index: usize) -> bool {
     clicked || ticked.inner
 }
 
-fn shot_list(ui: &mut Ui, shots: &[ShotRow], height: f32, out: &mut Output) {
+fn shot_list(ui: &mut Ui, shots: &[ListRow], height: f32, out: &mut Output) {
     let t = i18n::t();
     ui.label(small(t.show_left_hint));
     ui.add_space(4.0);
@@ -468,10 +723,22 @@ fn shot_list(ui: &mut Ui, shots: &[ShotRow], height: f32, out: &mut Output) {
         .max_height(height - 24.0)
         .auto_shrink([false, false])
         .show_rows(ui, SHOT_ROW, shots.len(), |ui, range| {
-            for shot in &shots[range] {
+            for row in &shots[range] {
+                let shot = match row {
+                    ListRow::Shot(shot) => shot,
+                    ListRow::Reason(why) => {
+                        let size = vec2(ui.available_width(), SHOT_ROW);
+                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                        let at = rect.left_bottom() - vec2(0.0, 6.0);
+                        let font = FontId::proportional(text::SMALL);
+                        ui.painter()
+                            .text(at, Align2::LEFT_BOTTOM, why, font, tokens::MUTED);
+                        continue;
+                    }
+                };
                 let size = vec2(ui.available_width(), SHOT_ROW);
                 let row = Rect::from_min_size(ui.cursor().min, size);
-                if clickable(ui, row, ("shot", shot.shot), true) {
+                if clickable(ui, row, ("shot", shot.shot), true, None) {
                     out.shot = Some(shot.shot);
                 }
                 ui.allocate_ui_with_layout(
@@ -486,11 +753,7 @@ fn shot_list(ui: &mut Ui, shots: &[ShotRow], height: f32, out: &mut Output) {
                         if let Some(thumb) = &shot.thumb {
                             cover(ui.painter(), rect, thumb);
                         }
-                        ui.vertical(|ui| {
-                            ui.add_space(2.0);
-                            ui.add(Label::new(&shot.name).truncate().selectable(false));
-                            ui.add(Label::new(small(shot.why)).truncate().selectable(false));
-                        });
+                        ui.add(Label::new(&shot.name).truncate().selectable(false));
                     },
                 );
             }
@@ -498,10 +761,14 @@ fn shot_list(ui: &mut Ui, shots: &[ShotRow], height: f32, out: &mut Output) {
 }
 
 /// `texture` filling `rect`, its middle in sight.
-pub fn cover(painter: &eframe::egui::Painter, rect: Rect, texture: &TextureHandle) {
+pub fn cover(painter: &Painter, rect: Rect, texture: &TextureHandle) {
+    tinted(painter, rect, texture, Color32::WHITE);
+}
+
+fn tinted(painter: &Painter, rect: Rect, texture: &TextureHandle, tint: Color32) {
     let size = texture.size_vec2();
     let scale = (rect.width() / size.x).max(rect.height() / size.y);
     let share = rect.size() / (size * scale);
     let uv = Rect::from_center_size(pos2(0.5, 0.5), share);
-    painter.image(texture.id(), rect, uv, eframe::egui::Color32::WHITE);
+    painter.image(texture.id(), rect, uv, tint);
 }

@@ -19,7 +19,7 @@ use crate::show::plan::{LeftOut, Plan, Shot, Tempo, Wish, plan};
 use crate::show::stage::{Source, Stage, best_part};
 use crate::show::{Style, stage};
 use crate::theme::{self, tokens};
-use crate::ui::show::{self as card, Choice, PieceRow, ShotRow};
+use crate::ui::show::{self as card, Choice, ListRow, PieceRow, ShotRow};
 use crate::ui::video_controls::{self, Controls, clock};
 use crate::view;
 
@@ -102,6 +102,21 @@ impl From {
     const ALL: [From; 3] = [From::Selection, From::Shown, From::Pinned];
 }
 
+/// Why a photo is in the list: left out, or (`None`) put in by hand.
+type Reason = Option<LeftOut>;
+
+/// The list's groups: first the photos worth putting in.
+const REASONS: [Reason; 8] = [
+    Some(LeftOut::NoRoom),
+    Some(LeftOut::Series),
+    Some(LeftOut::Blurry),
+    Some(LeftOut::Duplicate),
+    Some(LeftOut::Incomplete),
+    Some(LeftOut::Rejected),
+    Some(LeftOut::ByHand),
+    None,
+];
+
 /// What a thread finds out about a photo or video: upright, a video's length.
 struct Detail {
     portrait: bool,
@@ -130,9 +145,16 @@ pub(in crate::app) struct Card {
     /// The piece that would let more photos in; whether all fit then.
     proposal: Option<(PathBuf, f64, bool)>,
     stage: Stage,
-    /// When the preview began.
-    begun: f64,
-    list: bool,
+    /// The preview's place in the show.
+    at: f64,
+    /// The preview's music while it is heard, and the pieces it plays.
+    hearing: Option<(Vec<(PathBuf, f64)>, Music)>,
+    /// The photos left out while they are listed, with their reason when the list opened: a
+    /// row keeps its place when it is ticked.
+    list: Option<Vec<(usize, Reason)>>,
+    search: String,
+    /// The pieces in sight: they are listened to before the others.
+    seen: Vec<usize>,
     /// Start as soon as the music is known.
     start: bool,
 }
@@ -298,8 +320,11 @@ impl CernoApp {
             plan: Arc::default(),
             stale: true,
             proposal: None,
-            begun: now,
-            list: false,
+            at: 0.0,
+            hearing: None,
+            list: None,
+            search: String::new(),
+            seen: Vec::new(),
             start: false,
         }
     }
@@ -338,6 +363,8 @@ impl CernoApp {
                 .all(|(a, b)| a.path == b.path);
         if !same {
             card.stage = self.show_stage(ctx, sources.clone(), false);
+            // Its rows name photos by their place.
+            card.list = card.list.as_ref().map(|_| Vec::new());
         }
         card.details = self.look_at(ctx, &sources);
         (card.sources, card.shots, card.online) = (sources, shots, online);
@@ -494,6 +521,10 @@ impl CernoApp {
         {
             self.show.ticked.insert(first.clone());
         }
+        // Those ticked on top, in sight in a long list; they stay put while the card is open.
+        card.pieces
+            .sort_by_key(|path| !self.show.ticked.contains(path));
+        card.seen.clear();
         if !card.pieces.is_empty() {
             self.show.library.get_or_insert_with(|| Library::new(ctx));
         }
@@ -510,11 +541,14 @@ impl CernoApp {
             .iter()
             .cloned()
             .partition(|path| self.show.ticked.contains(path));
-        library.listen(
-            ticked
-                .into_iter()
-                .chain(others.into_iter().take(LISTEN_AHEAD)),
-        );
+        let seen = card.seen.iter().filter_map(|i| card.pieces.get(*i));
+        let seen: Vec<PathBuf> = seen
+            .filter(|path| !self.show.ticked.contains(*path))
+            .cloned()
+            .collect();
+        let others = others.into_iter().take(LISTEN_AHEAD);
+        let others: Vec<PathBuf> = others.filter(|path| !seen.contains(path)).collect();
+        library.listen(ticked.into_iter().chain(seen).chain(others));
     }
 
     fn keep_ticked(&self, card: &Card) {
@@ -590,17 +624,73 @@ impl CernoApp {
             });
         if card.start && !waiting && !card.plan.slots.is_empty() {
             card.start = false;
+            card.hearing = None;
             self.start_show(ctx, &card, &known);
             self.layer = Layer::Show(card);
             return;
         }
+        self.run_preview(ctx, &mut card, &known);
         let out = self.show_card_ui(ctx, window, &mut card, &known, waiting);
         let close = out.close;
+        if out.hear {
+            self.hear_preview(&mut card, &known);
+        }
         self.show_card_chose(ctx, &mut card, out);
         if close {
             self.show_closed();
         } else if !self.layer.is_open() {
             self.layer = Layer::Show(card);
+        }
+    }
+
+    /// The files the show plays, one after the other, with their lengths.
+    fn playlist(&self, card: &Card, known: &[Known]) -> Vec<(PathBuf, f64)> {
+        let ticked = ticked_pieces(&self.show.ticked, &card.pieces, known);
+        (0..card.plan.rounds.max(1))
+            .flat_map(|_| ticked.iter())
+            .map(|(path, piece)| ((*path).clone(), piece.seconds))
+            .collect()
+    }
+
+    /// The preview from the start with its music, or silent again.
+    fn hear_preview(&mut self, card: &mut Card, known: &[Known]) {
+        if card.hearing.take().is_some() {
+            return;
+        }
+        let files = self.playlist(card, known);
+        if files.is_empty() {
+            return;
+        }
+        match Music::new(files.clone(), self.videos.volume, Audio::Device) {
+            Ok(music) => {
+                music.play(true);
+                card.at = 0.0;
+                card.hearing = Some((files, music));
+            }
+            Err(err) => self.notice = Some(Notice::error(err)),
+        }
+    }
+
+    /// The preview's clock: a frame on, with the music where it is heard, and round again.
+    fn run_preview(&mut self, ctx: &egui::Context, card: &mut Card, known: &[Known]) {
+        // Other pieces: the music begins again with them.
+        if let Some((files, _)) = &card.hearing
+            && *files != self.playlist(card, known)
+        {
+            card.hearing = None;
+            self.hear_preview(card, known);
+        }
+        let dt = ctx.input(|i| f64::from(i.unstable_dt));
+        let music = card.hearing.as_ref().map(|(_, music)| music);
+        card.at = follow(card.at, dt, music);
+        if card.at >= card.plan.seconds {
+            card.at = 0.0;
+            if let Some(music) = music {
+                music.seek(0.0);
+            }
+        }
+        if let Some(music) = music {
+            music.set_volume(self.videos.volume * card.plan.sound(card.at, |_| false).0);
         }
     }
 
@@ -727,6 +817,18 @@ impl CernoApp {
             on,
             enabled,
         };
+        let shots = self.show_left_out(card);
+        // A photo each of different scenes, without a flaw: they stay the same for the card.
+        let mut scenes = HashSet::new();
+        let samples = card.shots.iter().zip(&card.sources);
+        let samples = samples
+            .filter(|(shot, _)| shot.flaw.is_none() && shot.video.is_none())
+            .filter(|(shot, _)| scenes.insert(shot.scene))
+            .take(4)
+            .filter_map(|(_, source)| self.thumbs.get_or_request(&source.path))
+            .collect();
+        let heard = !self.playlist(card, known).is_empty();
+        let at = card.at;
         let mut view = card::View {
             from: From::ALL
                 .iter()
@@ -767,15 +869,13 @@ impl CernoApp {
                 .zip(known)
                 .map(|(path, known)| PieceRow {
                     name: stem(path),
+                    hint: match known {
+                        Known::Ready(piece) => piece.bpm.map(|bpm| format!("{bpm:.0} BPM")),
+                        _ => None,
+                    },
                     info: match known {
                         Known::Waiting => "…".to_owned(),
-                        Known::Ready(piece) => {
-                            let length = clock(Duration::from_secs_f64(piece.seconds));
-                            match piece.bpm {
-                                Some(bpm) => format!("{length} · {bpm:.0} BPM"),
-                                None => length,
-                            }
-                        }
+                        Known::Ready(piece) => clock(Duration::from_secs_f64(piece.seconds)),
                         Known::Failed => t.show_unplayable.to_owned(),
                     },
                     ticked: self.show.ticked.contains(path),
@@ -786,15 +886,14 @@ impl CernoApp {
             note,
             proposes: card.proposal.is_some(),
             left_out: card.plan.left_out.len(),
-            shots: card.list.then(|| self.show_left_out(card)),
+            shots,
+            samples,
+            search: &mut card.search,
+            at,
+            seconds: card.plan.seconds,
+            hearing: heard.then_some(card.hearing.is_some()),
             title: &mut card.title,
             blocked: (card.plan.slots.is_empty() && !waiting).then_some(t.no_match),
-        };
-        let now = ctx.input(|i| i.time);
-        let at = if card.plan.seconds > 0.0 {
-            (now - card.begun).rem_euclid(card.plan.seconds)
-        } else {
-            0.0
         };
         let (plan, stage, sources) = (&card.plan, &card.stage, &card.sources);
         let (style, thumbs) = (self.show.style, &self.thumbs);
@@ -821,28 +920,42 @@ impl CernoApp {
         out
     }
 
-    /// The photos not in the show, and those put in by hand, in the show's order.
-    fn show_left_out(&self, card: &Card) -> Vec<ShotRow> {
+    /// The rows of the photos left out, while they are listed: in groups by the reason they had
+    /// when the list opened. Those that fall out while it is open join at its end.
+    fn show_left_out(&self, card: &mut Card) -> Option<Vec<ListRow>> {
         let t = i18n::t();
-        let out: HashMap<usize, LeftOut> = card.plan.left_out.iter().copied().collect();
-        (0..card.shots.len())
-            .filter_map(|shot| {
-                let ticked = card.shots[shot].by_hand == Some(true);
-                let why = match out.get(&shot) {
-                    Some(why) => t.show_reasons[*why as usize],
-                    None if ticked => t.show_put_in,
-                    None => return None,
-                };
-                let path = &card.sources[shot].path;
-                Some(ShotRow {
-                    shot,
+        let list = card.list.as_mut()?;
+        let listed: HashSet<usize> = list.iter().map(|(shot, _)| *shot).collect();
+        let put_in = (0..card.shots.len()).filter(|shot| card.shots[*shot].by_hand == Some(true));
+        let mut new: Vec<(usize, Reason)> = card
+            .plan
+            .left_out
+            .iter()
+            .map(|(shot, why)| (*shot, Some(*why)))
+            .chain(put_in.map(|shot| (shot, None)))
+            .filter(|(shot, _)| !listed.contains(shot))
+            .collect();
+        let group = |why: &Reason| REASONS.iter().position(|reason| reason == why);
+        new.sort_by_key(|(shot, why)| (group(why), *shot));
+        list.extend(new);
+        let mut rows = Vec::new();
+        for of_reason in list.chunk_by(|a, b| a.1 == b.1) {
+            let why = match of_reason[0].1 {
+                Some(why) => t.show_reasons[why as usize],
+                None => t.show_put_in,
+            };
+            rows.push(ListRow::Reason(format!("{why} · {}", of_reason.len())));
+            for (shot, _) in of_reason {
+                let path = &card.sources[*shot].path;
+                rows.push(ListRow::Shot(ShotRow {
+                    shot: *shot,
                     name: library::file_name_lossy(path),
-                    why,
-                    ticked,
+                    ticked: card.shots[*shot].by_hand == Some(true),
                     thumb: self.thumbs.get_or_request(path),
-                })
-            })
-            .collect()
+                }));
+            }
+        }
+        Some(rows)
     }
 
     fn show_card_chose(&mut self, ctx: &egui::Context, card: &mut Card, out: card::Output) {
@@ -851,6 +964,7 @@ impl CernoApp {
             other.title = std::mem::take(&mut card.title);
             other.pieces = std::mem::take(&mut card.pieces);
             other.dropped = std::mem::take(&mut card.dropped);
+            other.search = std::mem::take(&mut card.search);
             *card = other;
         }
         if let Some(style) = out.style.and_then(|i| Style::ALL.get(i)) {
@@ -886,7 +1000,23 @@ impl CernoApp {
             card.stale = true;
         }
         if out.list {
-            card.list = !card.list;
+            card.list = match card.list {
+                Some(_) => None,
+                None => Some(Vec::new()),
+            };
+        }
+        if let Some(to) = out.seek {
+            // The start of the picture there, so it is seen whole.
+            let slot = card.plan.at(to).and_then(|i| card.plan.slots.get(i));
+            card.at = slot.map_or(to, |slot| slot.start);
+            if let Some((_, music)) = &card.hearing {
+                music.seek(card.at);
+            }
+        }
+        // While the list of the photos covers the pieces none is in sight.
+        if !out.seen.is_empty() && card.seen != out.seen {
+            card.seen = out.seen;
+            self.listen(card);
         }
         if out.pick_folder {
             let mut dialog = rfd::FileDialog::new().set_title(i18n::t().show_folder_pick);
@@ -904,11 +1034,7 @@ impl CernoApp {
     }
 
     fn start_show(&mut self, ctx: &egui::Context, card: &Card, known: &[Known]) {
-        let ticked = ticked_pieces(&self.show.ticked, &card.pieces, known);
-        let files: Vec<(PathBuf, f64)> = (0..card.plan.rounds.max(1))
-            .flat_map(|_| ticked.iter())
-            .map(|(path, piece)| ((*path).clone(), piece.seconds))
-            .collect();
+        let files = self.playlist(card, known);
         let music = if files.is_empty() {
             None
         } else {
@@ -964,7 +1090,7 @@ impl CernoApp {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
         }
         if let Layer::Show(card) = &mut self.layer {
-            card.begun = ctx.input(|i| i.time);
+            card.at = 0.0;
         }
     }
 
@@ -1345,10 +1471,9 @@ fn paint_strip(
     at: f64,
     thumb: impl Fn(usize) -> Option<egui::TextureHandle>,
 ) {
-    const SECONDS: f64 = 32.0;
     let painter = ui.painter().with_clip_rect(room);
     let Some(now) = plan.at(at) else { return };
-    let scale = f64::from(room.width()) / SECONDS;
+    let scale = f64::from(room.width()) / card::STRIP_SECONDS;
     for slot in &plan.slots[now..] {
         let from = room.left() + ((slot.start - at) * scale) as f32;
         let to = room.left() + ((slot.end - at) * scale) as f32 - 2.0;
@@ -1493,7 +1618,9 @@ mod tests {
         let Layer::Show(mut open) = std::mem::take(&mut h.app.layer) else {
             panic!("no card");
         };
-        assert_eq!(h.app.show_left_out(&open).len(), 1);
+        open.list = Some(Vec::new());
+        let rows = |h: &Harness, open: &mut Card| h.app.show_left_out(open).map(|r| r.len());
+        assert_eq!(rows(&h, &mut open), Some(2), "the reason and the photo");
         let ctx = h.ctx.clone();
         let tick = card::Output {
             shot: Some(0),
@@ -1503,6 +1630,23 @@ mod tests {
         h.app.layer = Layer::Show(open);
         h.settle();
         assert_eq!(card(&h).plan.photos(), 4);
+        // Ticked, it keeps its row and its group.
+        let listed = card(&h).list.clone();
+        assert_eq!(listed, Some(vec![(0, Some(LeftOut::Rejected))]));
+        h.press(Key::L, Modifiers::NONE);
+        assert_eq!(card(&h).list, None);
+        // A click on the line of the whole show goes there.
+        let to = card(&h).plan.slots[2].start;
+        let Layer::Show(mut open) = std::mem::take(&mut h.app.layer) else {
+            panic!("no card");
+        };
+        let seek = card::Output {
+            seek: Some(to + 0.1),
+            ..Default::default()
+        };
+        h.app.show_card_chose(&ctx, &mut open, seek);
+        assert_eq!(open.at, to);
+        h.app.layer = Layer::Show(open);
         h.press(Key::Escape, Modifiers::NONE);
 
         h.press(Key::A, Modifiers::COMMAND);
