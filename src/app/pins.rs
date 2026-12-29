@@ -105,7 +105,7 @@ impl CernoApp {
         self.sync_library();
     }
 
-    /// *Visible photos ▸ Pinned photos of every folder*: on, the collection opens; off again,
+    /// *Pinned ▸ Show collection*: on, the collection opens; off again,
     /// the folder it was opened from comes back, at the photo shown then.
     pub(super) fn open_pins(&mut self, ctx: &egui::Context) {
         if self.folder.collection {
@@ -200,7 +200,7 @@ impl CernoApp {
         self.pins = load(&self.db);
     }
 
-    /// *Visible photos ▸ Unpin all (n)* or `Ctrl+Shift+V`: asks first.
+    /// *Pinned ▸ Unpin all* or `Ctrl+Shift+V`: asks first.
     pub(super) fn ask_clear_pins(&mut self) {
         // `Ctrl+Shift+V` with nothing pinned: the menu row would be greyed out with this reason.
         if self.pins.is_empty() {

@@ -257,9 +257,9 @@ pub struct Texts {
     pub pins_cleared: &'static str,
     pub pin_fact: &'static str,
     pub cmd_pin: &'static str,
-    pub cmd_clear_pins: fn(usize) -> String,
-    /// *Visible photos ▸ Pinned photos of every folder (n)*: the collection (CER-74).
-    pub cmd_open_pins: fn(usize) -> String,
+    pub cmd_clear_pins: &'static str,
+    /// *Pinned ▸ Show collection*: the collection (CER-74).
+    pub cmd_open_pins: &'static str,
     /// The collection's name: window title and where a folder's name would be.
     pub pins_title: &'static str,
     pub pins_hint: &'static str,
@@ -305,8 +305,8 @@ pub struct Texts {
     pub camera_time_title: &'static str,
     /// Menu bar › This photo: the rename card (`F2`).
     pub cmd_rename: &'static str,
-    /// Menu bar › Visible photos: the rename card for every photo shown (`Shift+F2`).
-    pub cmd_rename_all: fn(usize) -> String,
+    /// Menu bar › Photos shown: the rename card for every photo shown (`Shift+F2`).
+    pub cmd_rename_all: &'static str,
     pub rename_title: &'static str,
     pub rename_all_title: fn(usize) -> String,
     /// The rename patterns in `rename::Pattern::ALL`'s order.
@@ -439,10 +439,10 @@ pub struct Texts {
     pub filter_unrated: &'static str,
     pub filter_rejected: &'static str,
     pub selection_delete: &'static str,
-    /// The action menu's rows, with the number of photos the filter shows.
-    pub bulk_copy: fn(usize) -> String,
-    pub bulk_move: fn(usize) -> String,
-    pub bulk_delete: fn(usize) -> String,
+    /// The menu's rows on many photos; how many is in the group's title.
+    pub bulk_copy: &'static str,
+    pub bulk_move: &'static str,
+    pub bulk_delete: &'static str,
     /// Tooltip of the delete row: what goes, and where.
     pub bulk_delete_hint: &'static str,
     /// The selection's filter box and its mark on a cell (CER-89).
@@ -461,11 +461,6 @@ pub struct Texts {
     pub selection_deleted: &'static str,
     /// The info bar's selection count: a click lets every photo go.
     pub selection_clear_tooltip: &'static str,
-    /// *Visible photos*' copy row while photos are selected.
-    pub sel_copy: &'static str,
-    pub sel_move: &'static str,
-    pub sel_delete: &'static str,
-    pub sel_rename: &'static str,
     /// The rows on many while photos are selected.
     pub sel_bulk_hint: &'static str,
     pub cmd_select_all: &'static str,
@@ -477,7 +472,7 @@ pub struct Texts {
     pub selection_pinned: fn(usize) -> String,
     pub delete_rejected_hint: &'static str,
     /// The action menu's row for the deleted photos the filter shows.
-    pub bulk_restore: fn(usize) -> String,
+    pub bulk_restore: &'static str,
     pub bulk_restore_hint: &'static str,
     /// The filter bar's count while a filter is on: shown of all.
     pub photos_shown: fn(usize, usize) -> String,
@@ -610,7 +605,7 @@ pub struct Texts {
     /// Tooltip of the eye next to Sharpness and Exposure in the details panel.
     pub overlay_show_on_photo: &'static str,
     pub cmd_reject: &'static str,
-    pub cmd_delete_rejected: fn(usize) -> String,
+    pub cmd_delete_rejected: &'static str,
     pub cmd_auto_advance: &'static str,
     /// The gamepad (CER-93): *Settings*' switch, why it is greyed out, the first one's hint.
     pub cmd_pad_advance: &'static str,
@@ -646,6 +641,16 @@ pub struct Texts {
     pub menu_models: &'static str,
     /// Menu group: sorting and filtering, and what acts on every photo the filter shows.
     pub menu_visible: &'static str,
+    /// The same group while photos are selected (CER-89).
+    pub menu_selection: &'static str,
+    /// What acts on every photo of the folder, shown or not.
+    pub menu_folder: &'static str,
+    /// What acts on the pins of every folder.
+    pub menu_pins: &'static str,
+    /// The filters with a card of their own.
+    pub menu_filter: &'static str,
+    /// Behind the selection's count: selected photos the filter hides.
+    pub menu_hidden: fn(usize) -> String,
     /// Menu group: auto advance, subfolders, language, models.
     pub menu_settings: &'static str,
     /// Colour label submenu: remove the colour.
@@ -866,8 +871,6 @@ pub struct Texts {
     pub folders_up: &'static str,
     /// The grid's folder bar: subfolders that don't fit (opens the folder tab).
     pub folders_more: fn(usize) -> String,
-    /// The menu's row that shows the folder tab (`F9`).
-    pub cmd_folders: &'static str,
     pub section_comment: &'static str,
     pub section_keywords: &'static str,
     /// Placeholder of the empty comment field.
@@ -991,12 +994,15 @@ pub struct Texts {
     /// The help's gamepad page: its drawing's labels and what is said below it.
     pub help_tab_pad: &'static str,
     pub pad_intro: &'static str,
-    pub pad_browse: &'static str,
-    pub pad_rows: &'static str,
-    pub pad_zoom: &'static str,
-    pub pad_undo: &'static str,
-    pub pad_back: &'static str,
-    pub pad_delete: &'static str,
+    /// Every button's name, what it does and a detail – in the order of `ui::gamepad`'s places:
+    /// LT, LB, the left stick, the D-pad, Back; RT, RB, Y, B, A, X, the right stick, Start.
+    pub pad_labels: [[&'static str; 3]; 13],
+    /// The quick menu's last row: the help's gamepad page.
+    pub pad_buttons: &'static str,
+    /// Under the quick menu, behind the button's name: A.
+    pub pad_choose: &'static str,
+    /// Under the quick menu, behind the button's name: B.
+    pub pad_close: &'static str,
     pub pad_notes: [&'static str; 3],
     pub about_intro: &'static str,
     pub about_version: &'static str,
@@ -1143,7 +1149,6 @@ mod tests {
                 (t.small_preview_tooltip)(1616).contains("1616 px"),
                 "{name}"
             );
-            assert!((t.bulk_restore)(12).contains("12"), "{name}");
             assert!((t.keywords_unread)(12).contains("12"), "{name}");
             assert!(
                 (t.keywords_chip)("Bodensee +2").contains("Bodensee +2"),
@@ -1186,10 +1191,7 @@ mod tests {
             );
             assert!((t.digital_zoom)(2.0).contains('2'), "{name}");
             assert!((t.button_language)(name).contains(name), "{name}");
-            assert!((t.cmd_delete_rejected)(7).contains('7'), "{name}");
-            for count in [t.bulk_copy, t.bulk_move, t.bulk_delete, t.photos_count] {
-                assert!(count(12).contains("12"), "{name}");
-            }
+            assert!((t.photos_count)(12).contains("12"), "{name}");
             assert!((t.photos_shown)(12, 340).contains("12"), "{name}");
             assert!((t.top_photos)(50).contains("50"), "{name}");
             assert!((t.photos_shown)(12, 340).contains("340"), "{name}");

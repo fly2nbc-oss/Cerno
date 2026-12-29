@@ -1,6 +1,6 @@
 //! Camera clocks set right: the offsets of the open folder (`Db::camera_offsets`, added to
 //! the capture time in `facts`), *Details ▸ Edit ▸ Match right camera to left* in compare mode and
-//! the card *Visible photos ▸ Camera time …*. Only the index changes, never a file.
+//! the card *Whole folder ▸ Camera time …*. Only the index changes, never a file.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -158,7 +158,7 @@ impl CernoApp {
         true
     }
 
-    /// *Visible photos ▸ Camera time …*: every camera of the folder whose photos have a
+    /// *Whole folder ▸ Camera time …*: every camera of the folder whose photos have a
     /// capture time, the most photos first, with its offset.
     pub(super) fn open_camera_time(&mut self) {
         if self.folder.collection {

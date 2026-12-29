@@ -218,15 +218,16 @@ pub fn bottom_slot(area: Rect, slot: usize) -> Pos2 {
 }
 
 /// Countdown for pending deletions. The bar runs out, Esc brings everything back.
-pub fn delete_countdown(ui: &Ui, centre: Pos2, count: usize, left: f32) {
+/// `scale`: larger while the gamepad is in use, for reading from the sofa.
+pub fn delete_countdown(ui: &Ui, centre: Pos2, count: usize, left: f32, scale: f32) {
     let text = (i18n::t().deleting)(count);
-    bar_pill(ui, centre, text, left, tokens::STATUS_WARN);
+    bar_pill(ui, centre, text, left, tokens::STATUS_WARN, scale);
 }
 
 /// How far a copy or move is: what it does as text, the share done as a bar in the accent
 /// (the accent marks progress).
 pub fn transfer_progress(ui: &Ui, centre: Pos2, text: String, done: f32) {
-    bar_pill(ui, centre, text, done, tokens::ACCENT);
+    bar_pill(ui, centre, text, done, tokens::ACCENT, 1.0);
 }
 
 /// Where the first thing stacked at the top of the photo area stands below its top edge.
@@ -299,20 +300,26 @@ pub fn filter_mode(ui: &Ui, area: Rect, caption: &str, keys: &str) {
     );
 }
 
-fn bar_pill(ui: &Ui, centre: Pos2, text: String, share: f32, colour: Color32) {
+fn bar_pill(ui: &Ui, centre: Pos2, text: String, share: f32, colour: Color32, k: f32) {
     let painter = ui.painter();
-    let galley = painter.layout_no_wrap(text, FontId::proportional(text::BODY), tokens::TEXT);
-    let width = (galley.size().x + 32.0).max(300.0);
-    let pill = Rect::from_center_size(centre, vec2(width, 48.0));
+    let font = FontId::proportional(text::BODY * k);
+    let galley = painter.layout_no_wrap(text, font, tokens::TEXT);
+    let width = (galley.size().x + 32.0 * k).max(300.0 * k);
+    // A larger one grows upwards.
+    let centre = centre - vec2(0.0, 24.0 * (k - 1.0));
+    let pill = Rect::from_center_size(centre, vec2(width, 48.0 * k));
     theme::paint_raised(painter, pill, radius::LG, tokens::SURFACE_RAISED, colour);
     painter.galley(
-        pos2(pill.center().x - galley.size().x / 2.0, pill.top() + 9.0),
+        pos2(
+            pill.center().x - galley.size().x / 2.0,
+            pill.top() + 9.0 * k,
+        ),
         galley,
         tokens::TEXT,
     );
     let track = Rect::from_min_size(
-        pos2(pill.left() + 16.0, pill.bottom() - 14.0),
-        vec2(pill.width() - 32.0, 4.0),
+        pos2(pill.left() + 16.0 * k, pill.bottom() - 14.0 * k),
+        vec2(pill.width() - 32.0 * k, 4.0 * k),
     );
     painter.rect_filled(track, radius::PILL, tokens::LINE);
     painter.rect_filled(
@@ -326,42 +333,54 @@ fn bar_pill(ui: &Ui, centre: Pos2, text: String, share: f32, colour: Color32) {
 }
 
 /// A notice's text laid out for the photo area `rect`, and where its card stands: centred,
-/// its top at `top` ([`stack_top`]).
-fn notice_layout(painter: &Painter, rect: Rect, top: f32, text: &str) -> (Arc<Galley>, Rect) {
+/// its top at `top` ([`stack_top`]); `scale` as in [`delete_countdown`].
+fn notice_layout(
+    painter: &Painter,
+    rect: Rect,
+    top: f32,
+    text: &str,
+    scale: f32,
+) -> (Arc<Galley>, Rect) {
     let galley = painter.layout(
         text.to_owned(),
-        FontId::proportional(text::BODY),
+        FontId::proportional(text::BODY * scale),
         tokens::TEXT,
         (rect.width() - 64.0).max(120.0),
     );
-    let size = galley.size() + vec2(24.0, 14.0);
+    let size = galley.size() + vec2(24.0, 14.0) * scale;
     let pill = Rect::from_min_size(pos2(rect.center().x - size.x / 2.0, top), size);
     (galley, pill)
 }
 
 /// Where [`notices`] puts a notice of `text` over `rect`, its top at `top` – the grid's
 /// floating date goes below it.
-pub fn notice_rect(painter: &Painter, rect: Rect, top: f32, text: &str) -> Rect {
-    notice_layout(painter, rect, top, text).1
+pub fn notice_rect(painter: &Painter, rect: Rect, top: f32, text: &str, scale: f32) -> Rect {
+    notice_layout(painter, rect, top, text, scale).1
 }
 
 /// A message at the top of the photo area, its top at `top` (below the filter mode's pill
 /// while it shows): `(text, is_error, opacity)`. Returns whether it was clicked (which
 /// dismisses it).
-pub fn notices(ui: &Ui, rect: Rect, top: f32, message: Option<(&str, bool, f32)>) -> bool {
+pub fn notices(
+    ui: &Ui,
+    rect: Rect,
+    top: f32,
+    message: Option<(&str, bool, f32)>,
+    scale: f32,
+) -> bool {
     let Some((text, is_error, opacity)) = message else {
         return false;
     };
     let mut painter = ui.painter().clone();
     painter.set_opacity(opacity);
-    let (galley, pill) = notice_layout(&painter, rect, top, text);
+    let (galley, pill) = notice_layout(&painter, rect, top, text, scale);
     let (fill, border) = if is_error {
         (tokens::STATUS_ERROR_BG, tokens::STATUS_ERROR)
     } else {
         (tokens::SURFACE_RAISED, tokens::LINE)
     };
     theme::paint_raised(&painter, pill, radius::MD, fill, border);
-    painter.galley(pill.min + vec2(12.0, 7.0), galley, tokens::TEXT);
+    painter.galley(pill.min + vec2(12.0, 7.0) * scale, galley, tokens::TEXT);
     ui.interact(pill, ui.scope_id().with("notice"), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand)
         .clicked()

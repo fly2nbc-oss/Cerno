@@ -660,6 +660,10 @@ impl CernoApp {
         if keys.language {
             self.switch_language(ctx);
         }
+        if self.layer.is_pad_menu() {
+            self.pad_menu_keys(ctx, frames);
+            return;
+        }
         // An open list reads its own arrows, Enter, letters and Esc (`palette`).
         if self.layer.is_list() {
             return;

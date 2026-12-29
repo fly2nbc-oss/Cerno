@@ -22,6 +22,7 @@ pub mod models;
 pub mod name_list;
 pub mod navigator;
 pub mod overlays;
+pub mod pad_menu;
 pub mod palette;
 pub mod rename;
 pub mod scenes;

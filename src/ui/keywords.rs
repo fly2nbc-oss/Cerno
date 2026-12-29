@@ -1,11 +1,11 @@
-//! The keyword filter's card (*Visible photos ▸ By keyword …*, CER-68): the folder's keywords
+//! The keyword filter's card (*Filter ▸ By keyword …*, CER-68): the folder's keywords
 //! with how many photos have each, the most used first, and a row for the photos without any.
 //! A field narrows the list while typing; `↑`/`↓` move, `Enter` ticks the row, `Ctrl+Enter`
 //! applies, `Esc` cancels – the keys are taken before the field sees them. A click ticks too.
 //! What is ticked is `keywords::Pick`; the vocabulary is `keywords`.
 
 use eframe::egui::{
-    Align, Context, FontId, Id, Key, Layout, Modifiers, Rect, RichText, ScrollArea, TextEdit, vec2,
+    Align2, Context, FontId, Id, Key, Modifiers, Rect, RichText, ScrollArea, TextEdit, vec2,
 };
 
 use crate::i18n;
@@ -122,9 +122,10 @@ pub fn show(ctx: &Context, window: Rect, card: &mut Card) -> Output {
         ui.add_space(12.0);
         let before = card.query.clone();
         let field = theme::field_scope(ui, |ui| {
-            ui.add(
+            ui.add_sized(
+                vec2(ui.available_width(), theme::CONTROL),
                 TextEdit::singleline(&mut card.query)
-                    .desired_width(f32::INFINITY)
+                    .align(Align2::LEFT_CENTER)
                     .hint_text(t.keywords_search_hint),
             )
         });
@@ -150,7 +151,7 @@ pub fn show(ctx: &Context, window: Rect, card: &mut Card) -> Output {
         let width = ui.available_width();
         let mut clicked = None;
         ScrollArea::vertical()
-            .max_height(LIST_HEIGHT)
+            .max_height(modal::list_height(ui, window, LIST_HEIGHT, 84.0))
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 for (at, &row) in rows.iter().enumerate() {
@@ -200,7 +201,7 @@ pub fn show(ctx: &Context, window: Rect, card: &mut Card) -> Output {
             );
         }
         ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        modal::buttons(ui, |ui| {
             let apply = ui
                 .add_enabled(card.can_apply(), theme::primary_button(t.name_list_apply))
                 .on_hover_text(i18n::with_ctrl("Enter"));

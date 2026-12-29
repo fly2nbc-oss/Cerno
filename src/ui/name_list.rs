@@ -3,7 +3,7 @@
 //! Cancel (`Esc`). The matching itself is `name_list`.
 
 use eframe::egui::{
-    Align, Context, FontId, Id, Key, Layout, Modifiers, Rect, RichText, TextEdit, vec2,
+    Context, FontId, Id, Key, Modifiers, Rect, RichText, ScrollArea, TextEdit, TextStyle, vec2,
 };
 
 use crate::i18n;
@@ -27,6 +27,9 @@ pub struct Output {
 /// How many missing or ambiguous names are spelled out before "…".
 const LISTED: usize = 12;
 
+/// The most the field takes: about twelve lines.
+const FIELD_HEIGHT: f32 = 200.0;
+
 pub fn show(ctx: &Context, window: Rect, text: &mut String, preview: &Preview<'_>) -> Output {
     let t = i18n::t();
     // Taken before the field sees them: Enter alone is a line break there.
@@ -48,14 +51,25 @@ pub fn show(ctx: &Context, window: Rect, text: &mut String, preview: &Preview<'_
         ui.add_space(8.0);
         ui.label(RichText::new(i18n::keep_together(t.name_list_intro)).color(tokens::MUTED));
         ui.add_space(12.0);
-        let field = theme::field_scope(ui, |ui| {
-            ui.add(
-                TextEdit::multiline(text)
-                    .desired_rows(8)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(t.name_list_hint),
-            )
-        });
+        // A long list scrolls in its field; the buttons stay on the card.
+        let height = modal::list_height(ui, window, FIELD_HEIGHT, 124.0);
+        let line = ui.text_style_height(&TextStyle::Body);
+        // As many lines as fit, so an empty field shows its whole frame.
+        let lines = ((height - 8.0) / line).clamp(2.0, 8.0) as usize;
+        let field = ScrollArea::vertical()
+            .max_height(height)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                theme::field_scope(ui, |ui| {
+                    ui.add(
+                        TextEdit::multiline(text)
+                            .desired_rows(lines)
+                            .desired_width(f32::INFINITY)
+                            .hint_text(t.name_list_hint),
+                    )
+                })
+            })
+            .inner;
         // The cursor goes into the field when the card opens.
         let focused_id = Id::unique("name-list-focused");
         if !ui.data(|d| d.get_temp::<bool>(focused_id).unwrap_or(false)) {
@@ -87,7 +101,7 @@ pub fn show(ctx: &Context, window: Rect, text: &mut String, preview: &Preview<'_
             );
         }
         ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        modal::buttons(ui, |ui| {
             let apply = ui
                 .add_enabled(preview.found > 0, theme::primary_button(t.name_list_apply))
                 .on_hover_text(i18n::with_ctrl("Enter"));

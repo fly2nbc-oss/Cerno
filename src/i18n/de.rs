@@ -37,8 +37,8 @@ pub static TEXTS: Texts = Texts {
     pins_cleared: "Alle Vormerkungen aufgehoben",
     pin_fact: "Vorgemerkt",
     cmd_pin: "Vormerken",
-    cmd_clear_pins: |n| format!("Vormerkungen aufheben ({n})"),
-    cmd_open_pins: |n| format!("Vorgemerkte Fotos aller Ordner ({n})"),
+    cmd_clear_pins: "Alle aufheben",
+    cmd_open_pins: "Sammlung zeigen",
     pins_title: "Vorgemerkte Fotos",
     pins_hint: "Vorgemerkte Fotos aller Ordner – wenn du einen Ordner öffnest, endet die Sammlung",
     pins_folder_only: "Geht nur in einem Ordner, nicht in den vorgemerkten Fotos",
@@ -90,13 +90,7 @@ pub static TEXTS: Texts = Texts {
     menu_camera_time: "Kamerazeit angleichen …",
     camera_time_title: "Kamerazeit angleichen",
     cmd_rename: "Umbenennen …",
-    cmd_rename_all: |n| {
-        if n == 1 {
-            "Umbenennen (1 Foto) …".to_owned()
-        } else {
-            format!("Umbenennen ({n} Fotos) …")
-        }
-    },
+    cmd_rename_all: "Umbenennen …",
     rename_title: "Umbenennen",
     rename_all_title: |n| {
         if n == 1 {
@@ -150,7 +144,7 @@ pub static TEXTS: Texts = Texts {
     camera_time_tooltip: |taken, offset| format!("Kamerazeit {taken} – angeglichen um {offset}"),
     cmd_pairs: "RAW+JPG als ein Foto",
     pairs_hint: "Ein RAW und ein JPG gleichen Namens erscheinen als ein Foto – gezeigt wird das JPG. Sterne, Farbe und Beschreibung gehen in beide Dateien, Kopieren, Verschieben und Löschen nehmen beide mit; Bearbeitungen ändern nur das JPG.",
-    cmd_update_check: "Nach Updates suchen",
+    cmd_update_check: "Täglich nach Updates suchen",
     update_check_hint: "Einmal am Tag eine Anfrage an GitHub – nichts über dich oder deine Fotos",
     update_available: |v| format!("Cerno {v} ist verfügbar – Hilfe › Über Cerno"),
     cmd_update_download: |v| format!("Cerno {v} herunterladen …"),
@@ -231,19 +225,9 @@ pub static TEXTS: Texts = Texts {
 
     filter_rejected: "Abgelehnte",
     selection_delete: "Löschen",
-    bulk_copy: |n| {
-        format!(
-            "Kopieren nach … ({n} {})",
-            if n == 1 { "Foto" } else { "Fotos" }
-        )
-    },
-    bulk_move: |n| {
-        format!(
-            "Verschieben nach … ({n} {})",
-            if n == 1 { "Foto" } else { "Fotos" }
-        )
-    },
-    bulk_delete: |n| format!("Löschen ({n} {})", if n == 1 { "Foto" } else { "Fotos" }),
+    bulk_copy: "Kopieren nach …",
+    bulk_move: "Verschieben nach …",
+    bulk_delete: "Löschen",
     bulk_delete_hint: "Alle Fotos, die der Filter gerade zeigt. Sie kommen nach 5 Sekunden in den versteckten Ordner .originals neben den Fotos – nichts wird endgültig gelöscht, Esc holt sie zurück.",
     filter_selected: "Ausgewählt",
     selection_hint: "Strg+Klick wählt ein Foto aus oder ab, Umschalt+Klick einen Bereich, ein mit der Maus aufgezogener Rahmen im Raster oder in den Szenen alle Fotos darin, S das aktuelle Foto, Strg+A alle gezeigten. Solange Fotos ausgewählt sind, nehmen Kopieren, Verschieben, Löschen (auch Entf) und Umbenennen aller gezeigten nur sie; F2 benennt weiter das Foto auf dem Schirm um. Die Auswahl gilt, bis ein anderer Ordner geöffnet wird; sie wird nirgends gespeichert.",
@@ -253,14 +237,10 @@ pub static TEXTS: Texts = Texts {
     selection_cleared: "Auswahl aufgehoben",
     selection_deleted: "Ein gelöschtes Foto lässt sich nicht auswählen",
     selection_clear_tooltip: "Klick oder Esc hebt die Auswahl auf",
-    sel_copy: "Auswahl kopieren nach …",
-    sel_move: "Auswahl verschieben nach …",
-    sel_delete: "Auswahl löschen",
-    sel_rename: "Auswahl umbenennen …",
     sel_bulk_hint: "Die ausgewählten Fotos, die der Filter zeigt. Ausgewählte, die er ausblendet, bleiben unberührt. Ohne Auswahl nimmt die Zeile alle gezeigten Fotos.",
     cmd_select_all: "Alle gezeigten auswählen",
     cmd_clear_selection: "Auswahl aufheben",
-    cmd_pin_selection: "Auswahl vormerken",
+    cmd_pin_selection: "Vormerken",
     selected_count: |n, hidden| {
         if hidden == 0 {
             format!("{n} ausgewählt")
@@ -276,16 +256,11 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_rejected_hint: "Alle abgelehnten Fotos des Ordners, auch die, die der Filter gerade ausblendet. Sie kommen nach 5 Sekunden in den versteckten Ordner .originals – nichts wird endgültig gelöscht.",
-    bulk_restore: |n| {
-        format!(
-            "Zurücklegen ({n} {})",
-            if n == 1 { "Foto" } else { "Fotos" }
-        )
-    },
+    bulk_restore: "Gelöschte zurücklegen",
     bulk_restore_hint: "Alle gelöschten Fotos, die der Filter gerade zeigt, kommen zurück in ihren Ordner. Ist ein Name dort vergeben, bekommt das Foto eine Nummer – nichts wird überschrieben.",
     photos_shown: |shown, total| format!("{shown} von {total} Fotos"),
     photos_count: |n| format!("{n} {}", if n == 1 { "Foto" } else { "Fotos" }),
-    photos_badge_tooltip: "So viele Fotos zeigt der Filter gerade – auf genau diese wirkt „Sichtbare Fotos“ in der Menüleiste.",
+    photos_badge_tooltip: "So viele Fotos zeigt der Filter gerade – auf genau diese wirkt „Gezeigte Fotos“ in der Menüleiste.",
     filtered_position: |pos, shown, total| format!("{pos} / {shown} von {total}"),
     filtered_hint: |key| {
         format!(
@@ -382,30 +357,25 @@ pub static TEXTS: Texts = Texts {
     cmd_fullscreen: "Vollbild",
     cmd_compare: "Vergleichen",
     cmd_quad: "Viereransicht",
-    cmd_zoom: "Ganzes Foto ↔ 100 %",
-    cmd_split: "Ganz und 100 %",
-    menu_overlay: "Overlay",
+    cmd_zoom: "100 %-Ansicht",
+    cmd_split: "Geteilt: ganz und 100 %",
+    menu_overlay: "Prüfen",
     overlay_off: "Aus",
     overlay_sharpness: "Scharfe Kanten",
     overlay_exposure: "Über- und Unterbelichtung",
-    overlay_fact_sharpness: "Overlay: Schärfe",
-    overlay_fact_exposure: "Overlay: Belichtung",
+    overlay_fact_sharpness: "Prüfen: Schärfe",
+    overlay_fact_exposure: "Prüfen: Belichtung",
     overlay_hint_sharpness: "Schärfe: Lila markiert die schärfsten Kanten des Fotos",
     overlay_hint_exposure: "Belichtung: Rot = ausgebrannte Lichter, Blau = verlorene Tiefen",
-    overlay_hint_off: "Overlay aus",
+    overlay_hint_off: "Prüfen aus",
     overlay_show_on_photo: "Auf dem Foto zeigen (O)",
     cmd_reject: "Ablehnen",
-    cmd_delete_rejected: |n| {
-        format!(
-            "Abgelehnte löschen ({n} {})",
-            if n == 1 { "Foto" } else { "Fotos" }
-        )
-    },
-    cmd_auto_advance: "Automatisch weiter",
-    cmd_pad_advance: "Gamepad: nach Markierung weiter",
+    cmd_delete_rejected: "Abgelehnte löschen",
+    cmd_auto_advance: "Nach dem Markieren weiter",
+    cmd_pad_advance: "Gamepad: nach dem Markieren weiter",
     pad_advance_hint: "Sterne und Ablehnen auf dem Gamepad gehen zum nächsten Foto, wie Umschalt mit der Taste",
     pad_none: "Kein Gamepad verbunden",
-    pad_found: "Gamepad erkannt: Steuerkreuz blättert, Y / △ gibt 5 Sterne, B / ○ lehnt ab – alle Tasten in der Hilfe (F1)",
+    pad_found: "Gamepad erkannt: Trigger und linker Stick blättern, das Steuerkreuz gibt 2 bis 5 Sterne, X lehnt ab, Start zeigt mehr",
     cmd_subfolders: "Unterordner einlesen",
     subfolders_on: "Unterordner werden mit eingelesen",
     subfolders_off: "Nur dieser Ordner, ohne Unterordner",
@@ -426,7 +396,12 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Nicht geöffnet: {err}"),
     menu_language: "Sprache",
     menu_models: "Modelle & Daten",
-    menu_visible: "Sichtbare Fotos",
+    menu_visible: "Gezeigte Fotos",
+    menu_selection: "Auswahl",
+    menu_folder: "Ganzer Ordner",
+    menu_pins: "Vorgemerkt · alle Ordner",
+    menu_filter: "Filtern",
+    menu_hidden: |n| format!("{n} ausgeblendet"),
     menu_settings: "Einstellungen",
     label_none: "Ohne Farbe",
     loading: "Wird geladen…",
@@ -582,7 +557,6 @@ pub static TEXTS: Texts = Texts {
     folders_unreadable: "Kann nicht gelesen werden",
     folders_up: "Eine Ebene höher",
     folders_more: |n| format!("+{n} weitere"),
-    cmd_folders: "Ordner anzeigen",
     section_comment: "Kommentar",
     section_keywords: "Stichwörter",
     comment_hint: "Kommentar schreiben …",
@@ -802,17 +776,41 @@ pub static TEXTS: Texts = Texts {
     help_pages_hint: "←/→ wechselt die Seite",
     help_tab_about: "Über Cerno",
     help_tab_pad: "Gamepad",
-    pad_intro: "Ein Gamepad an USB oder Bluetooth erkennt Cerno von selbst; die Tastatur geht weiter wie immer. Es zählt der Platz einer Taste – die Namen sind die auf Xbox- und PlayStation-Gamepads.",
-    pad_browse: "Voriges / nächstes Foto",
-    pad_rows: "Eine Reihe hoch / runter (Raster, Szenen, vier Fotos)",
-    pad_zoom: "100 % bei Augen oder schärfster Stelle",
-    pad_undo: "Rückgängig (Strg+Z)",
-    pad_back: "Zurück, wie Esc",
-    pad_delete: "Löschen: Trigger halten, dann die Taste",
+    pad_intro: "Cerno erkennt ein Gamepad an USB oder Bluetooth von selbst. Die Namen sind die des Xbox-Gamepads; auf anderen zählt der Platz der Taste (PlayStation: ✕ = A, ○ = B, □ = X, △ = Y).",
+    pad_labels: [
+        ["LT", "Voriges Foto", "gehalten läuft es weiter"],
+        ["LB", "Vergleichen", "an / aus"],
+        [
+            "Linker Stick",
+            "Blättern ← →",
+            "im Raster auch die Reihe ↑ ↓",
+        ],
+        [
+            "Steuerkreuz",
+            "2 · 3 · 4 · 5 Sterne",
+            "nochmal: keine Sterne",
+        ],
+        ["Back", "Rückgängig", "letzte Aktion, auch ein Löschen"],
+        ["RT", "Nächstes Foto", "gehalten läuft es weiter"],
+        ["RB", "Raster", "an / aus"],
+        ["Y", "Vormerken", "nochmal: aufheben"],
+        ["B", "Zurück", "überall, wie Esc"],
+        ["A", "Hinein", "100 %, Foto öffnen, wählen"],
+        ["X", "Ablehnen", "nochmal: aufheben"],
+        [
+            "Rechter Stick",
+            "Ausschnitt",
+            "verschieben, wenn gezoomt ist",
+        ],
+        ["Start", "Kurzmenü", "Löschen, Vollbild, Belegung"],
+    ],
+    pad_buttons: "Belegung zeigen",
+    pad_choose: "wählen",
+    pad_close: "zurück",
     pad_notes: [
-        "Sterne und Ablehnen gehen zum nächsten Foto; „Gamepad: nach Markierung weiter“ in den Einstellungen schaltet das ab.",
-        "Eine gehaltene Taste wirkt einmal, nur das Steuerkreuz blättert weiter. Nach dem Löschen bleiben wie immer 5 Sekunden zum Zurückholen.",
-        "Das Gamepad ruht, solange eine Karte, eine Liste, der Zuschnitt oder der Filtermodus offen ist, beim Tippen und wenn ein anderes Fenster vorn ist.",
+        "Nach Sternen und Ablehnen kommt kurz darauf das nächste Foto; bis dahin lässt sich die Bewertung ändern. „Gamepad: nach dem Markieren weiter“ in den Einstellungen schaltet das ab. Einen Stern geben nur Tastatur und Maus.",
+        "Nach dem Löschen bleiben wie immer 5 Sekunden, um das Foto mit B zurückzuholen.",
+        "In Menü und Hilfe bewegt der linke Stick die Markierung. In einer Rückfrage wählt A, B geht zurück; was sich nicht zurückholen lässt, bestätigen nur Maus oder Tastatur. Beim Tippen, beim Zuschneiden, in Listen und wenn ein anderes Fenster vorn ist, ruht das Gamepad.",
     ],
     about_intro: "Cerno zeigt Fotos ohne Wartezeit und hilft beim Aussortieren – lokal, ohne Konto und ohne Cloud. Freie Software: Der Quellcode ist offen.",
     about_version: "Version",
@@ -843,7 +841,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Erst zügig blättern (Leertaste) und Misslungenes mit X ablehnen – ohne lange zu überlegen.",
                 "Dann „ohne ×“ in der Filterleiste: Die Abgelehnten sind weg, jetzt mit 1–5 bewerten.",
-                "Zum Schluss Menüleiste (F10) › Sichtbare Fotos › „Abgelehnte löschen“.",
+                "Zum Schluss Menüleiste (F10) › Ganzer Ordner › „Abgelehnte löschen“.",
             ],
         ),
         (
@@ -861,8 +859,8 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Im ersten Feld der Filterleiste „Top 50 Fotos“ wählen: Cerno schlägt die besten vor, aus jeder Serie zuerst eines.",
                 "Ästhetik und Schärfe unter dem Foto helfen beim Entscheiden – die Sterne vergibst du.",
-                "Menüleiste (F10) › Sichtbare Fotos › Nach Dateiliste …: die Namen einfügen, die ein Kunde gewählt hat – nur diese Fotos bleiben.",
-                "Sichtbare Fotos › Nach Stichwort …: nur die Fotos mit einem der gewählten Stichwörter. Beim Tippen eines Stichworts schlägt Cerno die vor, die es schon gibt.",
+                "Menüleiste (F10) › Filtern › Nach Dateiliste …: die Namen einfügen, die ein Kunde gewählt hat – nur diese Fotos bleiben.",
+                "Filtern › Nach Stichwort …: nur die Fotos mit einem der gewählten Stichwörter. Beim Tippen eines Stichworts schlägt Cerno die vor, die es schon gibt.",
             ],
         ),
         (

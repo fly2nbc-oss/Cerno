@@ -4,8 +4,8 @@
 //! `Esc` cancels – both taken before the field sees them.
 
 use eframe::egui::{
-    Align, Button, Context, FontId, Id, InputState, Key, Layout, Modifiers, Rect, RichText,
-    ScrollArea, TextEdit, vec2,
+    Align2, Button, Context, FontId, Id, InputState, Key, Modifiers, Rect, RichText, ScrollArea,
+    TextEdit, vec2,
 };
 
 use crate::i18n;
@@ -132,7 +132,8 @@ pub fn show(ctx: &Context, window: Rect, state: &mut State, view: &View) -> Outp
             Body::One { ext, error } => {
                 ui.label(RichText::new(t.rename_name).color(tokens::MUTED));
                 ui.horizontal(|ui| {
-                    let mut field = TextEdit::singleline(&mut state.name);
+                    let mut field =
+                        TextEdit::singleline(&mut state.name).align(Align2::LEFT_CENTER);
                     if error.is_some() {
                         field = field.text_color(tokens::STATUS_ERROR);
                     }
@@ -169,7 +170,7 @@ pub fn show(ctx: &Context, window: Rect, state: &mut State, view: &View) -> Outp
                         theme::field_scope(ui, |ui| {
                             ui.add_sized(
                                 vec2(240.0, theme::CONTROL),
-                                TextEdit::singleline(&mut state.text),
+                                TextEdit::singleline(&mut state.text).align(Align2::LEFT_CENTER),
                             )
                         });
                     });
@@ -179,7 +180,7 @@ pub fn show(ctx: &Context, window: Rect, state: &mut State, view: &View) -> Outp
                 ui.add_space(4.0);
                 let height = ui.text_style_height(&eframe::egui::TextStyle::Body) + 4.0;
                 ScrollArea::vertical()
-                    .max_height(240.0)
+                    .max_height(modal::list_height(ui, window, 240.0, 88.0))
                     .auto_shrink([false, true])
                     .show_rows(ui, height, rows.len(), |ui, range| {
                         // The new name stands out in the accent (it is what gets chosen); a
@@ -220,7 +221,7 @@ pub fn show(ctx: &Context, window: Rect, state: &mut State, view: &View) -> Outp
                 .color(tokens::MUTED),
         );
         ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        modal::buttons(ui, |ui| {
             let apply = ui
                 .add_enabled(
                     view.blocked.is_none(),

@@ -67,7 +67,7 @@ impl CernoApp {
         let over_photo = at.is_some_and(|at| area.contains(at))
             && !self.view.is_empty()
             && !self.viewer.grid
-            && !self.layer.is_open()
+            && (!self.layer.is_open() || self.layer.is_pad_menu())
             && !self.modal_open()
             && self.edits.session.is_none()
             && !self.video_bar_hovered()

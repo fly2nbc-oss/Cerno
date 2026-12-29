@@ -1,9 +1,7 @@
 //! The card of the marks that could not be written (ticket CER-57): which files and why, *Try
 //! again* (`Enter`) and *Close* (`Esc`) – and, when Cerno is being closed, *Quit anyway*.
 
-use eframe::egui::{
-    Align, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText, Sense, vec2,
-};
+use eframe::egui::{Context, FontId, Id, Key, Label, Modifiers, Rect, RichText, Sense, vec2};
 
 use crate::i18n;
 use crate::theme::{self, text, tokens};
@@ -109,7 +107,7 @@ pub fn show(ctx: &Context, window: Rect, card: &Card<'_>) -> Output {
             );
         }
         ui.add_space(18.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        modal::buttons(ui, |ui| {
             let label = if card.retrying {
                 t.unsaved_retrying
             } else {

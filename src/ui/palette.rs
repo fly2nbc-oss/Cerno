@@ -99,13 +99,19 @@ pub struct State {
     /// Opened by a key this frame: the keys of this frame are not the list's (`E` also types
     /// an "e", which would jump to a row).
     fresh: bool,
+    /// The first row shown, in a window too low for the list.
+    top: usize,
+    /// The cursor the rows shown were last chosen for: a new one scrolls to its row.
+    shown: Option<usize>,
+    /// What the wheel turned beyond whole rows.
+    scrolled: f32,
 }
 
 impl State {
     pub fn opened_by_key() -> Self {
         Self {
-            cursor: None,
             fresh: true,
+            ..Self::default()
         }
     }
 }
@@ -163,6 +169,24 @@ pub fn show<A: Copy>(
         .max(window.top() + 8.0);
     let card = Rect::from_min_size(pos2(left, top), vec2(width, height));
     let id = Id::unique("row-list");
+    // More rows than the window holds: the list scrolls with its cursor.
+    let visible = (((height - 8.0) / ROW_HEIGHT) as usize).max(1);
+    let last = rows.len().saturating_sub(visible);
+    let wheel = ctx.input(|i| i.smooth_scroll_delta.y);
+    if wheel != 0.0 && last > 0 {
+        state.scrolled += wheel / ROW_HEIGHT;
+        let steps = state.scrolled.trunc();
+        state.scrolled -= steps;
+        state.top = state.top.saturating_add_signed(-(steps as isize));
+    } else if state.cursor != state.shown
+        && let Some(cursor) = state.cursor
+    {
+        state.top = state
+            .top
+            .clamp((cursor + 1).saturating_sub(visible), cursor);
+    }
+    state.top = state.top.min(last);
+    state.shown = state.cursor;
 
     Area::new(id)
         .order(Order::Foreground)
@@ -171,25 +195,43 @@ pub fn show<A: Copy>(
             let backdrop = ui.allocate_rect(window, Sense::click());
             ui.painter().rect_filled(window, 0.0, tokens::SCRIM_LIGHT);
             theme::paint_card(ui.painter(), card, radius::LG);
-            for (index, item) in rows.iter().enumerate() {
+            for (line, (index, item)) in rows
+                .iter()
+                .enumerate()
+                .skip(state.top)
+                .take(visible)
+                .enumerate()
+            {
                 let row = Rect::from_min_size(
                     pos2(
                         card.left() + 4.0,
-                        card.top() + 4.0 + index as f32 * ROW_HEIGHT,
+                        card.top() + 4.0 + line as f32 * ROW_HEIGHT,
                     ),
                     vec2(card.width() - 8.0, ROW_HEIGHT),
                 );
-                if row.bottom() > card.bottom() {
-                    break;
-                }
                 let lit = state.cursor == Some(index);
                 let response = row_button(ui, row, id.with(("row", index)), item, false, lit);
                 if response.hovered {
                     state.cursor = Some(index);
+                    state.shown = state.cursor;
                 }
                 if response.clicked {
                     run_row(item, &mut out);
                 }
+            }
+            // A thin bar says that there is more.
+            if last > 0 {
+                let track = card.shrink2(vec2(2.0, 6.0));
+                let share = visible as f32 / rows.len() as f32;
+                let top = track.top() + track.height() * state.top as f32 / rows.len() as f32;
+                ui.painter().rect_filled(
+                    Rect::from_min_size(
+                        pos2(track.right() - 2.0, top),
+                        vec2(2.0, track.height() * share),
+                    ),
+                    radius::SM,
+                    tokens::LINE_STRONG,
+                );
             }
             if backdrop.clicked() {
                 let pos = ui.input(|i| i.pointer.interact_pos());
@@ -351,9 +393,14 @@ fn row_button<A>(
         tokens::TEXT
     };
     let painter = ui.painter();
-    let highlighted = response.hovered() || lit;
-    if highlighted {
+    // Neutral under the pointer, as in the folder tab: blue is "on" – or a list's cursor. What
+    // can't run doesn't answer the pointer, so its reason stays readable.
+    let enabled = row.disabled.is_none();
+    let hovered = response.hovered() && enabled;
+    if lit {
         painter.rect_filled(rect, radius::MD, tokens::ACCENT_SUBTLE);
+    } else if hovered {
+        painter.rect_filled(rect, radius::MD, tokens::HOVER);
     }
     let y = rect.center().y;
     let c = pos2(rect.left() + 16.0, y);
@@ -391,7 +438,9 @@ fn row_button<A>(
             Align2::RIGHT_CENTER,
             shortcut,
             FontId::proportional(text::SMALL),
-            if highlighted {
+            if !enabled {
+                tokens::DISABLED
+            } else if lit || hovered {
                 tokens::TEXT
             } else {
                 tokens::MUTED
@@ -412,12 +461,12 @@ fn row_button<A>(
     if opens_list {
         icons::chevron(painter, pos2(rect.right() - 12.0, y), false, tokens::MUTED);
     }
-    // Why it can't run, else what it does, else – cut short – the whole label.
-    let tooltip = row
-        .disabled
-        .or(row.hint)
-        .map(str::to_owned)
-        .or_else(|| elided.then(|| row.label.clone()));
+    // The whole label when it is cut short, then why it can't run or what it does.
+    let tooltip = match (elided, row.disabled.or(row.hint)) {
+        (true, Some(more)) => Some(format!("{}\n{more}", row.label)),
+        (true, None) => Some(row.label.clone()),
+        (false, more) => more.map(str::to_owned),
+    };
     let response = match tooltip {
         Some(text) => response.on_hover_text(text),
         None => response,
@@ -490,6 +539,26 @@ mod tests {
         result.expect("list shown")
     }
 
+    /// A list higher than the window scrolls with the cursor: the last row is drawn once it is
+    /// reached, and `Enter` runs it.
+    #[test]
+    fn a_long_list_scrolls_to_its_cursor() {
+        let rows: Vec<Row<u8>> = (0..60)
+            .map(|i| Row::new(i, format!("Program {i}"), None))
+            .collect();
+        let mut state = State::default();
+        frame(&mut state, &rows, Vec::new());
+        assert_eq!(state.top, 0);
+        // Up from the first row wraps to the last.
+        frame(&mut state, &rows, vec![key(Key::ArrowUp)]);
+        let visible = 60 - state.top;
+        assert!(state.top > 0 && visible < 22, "{}", state.top);
+        let out = frame(&mut state, &rows, vec![key(Key::Enter)]);
+        assert_eq!(out.run, Some(59));
+        frame(&mut state, &rows, vec![key(Key::ArrowDown)]);
+        assert_eq!(state.top, 0);
+    }
+
     #[test]
     fn escape_and_left_close() {
         for closing in [Key::Escape, Key::ArrowLeft] {
@@ -550,6 +619,7 @@ mod tests {
         let mut state = State {
             cursor: Some(2),
             fresh: false,
+            ..State::default()
         };
         let short = vec![Row::new(1u8, "Paint", None)];
         let out = frame(&mut state, &short, vec![key(Key::Enter)]);

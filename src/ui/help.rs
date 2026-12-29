@@ -1,5 +1,6 @@
-//! Help page: four tabs – every shortcut with a short explanation, tips on working with
-//! Cerno, the gamepad's buttons as a drawing (`ui::gamepad`), and About Cerno (version, licence, where to report a problem or suggest an idea).
+//! Help page: four tabs – every shortcut with a short explanation, beside it the gamepad's
+//! buttons as a drawing (`ui::gamepad`), tips on working with Cerno, and About Cerno (version,
+//! licence, where to report a problem or suggest an idea).
 //! `H`/`F1` shows it over the photos (and over the start screen), always on the shortcuts; a
 //! click on a tab or `←`/`→` switches. The start screen is a small card: one sentence, "Open
 //! folder", the folders opened last (CER-76) and the keys to begin with in one line.
@@ -46,16 +47,16 @@ pub enum Page {
     /// Every shortcut.
     #[default]
     Keys,
-    /// How to work with Cerno.
-    Tips,
     /// What the gamepad's buttons do (CER-93).
     Gamepad,
+    /// How to work with Cerno.
+    Tips,
     /// Version, licence, links to report a problem or suggest an idea.
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Self::Keys, Self::Tips, Self::Gamepad, Self::About];
+    pub const ALL: [Page; 4] = [Self::Keys, Self::Gamepad, Self::Tips, Self::About];
 
     /// The page to the right (`→`), from the last one round to the first.
     pub fn next(self) -> Self {
@@ -86,13 +87,15 @@ pub struct HelpOutput {
 }
 
 /// Modal page over the whole window; a click beside the card closes it. `update`: what About
-/// Cerno says about updates.
+/// Cerno says about updates. `pad_scale`: how much larger the gamepad's page is drawn while the
+/// gamepad is in use (as far as the window has the room).
 pub fn overlay(
     ctx: &Context,
     window: Rect,
     page: Page,
     t: &Texts,
     update: &UpdateLine,
+    pad_scale: f32,
 ) -> HelpOutput {
     Area::new(Id::unique("help"))
         .order(Order::Foreground)
@@ -104,6 +107,7 @@ pub fn overlay(
                 setup: Setup::READY,
                 update: Some(update),
                 recent: &[],
+                pad_scale,
             };
             let mut out = card_with_content(ui, window, false, page, t, extra);
             out.close |= backdrop.clicked();
@@ -143,6 +147,7 @@ struct Extra<'a> {
     update: Option<&'a UpdateLine>,
     /// The start screen's folders opened last, each with whether it is there.
     recent: &'a [(PathBuf, bool)],
+    pad_scale: f32,
 }
 
 /// The start screen: the "Open folder" button, the folders opened last (`recent`, each with
@@ -159,6 +164,7 @@ pub fn welcome(
         setup,
         update: None,
         recent,
+        pad_scale: 1.0,
     };
     card_with_content(ui, rect, true, Page::Keys, t, extra)
 }
@@ -181,12 +187,16 @@ fn card_with_content(
         .map_or(max_height, |content| {
             (content + 2.0 * MARGIN_Y).min(max_height)
         });
+    let widest = if welcome {
+        WELCOME_WIDTH
+    } else if page == Page::Gamepad {
+        MAX_WIDTH * extra.pad_scale
+    } else {
+        MAX_WIDTH
+    };
     let card = Rect::from_center_size(
         space.center(),
-        vec2(
-            (space.width() - 48.0).clamp(200.0, if welcome { WELCOME_WIDTH } else { MAX_WIDTH }),
-            height,
-        ),
+        vec2((space.width() - 48.0).clamp(200.0, widest), height),
     );
     // Swallows clicks on the card, so only the backdrop closes the page.
     ui.interact(card, Id::unique(("help-card", welcome)), Sense::click());
@@ -288,8 +298,8 @@ fn content(
         );
         let labels = [
             t.help_tab_keys,
-            t.help_tab_tips,
             t.help_tab_pad,
+            t.help_tab_tips,
             t.help_tab_about,
         ];
         let current = Page::ALL.iter().position(|p| *p == page).unwrap_or(0);
@@ -326,8 +336,10 @@ fn content(
         return (out, y - top.y);
     }
     if page == Page::Gamepad && !welcome {
-        y = intro(y, t.pad_intro);
-        y = super::gamepad::page(&painter, left, y, width, t);
+        // What the window has room for, beside the header and the notes.
+        let room = ui.ctx().content_rect().height() - 230.0;
+        let scale = extra.pad_scale.min(room / 430.0).max(1.0);
+        y = super::gamepad::page(&painter, left, y, width, t, scale);
         y = footer(&painter, left, y, width, t);
         ui.allocate_space(vec2(width, y - top.y));
         return (out, y - top.y);
@@ -600,17 +612,22 @@ fn tips(painter: &Painter, left: f32, y: f32, width: f32, sections: &[TipSection
 }
 
 /// A paragraph with a dot in front; returns the bottom.
-pub(super) fn bullet(painter: &Painter, x: f32, y: f32, width: f32, text: &str) -> f32 {
+fn bullet(painter: &Painter, x: f32, y: f32, width: f32, text: &str) -> f32 {
+    scaled_bullet(painter, pos2(x, y), width, text, 1.0)
+}
+
+/// The same `k` times as large.
+pub(super) fn scaled_bullet(painter: &Painter, at: Pos2, width: f32, text: &str, k: f32) -> f32 {
     let galley = painter.layout(
         i18n::keep_together(text),
-        FontId::proportional(text::BODY),
+        FontId::proportional(text::BODY * k),
         tokens::TEXT,
-        width - 14.0,
+        width - 14.0 * k,
     );
-    painter.circle_filled(pos2(x + 3.0, y + 9.0), 2.0, tokens::MUTED);
+    painter.circle_filled(at + vec2(3.0, 9.0) * k, 2.0 * k, tokens::MUTED);
     let height = galley.size().y;
-    painter.galley(pos2(x + 14.0, y), galley, tokens::TEXT);
-    y + height + 6.0
+    painter.galley(at + vec2(14.0 * k, 0.0), galley, tokens::TEXT);
+    at.y + height + 6.0 * k
 }
 
 /// The sections in reading order, cut into `columns` columns of about the same height – by
@@ -852,13 +869,7 @@ fn section(
 
 /// Keys of one row as key caps, wrapping within `max_width`; returns the height used.
 /// `draw: false` only measures.
-pub(super) fn keycaps(
-    painter: &Painter,
-    origin: Pos2,
-    max_width: f32,
-    keys: &str,
-    draw: bool,
-) -> f32 {
+fn keycaps(painter: &Painter, origin: Pos2, max_width: f32, keys: &str, draw: bool) -> f32 {
     const GAP: f32 = 5.0;
     let (mut x, mut y) = (origin.x, origin.y);
     let mut line_height: f32 = 0.0;
@@ -958,9 +969,9 @@ mod tests {
 
     #[test]
     fn the_arrows_go_round_the_pages() {
-        assert_eq!(Page::Keys.next(), Page::Tips);
-        assert_eq!(Page::Tips.next(), Page::Gamepad);
-        assert_eq!(Page::Gamepad.next(), Page::About);
+        assert_eq!(Page::Keys.next(), Page::Gamepad);
+        assert_eq!(Page::Gamepad.next(), Page::Tips);
+        assert_eq!(Page::Tips.next(), Page::About);
         assert_eq!(Page::About.next(), Page::Keys);
         assert_eq!(Page::Keys.prev(), Page::About);
         for page in Page::ALL {
@@ -1009,7 +1020,7 @@ mod tests {
                                 )),
                                 checking: false,
                             };
-                            overlay(ui.ctx(), window, page, lang.texts(), &update);
+                            overlay(ui.ctx(), window, page, lang.texts(), &update, 1.0);
                         },
                     );
                     output.textures_delta.clear();
@@ -1059,7 +1070,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    overlay(ui.ctx(), window, page, lang.texts(), &update);
+                    overlay(ui.ctx(), window, page, lang.texts(), &update, 1.0);
                 },
             );
             output.textures_delta.clear();

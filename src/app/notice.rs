@@ -132,9 +132,10 @@ impl CernoApp {
             })
         };
         let notice_top = overlays::stack_top(area, pill.as_ref().map(|(_, _, rect)| rect.bottom()));
+        let scale = self.gamepad.scale;
         let notice = self
             .notice_on_screen()
-            .map(|text| overlays::notice_rect(painter, area, notice_top, text));
+            .map(|text| overlays::notice_rect(painter, area, notice_top, text, scale));
         TopStack {
             pill,
             notice_top,
@@ -171,8 +172,11 @@ impl CernoApp {
         }
         let mut slot = usize::from(self.video_on_screen(area));
         if let Some((count, left)) = self.deletions.countdown(Instant::now()) {
-            overlays::delete_countdown(ui, overlays::bottom_slot(area, slot), count, left);
-            slot += 1;
+            let scale = self.gamepad.scale;
+            let centre = overlays::bottom_slot(area, slot);
+            overlays::delete_countdown(ui, centre, count, left, scale);
+            // A countdown twice as high takes two places.
+            slot += scale.ceil() as usize;
         }
         // A rename takes a blink: a bar only for one that takes longer (CER-92).
         let long = self
@@ -206,7 +210,7 @@ impl CernoApp {
             (Some(notice), Some(opacity)) => Some((notice.text.as_str(), notice.error, opacity)),
             _ => None,
         };
-        if overlays::notices(ui, area, stack.notice_top, message) {
+        if overlays::notices(ui, area, stack.notice_top, message, self.gamepad.scale) {
             self.notice = None;
         }
         if let Some(until) = self.notice.as_ref().and_then(|n| n.until) {

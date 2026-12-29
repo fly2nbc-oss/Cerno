@@ -17,6 +17,8 @@ pub(super) enum Layer {
     Help(Page),
     /// The list beside a row of the menu bar: *Edit elsewhere*'s programs or the languages.
     List(RowList),
+    /// The gamepad's quick menu, its cursor on this row (`app/pad_menu.rs`).
+    PadMenu(usize),
     /// Models & data.
     Models,
     /// A question waiting for Enter or Esc; `back_to_models` opens the models card again
@@ -25,11 +27,11 @@ pub(super) enum Layer {
         action: ConfirmAction,
         back_to_models: bool,
     },
-    /// The file-list card (*Visible photos ▸ By file list …*).
+    /// The file-list card (*Filter ▸ By file list …*).
     NameList(name_list::Card),
-    /// The keyword filter's card (*Visible photos ▸ By keyword …*).
+    /// The keyword filter's card (*Filter ▸ By keyword …*).
     Keywords(keyword_card::Card),
-    /// The camera time card (*Visible photos ▸ Camera time …*).
+    /// The camera time card (*Whole folder ▸ Camera time …*).
     CameraTime(camera_time::Card),
     /// The rename card (`F2`, `Shift+F2`).
     Rename(rename::Card),
@@ -49,6 +51,10 @@ impl Layer {
 
     pub(super) fn is_list(&self) -> bool {
         matches!(self, Self::List(_))
+    }
+
+    pub(super) fn is_pad_menu(&self) -> bool {
+        matches!(self, Self::PadMenu(_))
     }
 
     /// The filter mode's list below a box of the filter bar.

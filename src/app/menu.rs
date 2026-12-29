@@ -25,8 +25,15 @@ pub(super) const SIDE_BAR_OPEN: &str = "side_bar_open";
 
 /// The groups of the menu bar, by the id their open state is saved under.
 pub(super) const VISIBLE: &str = side_bar::FIRST_OPEN;
+const FOLDER: &str = "folder";
+const PINS: &str = "pins";
+const FILTERS: &str = "filter";
 const VIEW: &str = "view";
 const SETTINGS: &str = "settings";
+
+/// `Shift` in the menu bar's rows: its name takes the room the label needs ("Umschalt"). Everywhere
+/// else the key has its name in the language.
+const SHIFT: &str = "⇧";
 
 /// What the list beside a row of the bar lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,9 +69,11 @@ pub(super) struct MenuBar {
     pub(super) state: side_bar::State,
     /// The details panel's *Edit* tab: one list of rows, no groups to fold.
     pub(super) edit_state: side_bar::State,
-    /// The counts of *Visible photos* (rejected in the folder, deleted on screen), refreshed
+    /// The counts of the groups (rejected in the folder, deleted on screen), refreshed
     /// with the view and at most every 300 ms – the bar shows them every frame.
     counts: BarCounts,
+    /// The window is in full screen: *View ▸ Full screen* is ticked.
+    pub(super) fullscreen: bool,
 }
 
 impl MenuBar {
@@ -74,11 +83,12 @@ impl MenuBar {
             state: side_bar::State::restore(db.setting(SIDE_BAR_OPEN).as_deref()),
             edit_state: side_bar::State::default(),
             counts: BarCounts::default(),
+            fullscreen: false,
         }
     }
 }
 
-/// *Visible photos*' counts – rejected photos of the folder, deleted ones shown – kept, so
+/// The groups' counts – rejected photos of the folder, deleted ones shown – kept, so
 /// the bar doesn't count every photo every frame (CER-34).
 #[derive(Debug, Default)]
 struct BarCounts {
@@ -132,6 +142,19 @@ impl CernoApp {
             action,
             back_to_models: from_models,
         };
+    }
+
+    /// The question open now is about something that can't be brought back.
+    pub(super) fn asks_for_danger(&self) -> bool {
+        matches!(
+            self.layer,
+            Layer::Confirm {
+                action: ConfirmAction::ResetTaste
+                    | ConfirmAction::DeleteModels
+                    | ConfirmAction::ClearPins,
+                ..
+            }
+        )
     }
 
     fn confirm_card(
@@ -248,7 +271,7 @@ impl CernoApp {
         }
         if let Layer::Help(page) = self.layer {
             let update = self.update_line();
-            let out = help::overlay(ctx, window, page, i18n::t(), &update);
+            let out = help::overlay(ctx, window, page, i18n::t(), &update, self.gamepad.scale);
             if out.check_updates {
                 self.click(ctx, Command::CheckUpdatesNow);
             }
@@ -293,6 +316,7 @@ impl CernoApp {
                 self.run(ctx, action, Source::Menu, frames);
             }
         }
+        self.draw_pad_menu(ctx, window, frames);
         self.draw_name_list_card(ctx, window);
         self.draw_keywords_card(ctx, window);
         self.draw_camera_time_card(ctx, window);
@@ -352,28 +376,57 @@ impl CernoApp {
         }
     }
 
-    /// The menu bar: the groups – what acts on the photos the filter shows, the view, the
-    /// settings. *Open folder* is the folder tab's first line and *This photo* the details
-    /// panel's *Edit* tab (CER-89). Switches show a box, choices a tick; rows that can't run
-    /// now are greyed out with the reason as their tooltip. Without a folder only the settings.
+    /// The menu bar: the groups by what they reach (the owner's decision E6 of 2026-12-29) – the
+    /// photos shown or the selection, the whole folder, the pins of every folder –, then the
+    /// filters with a card, the view and the settings. Their titles say how many photos, never the
+    /// rows (E7, the owner's word of 2026-12-29). *Open folder* is the folder tab's first line and *This
+    /// photo* the details panel's *Edit* tab (CER-89). Switches show a box, choices a tick; rows
+    /// that can't run now are greyed out with the reason as their tooltip. Without a folder only
+    /// the settings.
     pub(super) fn side_bar_content(&self) -> side_bar::Bar<Command> {
         let t = i18n::t();
         let mut sections = Vec::new();
+        let section =
+            |id, title: &str, count: Option<String>, rows: Vec<palette::Row<Command>>| Section {
+                id,
+                title: title.to_owned(),
+                count,
+                items: rows.into_iter().map(Item::Row).collect(),
+            };
         if self.folder_open() {
-            sections.push(Section {
-                id: VISIBLE,
-                title: t.menu_visible.to_owned(),
-                items: self.visible_items(),
-            });
+            let (title, count) = if self.has_selection() {
+                let shown = self.selected_shown().len();
+                let count = match self.selected_hidden() {
+                    0 => shown.to_string(),
+                    hidden => format!("{shown} · {}", (t.menu_hidden)(hidden)),
+                };
+                (t.menu_selection, count)
+            } else {
+                (t.menu_visible, self.shown_count().to_string())
+            };
+            let mut rows = self.bulk_rows();
+            rows.extend(self.selection_rows());
+            sections.push(section(VISIBLE, title, Some(count), rows));
+            sections.push(section(
+                FOLDER,
+                t.menu_folder,
+                None,
+                self.whole_folder_rows(),
+            ));
+            let pins = Some(self.pins.len().to_string());
+            sections.push(section(PINS, t.menu_pins, pins, self.pin_rows()));
+            sections.push(section(FILTERS, t.menu_filter, None, filter_rows()));
             sections.push(Section {
                 id: VIEW,
                 title: t.menu_view.to_owned(),
+                count: None,
                 items: self.view_items(),
             });
         }
         sections.push(Section {
             id: SETTINGS,
             title: t.menu_settings.to_owned(),
+            count: None,
             items: self.settings_items(),
         });
         side_bar::Bar {
@@ -390,7 +443,7 @@ impl CernoApp {
         }
     }
 
-    /// "This photo": colour, rejection, compare, the edits, undo, edit elsewhere, deleting.
+    /// "This photo": stars, colour, rejection, the edits, undo, edit elsewhere, deleting.
     /// The stars are in the info bar, the comment and keywords in Details › Description.
     fn photo_items(&self) -> Vec<Item<Command>> {
         use palette::Row;
@@ -465,6 +518,7 @@ impl CernoApp {
         );
         let turns = Segments {
             label: t.bar_rotate.to_owned(),
+            shortcut: None,
             segments: vec![
                 Segment {
                     action: Command::Rotate(false),
@@ -481,26 +535,16 @@ impl CernoApp {
             ],
             disabled: rewrite,
         };
-        // What `Ctrl+Z` does, in its order (`editing::undo_target`): bring back a deletion
-        // that counts down, put back the deleted photo shown, take back the session's newest
-        // mark or edit – the row names it – or put back an original kept before.
-        let undo = if self.deletions.countdown(Instant::now()).is_some() {
-            Row::new(Command::Undo, t.cmd_undo, Some(i18n::with_ctrl("Z")))
-        } else if current.is_some_and(|path| self.is_deleted(path)) {
-            Row::new(Command::Restore, t.cmd_restore, Some(i18n::with_ctrl("Z")))
-        } else if let Some((label, block)) = self.undo_row() {
-            Row::new(Command::Undo, label, Some(i18n::with_ctrl("Z"))).disabled(block)
-        } else {
-            Row::new(Command::Undo, t.cmd_undo, Some(i18n::with_ctrl("Z"))).disabled(rewrite)
-        };
         vec![
             Item::Segments(Segments {
                 label: t.bar_stars.to_owned(),
+                shortcut: None,
                 segments: stars,
                 disabled: mark,
             }),
             Item::Segments(Segments {
                 label: t.bar_colour.to_owned(),
+                shortcut: None,
                 segments: colours,
                 disabled: mark,
             }),
@@ -516,19 +560,11 @@ impl CernoApp {
                     .toggle(current.is_some_and(|path| self.is_pinned(path)))
                     .disabled(self.menu_block(Change::Pin, current)),
             ),
-            Item::Row(
-                Row::new(Command::Compare, t.cmd_compare, key("C"))
-                    .toggle(self.viewer.pinned.is_some()),
-            ),
-            Item::Row(
-                Row::new(Command::Quad, t.cmd_quad, Some(i18n::with_shift("C")))
-                    .toggle(self.viewer.quad.is_some()),
-            ),
             Item::Row(jpeg_only(
                 Row::new(Command::Crop, t.cmd_crop, key("R")).disabled(edit),
             )),
             Item::Segments(turns),
-            Item::Row(undo),
+            Item::Row(self.undo_menu_row()),
             Item::List(
                 Row::new(Command::EditList, t.menu_external, key("E"))
                     .disabled(self.menu_block(Change::External, current)),
@@ -556,36 +592,65 @@ impl CernoApp {
         ]
     }
 
-    /// "Visible photos": the file list and the camera clocks, then what acts on every photo
-    /// the filter shows. Sort, filters and Top N are in the filter bar.
-    fn visible_items(&self) -> Vec<Item<Command>> {
+    /// *Undo* as a row, naming what it takes back.
+    pub(super) fn undo_menu_row(&self) -> palette::Row<Command> {
         use palette::Row;
         let t = i18n::t();
-        let mut items = vec![
-            Item::Row(
-                Row::new(
-                    Command::OpenPins,
-                    (t.cmd_open_pins)(self.pins.len()),
-                    Some("Alt+V".to_owned()),
-                )
-                .hint(t.pins_hint)
-                .toggle(self.folder.collection)
-                .disabled(self.pins.is_empty().then_some(t.pins_none)),
-            ),
-            Item::Row(Row::new(Command::NameList, t.menu_name_list, None).hint(t.name_list_intro)),
-            Item::Row(Row::new(Command::Keywords, t.menu_keywords, None).hint(t.keywords_intro)),
-            Item::Row(
-                Row::new(Command::CameraTime, t.menu_camera_time, None)
-                    .hint(t.camera_time_intro)
-                    .disabled(self.folder.collection.then_some(t.pins_folder_only)),
-            ),
-        ];
-        items.extend(self.selection_rows().into_iter().map(Item::Row));
-        items.extend(self.bulk_rows().into_iter().map(Item::Row));
-        items
+        let current = self.view.get(self.current).map(PathBuf::as_path);
+        let rewrite = self.menu_block(Change::Rewrite, current);
+        // What `Ctrl+Z` does, in its order (`editing::undo_target`): bring back a deletion
+        // that counts down, put back the deleted photo shown, take back the session's newest
+        // mark or edit – the row names it – or put back an original kept before.
+        if self.deletions.countdown(Instant::now()).is_some() {
+            Row::new(Command::Undo, t.cmd_undo, Some(i18n::with_ctrl("Z")))
+        } else if current.is_some_and(|path| self.is_deleted(path)) {
+            Row::new(Command::Restore, t.cmd_restore, Some(i18n::with_ctrl("Z")))
+        } else if let Some((label, block)) = self.undo_row() {
+            Row::new(Command::Undo, label, Some(i18n::with_ctrl("Z"))).disabled(block)
+        } else {
+            Row::new(Command::Undo, t.cmd_undo, Some(i18n::with_ctrl("Z"))).disabled(rewrite)
+        }
     }
 
-    /// The selection's own rows (CER-89): select every photo shown, let it go, pin it.
+    /// The whole folder, whatever the filter shows: the rejected photos and the camera clocks.
+    fn whole_folder_rows(&self) -> Vec<palette::Row<Command>> {
+        use palette::Row;
+        let t = i18n::t();
+        let rejected = self.menu_bar.counts.rejected;
+        vec![
+            Row::new(Command::CameraTime, t.menu_camera_time, None)
+                .hint(t.camera_time_intro)
+                .disabled(self.folder.collection.then_some(t.pins_folder_only)),
+            Row::new(Command::DeleteRejected, t.cmd_delete_rejected, None)
+                .hint(t.delete_rejected_hint)
+                .disabled(
+                    self.menu_block(Change::Delete, None)
+                        .or((rejected == 0).then_some(t.bar_none_rejected)),
+                ),
+        ]
+    }
+
+    /// The pins of every folder: the collection, and letting all of them go.
+    fn pin_rows(&self) -> Vec<palette::Row<Command>> {
+        use palette::Row;
+        let t = i18n::t();
+        let none = self.pins.is_empty().then_some(t.pins_none);
+        vec![
+            Row::new(Command::OpenPins, t.cmd_open_pins, Some("Alt+V".to_owned()))
+                .hint(t.pins_hint)
+                .toggle(self.folder.collection)
+                .disabled(none),
+            Row::new(
+                Command::ClearPins,
+                t.cmd_clear_pins,
+                Some(i18n::with_ctrl(&format!("{SHIFT}+V"))),
+            )
+            .hint(t.pin_filter_hint)
+            .disabled(none),
+        ]
+    }
+
+    /// The selection's own rows (CER-89): select every photo shown, let it go.
     pub(super) fn selection_rows(&self) -> Vec<palette::Row<Command>> {
         use palette::Row;
         let t = i18n::t();
@@ -604,22 +669,11 @@ impl CernoApp {
                 Some("Esc".to_owned()),
             )
             .disabled(none),
-            // It pins the selected photos shown: with only hidden ones there is nothing.
-            Row::new(Command::PinSelection, t.cmd_pin_selection, None)
-                .hint(t.pin_filter_hint)
-                .disabled(
-                    none.or_else(|| {
-                        self.selected_shown()
-                            .is_empty()
-                            .then_some(t.selection_all_hidden)
-                    })
-                    .or_else(|| self.menu_block(Change::Pin, None)),
-                ),
         ]
     }
 
-    /// "View": zoom, the split view, the check overlay's three modes, full screen. The
-    /// bars' switches are buttons in the info bar.
+    /// "View": zoom, the split view, compare and the four-up view, the check overlay's three
+    /// modes, full screen. The bars' switches are buttons in the info bar.
     fn view_items(&self) -> Vec<Item<Command>> {
         use crate::overlay::Mode;
         use palette::Row;
@@ -627,6 +681,7 @@ impl CernoApp {
         let key = |k: &str| Some(k.to_owned());
         let overlay = Segments {
             label: t.menu_overlay.to_owned(),
+            shortcut: Some("O"),
             segments: [
                 (Mode::Off, t.overlay_off, t.overlay_off),
                 (
@@ -655,13 +710,19 @@ impl CernoApp {
                 Row::new(Command::Split, t.cmd_split, Some("Alt+C".to_owned()))
                     .toggle(self.viewer.split),
             ),
+            Item::Row(
+                Row::new(Command::Compare, t.cmd_compare, key("C"))
+                    .toggle(self.viewer.pinned.is_some()),
+            ),
+            Item::Row(
+                Row::new(Command::Quad, t.cmd_quad, Some(format!("{SHIFT}+C")))
+                    .toggle(self.viewer.quad.is_some()),
+            ),
             Item::Segments(overlay),
-            Item::Row(Row::new(
-                Command::LeftTab(crate::ui::folders::Tab::Folders),
-                t.cmd_folders,
-                key("F9"),
-            )),
-            Item::Row(Row::new(Command::Fullscreen, t.cmd_fullscreen, key("F11"))),
+            Item::Row(
+                Row::new(Command::Fullscreen, t.cmd_fullscreen, key("F11"))
+                    .toggle(self.menu_bar.fullscreen),
+            ),
         ]
     }
 
@@ -715,7 +776,12 @@ impl CernoApp {
                 t.menu_language,
                 Some(i18n::with_ctrl("L")),
             )),
-            Item::Row(Row::new(Command::Models, t.menu_models, None)),
+            // It opens a card, as the dots say.
+            Item::Row(Row::new(
+                Command::Models,
+                format!("{} …", t.menu_models),
+                None,
+            )),
         ];
         // Nothing is downloaded by Cerno: the row opens the release's page in the browser.
         if let Some(version) = self.updates.newer() {
@@ -876,7 +942,7 @@ impl CernoApp {
         }
     }
 
-    /// *Visible photos*' counts, again when the view changed and at most every 300 ms.
+    /// The groups' counts, again when the view changed and at most every 300 ms.
     fn refresh_bar_counts(&mut self) {
         let now = Instant::now();
         if self.menu_bar.counts.fresh(self.browse.view_built, now) {
@@ -887,10 +953,18 @@ impl CernoApp {
         self.menu_bar.counts.counted = Some((self.browse.view_built, now));
     }
 
-    /// What acts on many photos at once: copy, move and delete what the filter shows, delete
-    /// the rejected ones, put back the deleted ones shown. Every row is always there – greyed
-    /// out with the reason when it has nothing to do – so nothing moves under the pointer.
-    fn bulk_rows(&self) -> Vec<palette::Row<Command>> {
+    /// The photos shown that can be acted on: deleted ones (the 🗑 box) only go back.
+    fn shown_count(&self) -> usize {
+        self.view
+            .len()
+            .saturating_sub(self.menu_bar.counts.deleted_shown)
+    }
+
+    /// What acts on many photos at once: the photos the filter shows or – while some are
+    /// selected – the selected ones it shows (CER-89); the group's title says which. Harmless
+    /// first: copy, move, rename, pin, then delete and put back. Every row is always there –
+    /// greyed out with the reason when it has nothing to do – so nothing moves under the pointer.
+    pub(super) fn bulk_rows(&self) -> Vec<palette::Row<Command>> {
         use palette::Row;
         let t = i18n::t();
         let transfer = if self.transfers.is_busy() {
@@ -899,77 +973,49 @@ impl CernoApp {
             self.menu_block(Change::Transfer, None)
         };
         let delete = self.menu_block(Change::Delete, None);
-        // Top N shows the best photos: deleting what it shows would delete exactly those.
-        let delete_shown = delete.or(self.options.top.map(|_| t.bulk_delete_top));
-        // Harmless first: copy, then move, then delete. Each row says how many photos it
-        // takes – the ones the filter shows; "rejected" counts the whole folder, and says so.
-        // Deleted photos (the 🗑 box) stay where they are; they can only go back.
-        let BarCounts {
-            rejected,
-            deleted_shown: deleted,
-            ..
-        } = self.menu_bar.counts;
-        // While photos are selected the rows take the selected photos shown and say so
-        // (CER-89): "Copy selection to … (3 selected · 1 hidden)".
-        let selection = self
-            .has_selection()
-            .then(|| (self.selected_shown().len(), self.selected_hidden()));
-        let shown = match selection {
-            Some((n, _)) => n,
-            None => self.view.len().saturating_sub(deleted),
-        };
-        let label = |plain: fn(usize) -> String, selected: &str| match selection {
-            Some((n, hidden)) => format!("{selected} ({})", (t.selected_count)(n, hidden)),
-            None => plain(shown),
-        };
-        let hint = |plain: &'static str| selection.map_or(plain, |_| t.sel_bulk_hint);
-        let none = (shown == 0).then_some(t.no_match);
-        // Top N shows the best photos; a selection among them is the user's own choice.
-        let delete_shown = if selection.is_some() {
+        let deleted = self.menu_bar.counts.deleted_shown;
+        let selected = self.has_selection().then(|| self.selected_shown().len());
+        let shown = selected.unwrap_or_else(|| self.shown_count());
+        let hint = |plain: &'static str| selected.map_or(plain, |_| t.sel_bulk_hint);
+        let none = (shown == 0).then_some(if selected.is_some() {
+            t.selection_all_hidden
+        } else {
+            t.no_match
+        });
+        // Top N shows the best photos: deleting what it shows would delete exactly those. A
+        // selection among them is the user's own choice.
+        let delete_shown = if selected.is_some() {
             delete
         } else {
-            delete_shown
+            delete.or(self.options.top.map(|_| t.bulk_delete_top))
         };
         vec![
-            Row::new(Command::Copy, label(t.bulk_copy, t.sel_copy), None)
+            Row::new(Command::Copy, t.bulk_copy, None)
                 .hint(hint(t.transfer_copy_cmd))
                 .disabled(transfer.or(none)),
-            Row::new(Command::Move, label(t.bulk_move, t.sel_move), None)
+            Row::new(Command::Move, t.bulk_move, None)
                 .hint(hint(t.transfer_move_cmd))
                 .disabled(transfer.or(none)),
             Row::new(
-                Command::DeleteSelection,
-                label(t.bulk_delete, t.sel_delete),
-                None,
-            )
-            .hint(hint(t.bulk_delete_hint))
-            .disabled(delete_shown.or(none)),
-            Row::new(
-                Command::DeleteRejected,
-                (t.cmd_delete_rejected)(rejected),
-                None,
-            )
-            .hint(t.delete_rejected_hint)
-            .disabled(delete.or((rejected == 0).then_some(t.bar_none_rejected))),
-            Row::new(
                 Command::Rename { all: true },
-                label(t.cmd_rename_all, t.sel_rename),
-                Some(i18n::with_shift("F2")),
+                t.cmd_rename_all,
+                Some(format!("{SHIFT}+F2")),
             )
-            .disabled(
-                self.rename_block(None)
-                    .or((shown == 0).then_some(t.no_match)),
-            ),
-            Row::new(Command::RestoreShown, (t.bulk_restore)(deleted), None)
+            .disabled(self.rename_block(None).or(none)),
+            // It pins the selected photos shown: without a selection there is `V`.
+            Row::new(Command::PinSelection, t.cmd_pin_selection, None)
+                .hint(t.pin_filter_hint)
+                .disabled(if selected.is_none() {
+                    Some(t.selection_none)
+                } else {
+                    none.or_else(|| self.menu_block(Change::Pin, None))
+                }),
+            Row::new(Command::DeleteSelection, t.bulk_delete, None)
+                .hint(hint(t.bulk_delete_hint))
+                .disabled(delete_shown.or(none)),
+            Row::new(Command::RestoreShown, t.bulk_restore, None)
                 .hint(t.bulk_restore_hint)
                 .disabled((deleted == 0).then_some(t.bar_none_deleted)),
-            Row::new(
-                Command::ClearPins,
-                (t.cmd_clear_pins)(self.pins.len()),
-                Some(i18n::with_ctrl(&i18n::with_shift("V"))),
-            )
-            .hint(t.pin_filter_hint)
-            .disabled(self.pins.is_empty().then_some(t.pins_none)),
         ]
     }
 
@@ -981,6 +1027,15 @@ impl CernoApp {
             self.menu_block(Change::Rename, path)
         }
     }
+}
+
+/// The filters with a card of their own; sort, Top N and the boxes are in the filter bar.
+fn filter_rows() -> Vec<palette::Row<Command>> {
+    let t = i18n::t();
+    vec![
+        palette::Row::new(Command::NameList, t.menu_name_list, None).hint(t.name_list_intro),
+        palette::Row::new(Command::Keywords, t.menu_keywords, None).hint(t.keywords_intro),
+    ]
 }
 
 /// The languages, the current one ticked (*Language*'s list).

@@ -1,7 +1,7 @@
 //! The filter bar at the top. Left, what is shown: photos, videos or the best N photos, one
 //! camera or all, then the filter groups (rating, colour, blurry / duplicates) and "similar
 //! photos". Right, what comes of it: the analysis status, the sort, the count with its reset.
-//! What acts on the photos shown is the menu bar's *Visible photos* (since 1.11).
+//! What acts on the photos shown is the menu bar's *Photos shown* (since 1.11).
 //!
 //! The filter mode (`Ctrl+F`, `app/filter_mode.rs`) walks the bar with a frame Cerno draws
 //! itself – never egui's focus, or `Space` would click a box again: [`Slot`] names each place
@@ -66,7 +66,7 @@ pub enum Slot {
     Filter(FilterKind),
     Similar,
     NameList,
-    /// The keyword filter's chip: `Space` / `Enter` open its card (`Visible photos ▸ By
+    /// The keyword filter's chip: `Space` / `Enter` open its card (`Filter ▸ By
     /// keyword …`) to change the pick – the chip's click, for the mouse, ends the filter.
     Keywords,
     Refresh,

@@ -1,9 +1,9 @@
-//! The camera time card (*Visible photos ▸ Camera time …*): every camera of the folder with
+//! The camera time card (*Whole folder ▸ Camera time …*): every camera of the folder with
 //! its photo count and an offset field (`±h:mm:ss`, `camera_time::parse_offset`), Reset per
 //! camera, Apply (`Enter`) and Cancel (`Esc`).
 
 use eframe::egui::{
-    Align, Context, FontId, Grid, Id, Key, Layout, Modifiers, Rect, RichText, TextEdit, vec2,
+    Align2, Context, FontId, Grid, Id, Key, Modifiers, Rect, RichText, TextEdit, vec2,
 };
 
 use crate::camera_time;
@@ -68,7 +68,9 @@ pub fn show(ctx: &Context, window: Rect, rows: &mut [Row]) -> Output {
                             .color(tokens::MUTED),
                     );
                     let wrong = camera_time::parse_offset(&row.text).is_none();
-                    let mut field = TextEdit::singleline(&mut row.text).hint_text("0:00:00");
+                    let mut field = TextEdit::singleline(&mut row.text)
+                        .hint_text("0:00:00")
+                        .align(Align2::LEFT_CENTER);
                     if wrong {
                         field = field.text_color(tokens::STATUS_ERROR);
                     }
@@ -97,7 +99,7 @@ pub fn show(ctx: &Context, window: Rect, rows: &mut [Row]) -> Output {
             );
         }
         ui.add_space(12.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        modal::buttons(ui, |ui| {
             let apply = ui
                 .add_enabled(
                     valid && !rows.is_empty(),

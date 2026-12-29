@@ -1,9 +1,10 @@
 //! A gamepad for culling from the sofa (CER-93): what its buttons ask for ([`Buttons`], pure) and
-//! the thread that reads it ([`Reader`], through `gilrs`). Fixed mapping, by the buttons' place;
-//! the sticks do nothing. What an [`Act`] does where is the app's side (`app/gamepad.rs`).
+//! the thread that reads it ([`Reader`], through `gilrs`). Fixed mapping, by the buttons' place,
+//! one thing a button; only browsing is on the triggers and the left stick. What an [`Act`] does
+//! where is the app's side (`app/gamepad.rs`).
 //!
-//! The thread blocks until something happens and wakes the window only for a button Cerno knows:
-//! a stick that drifts, or a gamepad in use by another program, redraws nothing.
+//! The thread blocks until something happens and wakes the window only for what Cerno knows: a
+//! stick that drifts, or a gamepad in use by another program, redraws nothing.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,9 +21,18 @@ const WAIT: Duration = Duration::from_millis(500);
 const REPEAT_AFTER: Duration = Duration::from_millis(400);
 const REPEAT_EVERY: Duration = Duration::from_millis(60);
 
-/// The buttons Cerno knows, by their place on the gamepad (south is `A` / `✕`).
+/// The left stick counts as a direction from this far out, until it is back within the second.
+const STICK_ON: f32 = 0.6;
+const STICK_OFF: f32 = 0.4;
+
+/// Nearer to its middle the right stick does nothing.
+const STICK_REST: f32 = 0.2;
+
+/// The buttons Cerno knows, by their place on the gamepad (south is `A` / `✕`), and the left
+/// stick's four directions, which count as buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
+    /// The D-pad.
     Left,
     Right,
     Up,
@@ -33,12 +43,16 @@ pub enum Button {
     North,
     LeftShoulder,
     RightShoulder,
-    /// The trigger below the left shoulder button: held, it only ever deletes.
     LeftTrigger,
+    RightTrigger,
     /// *Menu* / *Options*.
     Start,
-    /// *View* / *Share*.
+    /// *Back* on the Xbox 360, *View* / *Share* on others.
     Select,
+    StickLeft,
+    StickRight,
+    StickUp,
+    StickDown,
 }
 
 /// What a button asks for.
@@ -48,53 +62,89 @@ pub enum Act {
     Right,
     Up,
     Down,
-    /// 5, 3 or 1.
+    /// 2 to 5: one star is the keyboard's and the mouse's.
     Stars(u8),
     Reject,
-    Zoom,
-    Compare,
-    Undo,
+    Pin,
+    /// Further in: 100 %, the grid's photo; in a menu it chooses.
+    Enter,
+    /// Out again, like `Esc`.
     Back,
-    /// The left trigger held, then the button that rejects.
-    Delete,
+    Compare,
+    Grid,
+    Undo,
+    /// The quick menu.
+    Menu,
 }
 
-/// What a button does pressed alone; the trigger does nothing.
-fn alone(button: Button) -> Option<Act> {
-    Some(match button {
-        Button::Left => Act::Left,
-        Button::Right => Act::Right,
-        Button::Up => Act::Up,
-        Button::Down => Act::Down,
-        // The higher the button, the better the photo; the one on the right throws it out.
-        Button::North => Act::Stars(5),
-        Button::West => Act::Stars(3),
-        Button::South => Act::Stars(1),
-        Button::East => Act::Reject,
+/// What a button does.
+fn act(button: Button) -> Act {
+    match button {
+        Button::LeftTrigger | Button::StickLeft => Act::Left,
+        Button::RightTrigger | Button::StickRight => Act::Right,
+        Button::StickUp => Act::Up,
+        Button::StickDown => Act::Down,
+        Button::Right => Act::Stars(2),
+        Button::Down => Act::Stars(3),
+        Button::Left => Act::Stars(4),
+        Button::Up => Act::Stars(5),
+        Button::South => Act::Enter,
+        Button::East => Act::Back,
+        Button::West => Act::Reject,
+        Button::North => Act::Pin,
         Button::LeftShoulder => Act::Compare,
-        Button::RightShoulder => Act::Zoom,
-        Button::Start => Act::Undo,
-        Button::Select => Act::Back,
-        Button::LeftTrigger => return None,
-    })
+        Button::RightShoulder => Act::Grid,
+        Button::Select => Act::Undo,
+        Button::Start => Act::Menu,
+    }
+}
+
+/// The left stick as a button: the direction it points to now, `held` the one it pointed to.
+/// Between two directions the stronger one counts; around the threshold nothing flickers.
+fn stick_button(x: f32, y: f32, held: Option<Button>) -> Option<Button> {
+    let towards = |button| match button {
+        Button::StickLeft => -x,
+        Button::StickRight => x,
+        Button::StickUp => y,
+        _ => -y,
+    };
+    if held.is_some_and(|button| towards(button) > STICK_OFF) {
+        return held;
+    }
+    let button = match (x.abs() >= y.abs(), x > 0.0, y > 0.0) {
+        (true, true, _) => Button::StickRight,
+        (true, false, _) => Button::StickLeft,
+        (false, _, true) => Button::StickUp,
+        (false, _, false) => Button::StickDown,
+    };
+    (towards(button) > STICK_ON).then_some(button)
+}
+
+/// The right stick's direction, 0 to 1 long: nothing near the middle, then slowly more.
+fn look(x: f32, y: f32) -> [f32; 2] {
+    let far = x.hypot(y);
+    if far <= STICK_REST {
+        return [0.0, 0.0];
+    }
+    let strength = ((far - STICK_REST) / (1.0 - STICK_REST)).min(1.0).powi(2);
+    [x / far * strength, y / far * strength]
 }
 
 /// The buttons held on every gamepad, and the direction that repeats.
 #[derive(Debug, Default)]
 pub struct Buttons {
-    /// Per gamepad, one bit per [`Button`]: a trigger on one doesn't change another's buttons.
-    held: BTreeMap<usize, u16>,
+    /// Per gamepad, one bit per [`Button`].
+    held: BTreeMap<usize, u32>,
     /// The direction held last, on which gamepad, and when it goes on.
     repeat: Option<(usize, Button, Instant)>,
 }
 
-fn bit(button: Button) -> u16 {
+fn bit(button: Button) -> u32 {
     1 << button as u16
 }
 
 impl Buttons {
-    /// A button went down. A press while the trigger is held never does what the button does
-    /// alone: it deletes, or nothing.
+    /// A button went down.
     pub fn press(&mut self, pad: usize, button: Button, now: Instant) -> Option<Act> {
         let held = self.held.entry(pad).or_default();
         // Down already: a held button acts once.
@@ -102,17 +152,13 @@ impl Buttons {
             return None;
         }
         *held |= bit(button);
-        self.repeat = None;
-        if *held & bit(Button::LeftTrigger) != 0 {
-            return (button == Button::East).then_some(Act::Delete);
-        }
-        if matches!(
+        let act = act(button);
+        self.repeat = matches!(act, Act::Left | Act::Right | Act::Up | Act::Down).then_some((
+            pad,
             button,
-            Button::Left | Button::Right | Button::Up | Button::Down
-        ) {
-            self.repeat = Some((pad, button, now + REPEAT_AFTER));
-        }
-        alone(button)
+            now + REPEAT_AFTER,
+        ));
+        Some(act)
     }
 
     pub fn release(&mut self, pad: usize, button: Button) {
@@ -135,7 +181,7 @@ impl Buttons {
             return None;
         }
         *due = now + REPEAT_EVERY;
-        alone(*button)
+        Some(act(*button))
     }
 
     /// The press just taken counts for nothing: its direction doesn't go on either.
@@ -165,7 +211,7 @@ impl Buttons {
 }
 
 /// What the thread tells the window, with the number `gilrs` gave the gamepad.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
     Connected(usize),
     Disconnected(usize),
@@ -175,6 +221,11 @@ pub enum Event {
         button: Button,
         pressed: bool,
         at: Instant,
+    },
+    /// The right stick, to the right and up, each −1 to 1; both 0 once it is let go.
+    Look {
+        pad: usize,
+        towards: [f32; 2],
     },
 }
 
@@ -248,7 +299,7 @@ impl Reader {
 /// The thread: `gilrs`.
 mod device {
     use super::*;
-    use gilrs::{EventType, GamepadId, Gilrs, GilrsBuilder, MappingSource};
+    use gilrs::{Axis, EventType, GamepadId, Gilrs, GilrsBuilder, MappingSource};
 
     pub(super) fn read(tx: &Sender<Event>, shared: &Shared, ctx: &egui::Context) {
         let stopped = || shared.stop.load(Ordering::Relaxed);
@@ -257,8 +308,7 @@ mod device {
                 return;
             }
             // Without force feedback, which would run a thread of its own. The default filters
-            // turn a D-pad reported as axes into buttons; half-pressed counts for the trigger, so
-            // a trigger not quite down doesn't leave the other button acting alone.
+            // turn a D-pad reported as axes into buttons; a trigger counts from halfway down.
             let mut gilrs = match GilrsBuilder::new()
                 .with_force_feedback(false)
                 .set_axis_to_btn(0.5, 0.4)
@@ -326,6 +376,8 @@ mod device {
             ctx.request_repaint();
             sent
         };
+        // Where each gamepad's sticks are, and what they last counted as.
+        let mut sticks: BTreeMap<usize, Sticks> = BTreeMap::new();
         // Those there from the start; one plugged in later says so.
         let there: Vec<GamepadId> = gilrs.gamepads().map(|(id, _)| id).collect();
         for id in there {
@@ -358,6 +410,7 @@ mod device {
                 }
                 EventType::Disconnected if known.contains(&id) => {
                     known.retain(|other| *other != id);
+                    sticks.remove(&id.into());
                     send(Event::Disconnected(id.into()))
                 }
                 EventType::ButtonPressed(button, _) | EventType::ButtonReleased(button, _)
@@ -373,7 +426,13 @@ mod device {
                         None => true,
                     }
                 }
-                // Sticks and how far a trigger is down: nothing to redraw for.
+                // Followed without the focus too, but then nothing is said.
+                EventType::AxisChanged(axis, value, _) if known.contains(&id) => {
+                    let pad = id.into();
+                    let events = sticks.entry(pad).or_default().moved(pad, axis, value);
+                    !shared.focused.load(Ordering::Relaxed) || events.into_iter().all(&send)
+                }
+                // How far a trigger is down: nothing to redraw for.
                 _ => true,
             };
             if !sent {
@@ -381,6 +440,47 @@ mod device {
             }
         }
         false
+    }
+
+    #[derive(Default)]
+    struct Sticks {
+        left: [f32; 2],
+        right: [f32; 2],
+        held: Option<Button>,
+        look: [f32; 2],
+    }
+
+    impl Sticks {
+        /// What a stick's move means; nothing for one that only trembles.
+        fn moved(&mut self, pad: usize, axis: Axis, value: f32) -> Vec<Event> {
+            match axis {
+                Axis::LeftStickX => self.left[0] = value,
+                Axis::LeftStickY => self.left[1] = value,
+                Axis::RightStickX => self.right[0] = value,
+                Axis::RightStickY => self.right[1] = value,
+                _ => return Vec::new(),
+            }
+            let mut events = Vec::new();
+            let held = stick_button(self.left[0], self.left[1], self.held);
+            if held != self.held {
+                let at = Instant::now();
+                let event = |button, pressed| Event::Button {
+                    pad,
+                    button,
+                    pressed,
+                    at,
+                };
+                events.extend(self.held.map(|button| event(button, false)));
+                events.extend(held.map(|button| event(button, true)));
+                self.held = held;
+            }
+            let towards = look(self.right[0], self.right[1]);
+            if towards != self.look {
+                self.look = towards;
+                events.push(Event::Look { pad, towards });
+            }
+            events
+        }
     }
 
     /// Whether the places of the gamepad's buttons are known. Windows lists every game controller
@@ -419,6 +519,7 @@ mod device {
             gilrs::Button::LeftTrigger => Button::LeftShoulder,
             gilrs::Button::RightTrigger => Button::RightShoulder,
             gilrs::Button::LeftTrigger2 => Button::LeftTrigger,
+            gilrs::Button::RightTrigger2 => Button::RightTrigger,
             gilrs::Button::Start => Button::Start,
             gilrs::Button::Select => Button::Select,
             _ => return None,
@@ -459,6 +560,36 @@ mod device {
             assert!(ended < Duration::from_millis(200));
         }
 
+        /// A stick pushed over presses once and lets go once; trembling in the middle says nothing.
+        #[test]
+        fn a_stick_presses_its_direction() {
+            let pressed = |events: Vec<Event>| -> Vec<(Button, bool)> {
+                events
+                    .into_iter()
+                    .filter_map(|event| match event {
+                        Event::Button {
+                            button, pressed, ..
+                        } => Some((button, pressed)),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let mut sticks = Sticks::default();
+            assert!(sticks.moved(0, Axis::LeftStickX, 0.1).is_empty());
+            assert!(sticks.moved(0, Axis::RightStickY, -0.1).is_empty());
+            let right = pressed(sticks.moved(0, Axis::LeftStickX, 0.9));
+            assert_eq!(right, [(Button::StickRight, true)]);
+            assert!(sticks.moved(0, Axis::LeftStickX, 0.5).is_empty());
+            let over = pressed(sticks.moved(0, Axis::LeftStickX, -1.0));
+            let wanted = [(Button::StickRight, false), (Button::StickLeft, true)];
+            assert_eq!(over, wanted);
+            let rest = pressed(sticks.moved(0, Axis::LeftStickX, 0.0));
+            assert_eq!(rest, [(Button::StickLeft, false)]);
+            let towards = [0.0, 1.0];
+            let up = sticks.moved(0, Axis::RightStickY, 1.0);
+            assert_eq!(up, [Event::Look { pad: 0, towards }]);
+        }
+
         #[test]
         fn shoulders_and_triggers_are_not_mixed_up() {
             assert_eq!(
@@ -469,7 +600,10 @@ mod device {
                 named(gilrs::Button::LeftTrigger2),
                 Some(Button::LeftTrigger)
             );
-            assert_eq!(named(gilrs::Button::RightTrigger2), None);
+            assert_eq!(
+                named(gilrs::Button::RightTrigger2),
+                Some(Button::RightTrigger)
+            );
             assert_eq!(named(gilrs::Button::Mode), None);
         }
     }
@@ -485,75 +619,66 @@ mod tests {
     fn every_button_does_one_thing() {
         let now = Instant::now();
         for (button, act) in [
-            (Button::Left, Some(Act::Left)),
-            (Button::Right, Some(Act::Right)),
-            (Button::Up, Some(Act::Up)),
-            (Button::Down, Some(Act::Down)),
-            (Button::North, Some(Act::Stars(5))),
-            (Button::West, Some(Act::Stars(3))),
-            (Button::South, Some(Act::Stars(1))),
-            (Button::East, Some(Act::Reject)),
-            (Button::LeftShoulder, Some(Act::Compare)),
-            (Button::RightShoulder, Some(Act::Zoom)),
-            (Button::Start, Some(Act::Undo)),
-            (Button::Select, Some(Act::Back)),
-            (Button::LeftTrigger, None),
+            (Button::LeftTrigger, Act::Left),
+            (Button::RightTrigger, Act::Right),
+            (Button::StickLeft, Act::Left),
+            (Button::StickRight, Act::Right),
+            (Button::StickUp, Act::Up),
+            (Button::StickDown, Act::Down),
+            (Button::Right, Act::Stars(2)),
+            (Button::Down, Act::Stars(3)),
+            (Button::Left, Act::Stars(4)),
+            (Button::Up, Act::Stars(5)),
+            (Button::South, Act::Enter),
+            (Button::East, Act::Back),
+            (Button::West, Act::Reject),
+            (Button::North, Act::Pin),
+            (Button::LeftShoulder, Act::Compare),
+            (Button::RightShoulder, Act::Grid),
+            (Button::Select, Act::Undo),
+            (Button::Start, Act::Menu),
         ] {
             let mut buttons = Buttons::default();
-            assert_eq!(buttons.press(PAD, button, now), act, "{button:?}");
+            // Whatever else is held: no button changes another.
+            buttons.press(PAD, Button::LeftShoulder, now);
+            buttons.release(PAD, Button::LeftShoulder);
+            buttons.press(1, Button::LeftTrigger, now);
+            assert_eq!(buttons.press(PAD, button, now), Some(act), "{button:?}");
             assert_eq!(buttons.press(PAD, button, now), None, "held: once");
             buttons.release(PAD, button);
-            assert_eq!(buttons.press(PAD, button, now), act, "again");
+            assert_eq!(buttons.press(PAD, button, now), Some(act), "again");
         }
     }
 
-    /// Deleting needs the trigger first; while it is held no button acts alone.
     #[test]
-    fn only_the_trigger_and_then_the_reject_button_delete() {
-        let now = Instant::now();
-        let mut buttons = Buttons::default();
-        buttons.press(PAD, Button::LeftTrigger, now);
-        assert_eq!(buttons.press(PAD, Button::East, now), Some(Act::Delete));
-        assert_eq!(buttons.press(PAD, Button::East, now), None, "held: once");
-        for button in [
-            Button::North,
-            Button::West,
-            Button::South,
-            Button::Right,
-            Button::Start,
-            Button::Select,
-            Button::LeftShoulder,
-            Button::RightShoulder,
-        ] {
-            assert_eq!(buttons.press(PAD, button, now), None, "{button:?}");
-        }
-        assert_eq!(buttons.next_repeat(now), None);
-
-        // The other way round it is a rejection, and stays one.
-        let mut buttons = Buttons::default();
-        assert_eq!(buttons.press(PAD, Button::East, now), Some(Act::Reject));
-        assert_eq!(buttons.press(PAD, Button::LeftTrigger, now), None);
-        // The trigger let go: the button acts alone again.
-        buttons.release(PAD, Button::East);
-        buttons.release(PAD, Button::LeftTrigger);
-        assert_eq!(buttons.press(PAD, Button::East, now), Some(Act::Reject));
+    fn the_left_stick_is_four_buttons() {
+        assert_eq!(stick_button(0.5, 0.0, None), None);
+        assert_eq!(stick_button(0.7, 0.3, None), Some(Button::StickRight));
+        assert_eq!(stick_button(-0.7, 0.3, None), Some(Button::StickLeft));
+        assert_eq!(stick_button(0.3, 0.8, None), Some(Button::StickUp));
+        assert_eq!(stick_button(0.3, -0.8, None), Some(Button::StickDown));
+        // It stays held a little below, and while the other axis overtakes it.
+        let right = Some(Button::StickRight);
+        assert_eq!(stick_button(0.5, 0.7, right), right);
+        assert_eq!(stick_button(0.3, 0.0, right), None);
     }
 
     #[test]
-    fn one_gamepads_trigger_is_not_anothers() {
-        let now = Instant::now();
-        let mut buttons = Buttons::default();
-        buttons.press(0, Button::LeftTrigger, now);
-        assert_eq!(buttons.press(1, Button::East, now), Some(Act::Reject));
-        buttons.forget(0);
-        assert_eq!(buttons.press(0, Button::East, now), Some(Act::Reject));
+    fn the_right_stick_rests_in_its_middle() {
+        assert_eq!(look(0.1, -0.15), [0.0, 0.0]);
+        assert_eq!(look(1.0, 0.0), [1.0, 0.0]);
+        let [x, y] = look(-0.6, 0.0);
+        assert!(x < 0.0 && x > -0.5 && y == 0.0, "slower when near: {x}");
     }
 
     #[test]
     fn a_held_direction_repeats_and_nothing_else_does() {
         let start = Instant::now();
         let mut buttons = Buttons::default();
-        assert_eq!(buttons.press(PAD, Button::Right, start), Some(Act::Right));
+        assert_eq!(
+            buttons.press(PAD, Button::RightTrigger, start),
+            Some(Act::Right)
+        );
         assert_eq!(buttons.repeated(start), None);
         let due = start + REPEAT_AFTER;
         assert_eq!(buttons.next_repeat(start), Some(REPEAT_AFTER));
@@ -567,17 +692,17 @@ mod tests {
         buttons.press(PAD, Button::North, late);
         assert_eq!(buttons.next_repeat(late), None);
         for end in [
-            (|b: &mut Buttons| b.release(PAD, Button::Left)) as fn(&mut Buttons),
+            (|b: &mut Buttons| b.release(PAD, Button::LeftTrigger)) as fn(&mut Buttons),
             |b| b.forget(PAD),
             Buttons::clear,
         ] {
             buttons.clear();
-            buttons.press(PAD, Button::Left, late);
+            buttons.press(PAD, Button::LeftTrigger, late);
             assert!(buttons.next_repeat(late).is_some());
             end(&mut buttons);
             assert_eq!(buttons.repeated(late + REPEAT_AFTER), None);
         }
         // A release of a button never seen going down is nothing.
-        buttons.release(7, Button::Left);
+        buttons.release(7, Button::LeftTrigger);
     }
 }

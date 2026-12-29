@@ -37,8 +37,8 @@ pub static TEXTS: Texts = Texts {
     pins_cleared: "Toutes les photos désépinglées",
     pin_fact: "Épinglée",
     cmd_pin: "Épingler",
-    cmd_clear_pins: |n| format!("Tout désépingler ({n})"),
-    cmd_open_pins: |n| format!("Photos épinglées de tous les dossiers ({n})"),
+    cmd_clear_pins: "Tout désépingler",
+    cmd_open_pins: "Voir la collection",
     pins_title: "Photos épinglées",
     pins_hint: "Photos épinglées de tous les dossiers – ouvrir un dossier termine la collection",
     pins_folder_only: "Seulement dans un dossier, pas dans les photos épinglées",
@@ -93,13 +93,7 @@ pub static TEXTS: Texts = Texts {
     menu_camera_time: "Heure de l'appareil …",
     camera_time_title: "Heure de l'appareil",
     cmd_rename: "Renommer …",
-    cmd_rename_all: |n| {
-        if n == 1 {
-            "Renommer (1 photo) …".to_owned()
-        } else {
-            format!("Renommer ({n} photos) …")
-        }
-    },
+    cmd_rename_all: "Renommer …",
     rename_title: "Renommer",
     rename_all_title: |n| {
         if n == 1 {
@@ -157,7 +151,7 @@ pub static TEXTS: Texts = Texts {
     },
     cmd_pairs: "RAW+JPG comme une seule photo",
     pairs_hint: "Un RAW et un JPG du même nom apparaissent comme une seule photo – le JPG est affiché. Étoiles, couleur et description vont dans les deux fichiers, copier, déplacer et supprimer les prennent tous les deux ; les retouches ne modifient que le JPG.",
-    cmd_update_check: "Rechercher les mises à jour",
+    cmd_update_check: "Mises à jour : voir chaque jour",
     update_check_hint: "Une requête par jour à GitHub – rien sur vous ni sur vos photos",
     update_available: |v| format!("Cerno {v} est disponible – Aide › À propos"),
     cmd_update_download: |v| format!("Télécharger Cerno {v} …"),
@@ -246,24 +240,9 @@ pub static TEXTS: Texts = Texts {
 
     filter_rejected: "Rejetées",
     selection_delete: "Supprimer",
-    bulk_copy: |n| {
-        format!(
-            "Copier vers … ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    bulk_move: |n| {
-        format!(
-            "Déplacer vers … ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    bulk_delete: |n| {
-        format!(
-            "Supprimer ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
+    bulk_copy: "Copier vers …",
+    bulk_move: "Déplacer vers …",
+    bulk_delete: "Supprimer",
     bulk_delete_hint: "Toutes les photos que le filtre affiche. Après 5 secondes, elles vont dans le dossier caché .originals à côté d'elles – rien n'est supprimé définitivement, Esc les ramène.",
     filter_selected: "Sélectionnées",
     selection_hint: "Ctrl+clic sélectionne une photo ou la retire, Maj+clic une plage, un cadre tracé à la souris dans la grille ou les scènes toutes les photos qu'il touche, S la photo actuelle, Ctrl+A toutes les photos affichées. Tant que des photos sont sélectionnées, copier, déplacer, supprimer (Suppr aussi) et renommer toutes les photos affichées ne prennent qu'elles ; F2 renomme toujours la photo à l'écran. La sélection dure jusqu'à l'ouverture d'un autre dossier ; elle n'est enregistrée nulle part.",
@@ -273,14 +252,10 @@ pub static TEXTS: Texts = Texts {
     selection_cleared: "Sélection effacée",
     selection_deleted: "Une photo supprimée ne peut pas être sélectionnée",
     selection_clear_tooltip: "Un clic ou Échap efface la sélection",
-    sel_copy: "Copier la sélection vers …",
-    sel_move: "Déplacer la sélection vers …",
-    sel_delete: "Supprimer la sélection",
-    sel_rename: "Renommer la sélection …",
     sel_bulk_hint: "Les photos sélectionnées que le filtre affiche. Celles qu'il masque ne sont pas touchées. Sans sélection, la ligne prend toutes les photos affichées.",
-    cmd_select_all: "Sélectionner toutes les affichées",
+    cmd_select_all: "Tout sélectionner",
     cmd_clear_selection: "Effacer la sélection",
-    cmd_pin_selection: "Épingler la sélection",
+    cmd_pin_selection: "Épingler",
     selected_count: |n, hidden| {
         let s = if n == 1 { "" } else { "s" };
         if hidden == 0 {
@@ -300,12 +275,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_rejected_hint: "Toutes les photos rejetées du dossier, même celles que le filtre masque. Après 5 secondes, elles vont dans le dossier caché .originals – rien n'est supprimé définitivement.",
-    bulk_restore: |n| {
-        format!(
-            "Remettre en place ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
+    bulk_restore: "Restaurer les supprimées",
     bulk_restore_hint: "Toutes les photos supprimées que montre le filtre retournent dans leur dossier. Si le nom y est déjà pris, la photo reçoit un numéro – rien n'est écrasé.",
     photos_shown: |shown, total| format!("{shown} sur {total} photos"),
     photos_count: |n| format!("{n} {}", if n == 1 { "photo" } else { "photos" }),
@@ -410,30 +380,25 @@ pub static TEXTS: Texts = Texts {
     cmd_fullscreen: "Plein écran",
     cmd_compare: "Comparer",
     cmd_quad: "Vue à quatre",
-    cmd_zoom: "Photo entière ↔ 100 %",
-    cmd_split: "Entière et 100 %",
-    menu_overlay: "Superposition",
-    overlay_off: "Désactivée",
+    cmd_zoom: "Vue à 100 %",
+    cmd_split: "Divisée : entière, 100 %",
+    menu_overlay: "Contrôle",
+    overlay_off: "Désactivé",
     overlay_sharpness: "Contours nets",
     overlay_exposure: "Hautes lumières et ombres écrêtées",
-    overlay_fact_sharpness: "Superposition : netteté",
-    overlay_fact_exposure: "Superposition : exposition",
+    overlay_fact_sharpness: "Contrôle : netteté",
+    overlay_fact_exposure: "Contrôle : exposition",
     overlay_hint_sharpness: "Netteté : le violet marque les contours les plus nets de la photo",
     overlay_hint_exposure: "Exposition : rouge = brûlé, bleu = bouché",
-    overlay_hint_off: "Superposition désactivée",
+    overlay_hint_off: "Contrôle désactivé",
     overlay_show_on_photo: "Afficher sur la photo (O)",
     cmd_reject: "Rejeter",
-    cmd_delete_rejected: |n| {
-        format!(
-            "Supprimer les rejetées ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    cmd_auto_advance: "Avancer automatiquement",
+    cmd_delete_rejected: "Supprimer les rejetées",
+    cmd_auto_advance: "Avancer après une marque",
     cmd_pad_advance: "Manette : avancer après une marque",
     pad_advance_hint: "Les étoiles et le rejet à la manette passent à la photo suivante, comme la touche avec Maj",
     pad_none: "Aucune manette connectée",
-    pad_found: "Manette reconnue : la croix fait défiler, Y / △ donne 5 étoiles, B / ○ rejette – tous les boutons dans l'aide (F1)",
+    pad_found: "Manette reconnue : les gâchettes et le stick gauche font défiler, la croix donne 2 à 5 étoiles, X rejette, Start en montre plus",
     cmd_subfolders: "Inclure les sous-dossiers",
     subfolders_on: "Sous-dossiers inclus",
     subfolders_off: "Ce dossier seulement, sans sous-dossiers",
@@ -455,6 +420,11 @@ pub static TEXTS: Texts = Texts {
     menu_language: "Langue",
     menu_models: "Modèles et données",
     menu_visible: "Photos affichées",
+    menu_selection: "Sélection",
+    menu_folder: "Dossier entier",
+    menu_pins: "Épinglées · partout",
+    menu_filter: "Filtrer",
+    menu_hidden: |n| format!("{n} masquée{}", if n == 1 { "" } else { "s" }),
     menu_settings: "Réglages",
     label_none: "Sans couleur",
     loading: "Chargement…",
@@ -612,7 +582,6 @@ pub static TEXTS: Texts = Texts {
     folders_unreadable: "Illisible",
     folders_up: "Un niveau plus haut",
     folders_more: |n| format!("+{n} autres"),
-    cmd_folders: "Afficher les dossiers",
     section_comment: "Commentaire",
     section_keywords: "Mots-clés",
     comment_hint: "Écrire un commentaire …",
@@ -832,17 +801,37 @@ pub static TEXTS: Texts = Texts {
     help_pages_hint: "←/→ change de page",
     help_tab_about: "À propos",
     help_tab_pad: "Manette",
-    pad_intro: "Cerno reconnaît seul une manette en USB ou Bluetooth ; le clavier fonctionne comme toujours. C'est la place du bouton qui compte – les noms sont ceux des manettes Xbox et PlayStation.",
-    pad_browse: "Photo précédente / suivante",
-    pad_rows: "Une ligne plus haut / bas (grille, scènes, quatre photos)",
-    pad_zoom: "100 % sur les yeux ou le point le plus net",
-    pad_undo: "Annuler (Ctrl+Z)",
-    pad_back: "Retour, comme Esc",
-    pad_delete: "Supprimer : maintenir la gâchette, puis le bouton",
+    pad_intro: "Cerno reconnaît seul une manette en USB ou Bluetooth. Les noms sont ceux de la manette Xbox ; sur les autres, c'est la place du bouton qui compte (PlayStation : ✕ = A, ○ = B, □ = X, △ = Y).",
+    pad_labels: [
+        ["LT", "Photo précédente", "maintenu, ça continue"],
+        ["LB", "Comparer", "oui / non"],
+        [
+            "Stick gauche",
+            "Défiler ← →",
+            "en grille aussi les lignes ↑ ↓",
+        ],
+        ["Croix", "2 · 3 · 4 · 5 étoiles", "encore : sans étoiles"],
+        [
+            "Back",
+            "Annuler",
+            "la dernière action, même une suppression",
+        ],
+        ["RT", "Photo suivante", "maintenu, ça continue"],
+        ["RB", "Grille", "oui / non"],
+        ["Y", "Épingler", "encore : désépingler"],
+        ["B", "Retour", "partout, comme Esc"],
+        ["A", "Entrer", "100 %, ouvrir la photo, choisir"],
+        ["X", "Rejeter", "encore : annuler le rejet"],
+        ["Stick droit", "Se déplacer", "dans la photo agrandie"],
+        ["Start", "Menu rapide", "supprimer, plein écran, boutons"],
+    ],
+    pad_buttons: "Voir les boutons",
+    pad_choose: "choisir",
+    pad_close: "retour",
     pad_notes: [
-        "Les étoiles et le rejet passent à la photo suivante ; « Manette : avancer après une marque » dans les réglages le désactive.",
-        "Un bouton maintenu agit une fois, seule la croix continue à défiler. Après une suppression, il reste 5 secondes pour récupérer la photo, comme toujours.",
-        "La manette est au repos quand une fiche, une liste, le recadrage ou le mode filtre est ouvert, pendant la saisie et quand une autre fenêtre est devant.",
+        "Peu après des étoiles ou un rejet, la photo suivante arrive ; d'ici là, la note peut être changée. « Manette : avancer après une marque » dans les réglages le désactive. Une seule étoile se donne au clavier ou à la souris.",
+        "Après une suppression, il reste 5 secondes pour récupérer la photo avec B, comme toujours.",
+        "Dans le menu et l'aide, le stick gauche déplace la sélection. Dans une question, A choisit et B revient ; ce qui est irréversible ne se confirme qu'à la souris ou au clavier. La manette est au repos pendant la saisie et le recadrage, dans les listes et quand une autre fenêtre est devant.",
     ],
     about_intro: "Cerno affiche les photos sans attendre et aide à faire le tri – en local, sans compte ni cloud. Logiciel libre : le code source est ouvert.",
     about_version: "Version",
@@ -873,7 +862,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "D'abord parcourir vite (Espace) et rejeter les ratés avec X – sans trop réfléchir.",
                 "Puis « sans × » dans la barre de filtres : les rejetées disparaissent, noter alors de 1 à 5.",
-                "Pour finir, barre de menu (F10) › Photos affichées › « Supprimer les rejetées ».",
+                "Pour finir, barre de menu (F10) › Dossier entier › « Supprimer les rejetées ».",
             ],
         ),
         (
@@ -891,8 +880,8 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Choisir « Top 50 photos » dans la première case de la barre de filtres : Cerno propose les meilleures, d'abord une par série.",
                 "L'esthétique et la netteté sous la photo aident à décider – les étoiles, c'est vous qui les donnez.",
-                "Barre de menu (F10) › Photos affichées › Par liste de fichiers … : collez les noms choisis par un client – seules ces photos restent.",
-                "Photos affichées › Par mot-clé … : seulement les photos ayant l'un des mots-clés choisis. Quand vous tapez un mot-clé, Cerno propose ceux qui existent déjà.",
+                "Barre de menu (F10) › Filtrer › Par liste de fichiers … : collez les noms choisis par un client – seules ces photos restent.",
+                "Filtrer › Par mot-clé … : seulement les photos ayant l'un des mots-clés choisis. Quand vous tapez un mot-clé, Cerno propose ceux qui existent déjà.",
             ],
         ),
         (

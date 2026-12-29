@@ -37,8 +37,8 @@ pub static TEXTS: Texts = Texts {
     pins_cleared: "Every photo unpinned",
     pin_fact: "Pinned",
     cmd_pin: "Pin",
-    cmd_clear_pins: |n| format!("Unpin all ({n})"),
-    cmd_open_pins: |n| format!("Pinned photos of every folder ({n})"),
+    cmd_clear_pins: "Unpin all",
+    cmd_open_pins: "Show collection",
     pins_title: "Pinned photos",
     pins_hint: "Pinned photos of every folder – opening a folder ends the collection",
     pins_folder_only: "Only in a folder, not in the pinned photos",
@@ -90,13 +90,7 @@ pub static TEXTS: Texts = Texts {
     menu_camera_time: "Camera time …",
     camera_time_title: "Camera time",
     cmd_rename: "Rename …",
-    cmd_rename_all: |n| {
-        if n == 1 {
-            "Rename (1 photo) …".to_owned()
-        } else {
-            format!("Rename ({n} photos) …")
-        }
-    },
+    cmd_rename_all: "Rename …",
     rename_title: "Rename",
     rename_all_title: |n| {
         if n == 1 {
@@ -150,7 +144,7 @@ pub static TEXTS: Texts = Texts {
     camera_time_tooltip: |taken, offset| format!("Camera time {taken} – adjusted by {offset}"),
     cmd_pairs: "RAW+JPG as one photo",
     pairs_hint: "A RAW and a JPG of the same name appear as one photo – the JPG is shown. Stars, colour and description go into both files, copy, move and delete take both; edits change the JPG only.",
-    cmd_update_check: "Check for updates",
+    cmd_update_check: "Check for updates daily",
     update_check_hint: "Once a day one request to GitHub – nothing about you or your photos",
     update_available: |v| format!("Cerno {v} is available – Help › About Cerno"),
     cmd_update_download: |v| format!("Download Cerno {v} …"),
@@ -237,19 +231,9 @@ pub static TEXTS: Texts = Texts {
 
     filter_rejected: "Rejected",
     selection_delete: "Delete",
-    bulk_copy: |n| {
-        format!(
-            "Copy to … ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    bulk_move: |n| {
-        format!(
-            "Move to … ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    bulk_delete: |n| format!("Delete ({n} {})", if n == 1 { "photo" } else { "photos" }),
+    bulk_copy: "Copy to …",
+    bulk_move: "Move to …",
+    bulk_delete: "Delete",
     bulk_delete_hint: "Every photo the filter shows now. After 5 seconds they move into the hidden .originals folder beside them – nothing is deleted for good, Esc brings them back.",
     filter_selected: "Selected",
     selection_hint: "Ctrl+click selects a photo or lets it go, Shift+click a range, a frame dragged in the grid or the scenes every photo it touches, S the current photo, Ctrl+A every photo shown. While photos are selected, copy, move, delete (Del too) and renaming every photo shown take only them; F2 still renames the photo on screen. The selection lasts until another folder is opened; it is saved nowhere.",
@@ -259,14 +243,10 @@ pub static TEXTS: Texts = Texts {
     selection_cleared: "Selection cleared",
     selection_deleted: "A deleted photo can't be selected",
     selection_clear_tooltip: "Click or Esc clears the selection",
-    sel_copy: "Copy selection to …",
-    sel_move: "Move selection to …",
-    sel_delete: "Delete selection",
-    sel_rename: "Rename selection …",
     sel_bulk_hint: "The selected photos the filter shows. Selected ones it hides are left alone. Without a selection the row takes every photo shown.",
     cmd_select_all: "Select all shown",
     cmd_clear_selection: "Clear selection",
-    cmd_pin_selection: "Pin selection",
+    cmd_pin_selection: "Pin",
     selected_count: |n, hidden| {
         if hidden == 0 {
             format!("{n} selected")
@@ -282,11 +262,11 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_rejected_hint: "Every rejected photo in the folder, also those the filter hides now. After 5 seconds they move into the hidden .originals folder – nothing is deleted for good.",
-    bulk_restore: |n| format!("Put back ({n} {})", if n == 1 { "photo" } else { "photos" }),
+    bulk_restore: "Put back deleted",
     bulk_restore_hint: "Every deleted photo the filter shows goes back into its folder. When its name is taken there it gets a number – nothing is overwritten.",
     photos_shown: |shown, total| format!("{shown} of {total} photos"),
     photos_count: |n| format!("{n} {}", if n == 1 { "photo" } else { "photos" }),
-    photos_badge_tooltip: "How many photos the filter shows now – the menu bar's “Photos on screen” works on exactly these.",
+    photos_badge_tooltip: "How many photos the filter shows now – the menu bar's “Photos shown” works on exactly these.",
     filtered_position: |pos, shown, total| format!("{pos} / {shown} of {total}"),
     filtered_hint: |key| {
         format!(
@@ -383,30 +363,25 @@ pub static TEXTS: Texts = Texts {
     cmd_fullscreen: "Full screen",
     cmd_compare: "Compare",
     cmd_quad: "Four-up view",
-    cmd_zoom: "Whole photo ↔ 100 %",
-    cmd_split: "Whole and 100 %",
-    menu_overlay: "Overlay",
+    cmd_zoom: "100 % view",
+    cmd_split: "Split: whole and 100 %",
+    menu_overlay: "Check",
     overlay_off: "Off",
     overlay_sharpness: "Sharp edges",
     overlay_exposure: "Clipped highlights and shadows",
-    overlay_fact_sharpness: "Overlay: sharpness",
-    overlay_fact_exposure: "Overlay: exposure",
+    overlay_fact_sharpness: "Check: sharpness",
+    overlay_fact_exposure: "Check: exposure",
     overlay_hint_sharpness: "Sharpness: purple marks the photo's sharpest edges",
     overlay_hint_exposure: "Exposure: red = blown out, blue = crushed black",
-    overlay_hint_off: "Overlay off",
+    overlay_hint_off: "Check off",
     overlay_show_on_photo: "Show on the photo (O)",
     cmd_reject: "Reject",
-    cmd_delete_rejected: |n| {
-        format!(
-            "Delete rejected ({n} {})",
-            if n == 1 { "photo" } else { "photos" }
-        )
-    },
-    cmd_auto_advance: "Auto advance",
-    cmd_pad_advance: "Gamepad: on after a mark",
+    cmd_delete_rejected: "Delete rejected",
+    cmd_auto_advance: "Move on after a mark",
+    cmd_pad_advance: "Gamepad: move on after a mark",
     pad_advance_hint: "Stars and rejecting on the gamepad move on to the next photo, like the key with Shift",
     pad_none: "No gamepad connected",
-    pad_found: "Gamepad recognised: the D-pad browses, Y / △ gives 5 stars, B / ○ rejects – every button in the help (F1)",
+    pad_found: "Gamepad recognised: the triggers and the left stick browse, the D-pad gives 2 to 5 stars, X rejects, Start shows more",
     cmd_subfolders: "Include subfolders",
     subfolders_on: "Subfolders included",
     subfolders_off: "This folder only, without subfolders",
@@ -427,7 +402,12 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("Not opened: {err}"),
     menu_language: "Language",
     menu_models: "Models & data",
-    menu_visible: "Photos on screen",
+    menu_visible: "Photos shown",
+    menu_selection: "Selection",
+    menu_folder: "Whole folder",
+    menu_pins: "Pinned · every folder",
+    menu_filter: "Filter",
+    menu_hidden: |n| format!("{n} hidden"),
     menu_settings: "Settings",
     label_none: "No colour",
     loading: "Loading…",
@@ -577,7 +557,6 @@ pub static TEXTS: Texts = Texts {
     folders_unreadable: "Can't be read",
     folders_up: "One level up",
     folders_more: |n| format!("+{n} more"),
-    cmd_folders: "Show folders",
     section_comment: "Comment",
     section_keywords: "Keywords",
     comment_hint: "Write a comment …",
@@ -793,17 +772,29 @@ pub static TEXTS: Texts = Texts {
     help_pages_hint: "←/→ switches the page",
     help_tab_about: "About Cerno",
     help_tab_pad: "Gamepad",
-    pad_intro: "Cerno recognises a gamepad on USB or Bluetooth by itself; the keyboard goes on as always. A button counts by its place – the names are those on Xbox and PlayStation gamepads.",
-    pad_browse: "Previous / next photo",
-    pad_rows: "A row up / down (grid, scenes, four photos)",
-    pad_zoom: "100 % at the eyes or the sharpest spot",
-    pad_undo: "Undo (Ctrl+Z)",
-    pad_back: "Back, like Esc",
-    pad_delete: "Delete: hold the trigger, then the button",
+    pad_intro: "Cerno recognises a gamepad on USB or Bluetooth by itself. The names are those of the Xbox gamepad; on others a button counts by its place (PlayStation: ✕ = A, ○ = B, □ = X, △ = Y).",
+    pad_labels: [
+        ["LT", "Previous photo", "held, it goes on"],
+        ["LB", "Compare", "on / off"],
+        ["Left stick", "Browse ← →", "in the grid also rows ↑ ↓"],
+        ["D-pad", "2 · 3 · 4 · 5 stars", "again: no stars"],
+        ["Back", "Undo", "the last action, a deletion too"],
+        ["RT", "Next photo", "held, it goes on"],
+        ["RB", "Grid", "on / off"],
+        ["Y", "Pin", "again: unpin"],
+        ["B", "Back", "everywhere, like Esc"],
+        ["A", "Go in", "100 %, open the photo, choose"],
+        ["X", "Reject", "again: take it back"],
+        ["Right stick", "Look around", "while zoomed in"],
+        ["Start", "Quick menu", "delete, full screen, buttons"],
+    ],
+    pad_buttons: "Show the buttons",
+    pad_choose: "choose",
+    pad_close: "back",
     pad_notes: [
-        "Stars and rejecting move on to the next photo; “Gamepad: on after a mark” in the settings turns that off.",
-        "A button held acts once, only the D-pad goes on browsing. After deleting there are 5 seconds to bring the photo back, as always.",
-        "The gamepad rests while a card, a list, the crop or the filter mode is open, while you type, and while another window is in front.",
+        "Shortly after stars or a rejection the next photo comes; until then the rating can be changed. “Gamepad: move on after a mark” in the settings turns that off. One star is given with the keyboard or mouse only.",
+        "After deleting there are 5 seconds to bring the photo back with B, as always.",
+        "In the menu and the help the left stick moves the cursor. In a question A chooses and B goes back; what can't be undone is confirmed with the mouse or keyboard only. The gamepad rests while you type or crop, in lists, and while another window is in front.",
     ],
     about_intro: "Cerno shows photos without waiting and helps you sort them out – locally, without an account or a cloud. Free software: the source code is open.",
     about_version: "Version",
@@ -834,7 +825,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "First browse quickly (Space) and reject what failed with X – don't think twice.",
                 "Then tick “without ×” in the filter bar: the rejected ones are gone, now rate with 1–5.",
-                "Finally Menu bar (F10) › Photos on screen › “Delete rejected”.",
+                "Finally Menu bar (F10) › Whole folder › “Delete rejected”.",
             ],
         ),
         (
@@ -852,8 +843,8 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Choose “Top 50 photos” in the filter bar's first box: Cerno suggests the best, one from each series first.",
                 "Aesthetics and sharpness under the photo help you decide – the stars are yours to give.",
-                "Menu bar (F10) › Photos on screen › By file list …: paste the names a client chose – only those photos show.",
-                "Photos on screen › By keyword …: only the photos with one of the chosen keywords. While you type a keyword, Cerno offers the ones already in use.",
+                "Menu bar (F10) › Filter › By file list …: paste the names a client chose – only those photos show.",
+                "Filter › By keyword …: only the photos with one of the chosen keywords. While you type a keyword, Cerno offers the ones already in use.",
             ],
         ),
         (

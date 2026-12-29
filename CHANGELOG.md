@@ -9,13 +9,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ### Added
 
-- **Cull with a gamepad** – one on USB or Bluetooth is recognised by itself, also when it is plugged in later. The D-pad goes through the photos (and the grid's rows), the four buttons give 5, 3 or 1 star or reject and move on to the next photo, the shoulder buttons compare and zoom to 100 % at the face or sharpest spot, *Menu* / *Options* undoes and *View* / *Share* goes back like `Esc`. Deleting takes two buttons – the left trigger held, then the reject button – and the usual 5 seconds. The help (`F1`) shows the buttons on a page of its own; *Settings ▸ Gamepad: on after a mark* keeps marks on the photo. The gamepad rests while a card is open, while you type and while another window is in front.
+- **Cull with a gamepad** – one on USB or Bluetooth is recognised by itself, also when it is plugged in later. The triggers and the left stick go through the photos (the stick also through the grid's rows), the D-pad gives 2 to 5 stars, X rejects and Y pins; the same button again takes the mark away. Shortly after stars or a rejection the next photo comes – until then the mark can be changed. A goes in (100 % at the face or sharpest spot, or the grid's photo) and B back, the right stick moves the enlarged photo, LB compares, RB shows the grid, Back undoes. Start opens a quick menu, large enough for the sofa: delete, with the usual 5 seconds to bring the photo back, and full screen. In a question A chooses and B goes back; what can't be undone only the mouse or keyboard confirm. The help (`F1`) shows the buttons in their colours on a page of its own; hints grow while the gamepad is in use. *Settings ▸ Gamepad: move on after a mark* keeps marks on the photo. The gamepad rests while you type and while another window is in front.
 - **The mouse pointer leaves the photo in full screen** – on `F11` it disappears over the photo and comes back at the first move, click or turn of the wheel; after resting for two seconds it goes again. Over a bar, the video controls, a card, the grid and the scenes it stays (CER-90).
 
 ### Changed
 
+- **The menu bar is grouped by what its rows act on** – the photos shown (or the selection), the whole folder, the pins of every folder, then the filters, the view and the settings. The groups' titles alone say how many photos they are about, so the rows are short enough to read whole. Compare, the four-up view and full screen are in *View*, *Overlay* is now called *Check*, greyed-out rows are easier to read, and the row under the pointer is neutral grey – blue means "on".
 - **Videos always fill the window** – a video smaller than the photo area is enlarged to fit it, playing and as a still picture; photos still stop at 100 %.
 - **Cerno starts a little faster on Windows** – the graphics driver, the longest single part of a start, is opened at the very beginning, while the folder, the first photo and the window get ready. The first photo shows about 35 ms earlier (about a tenth).
+
+### Fixed
+
+- **Cards are only as high as their content again** – since 1.21.0 *Models & data*, questions and the other cards (rename, file list, keywords, camera time, unsaved marks) filled the window from top to bottom.
+- **Cards in a small window** – the lists on the rename, file list and keyword cards get shorter there, so the buttons stay in sight; long button texts keep their distance from the edges, and the keyword search field is as high as the others.
+- **Long lists scroll** – in a low window a list of programs or languages ended at the window's edge, and the rows below it could not be seen.
 
 ## [1.21.0] – 2026-12-21
 

@@ -147,8 +147,8 @@ fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow, index: &IndexRo
     ui.add_space(18.0);
 
     let missing = status.missing();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         if !missing.is_empty() {
             let (label, tooltip) = download_label(&missing);
             if ui
@@ -230,6 +230,8 @@ fn index_row(ui: &mut Ui, index: &IndexRow) -> bool {
     };
     let mut clicked = false;
     ui.horizontal(|ui| {
+        // The label level with the button.
+        ui.set_min_height(theme::CONTROL);
         ui.label(
             RichText::new(t.index_label)
                 .font(FontId::proportional(text::BODY))

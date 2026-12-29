@@ -37,8 +37,8 @@ pub static TEXTS: Texts = Texts {
     pins_cleared: "Ninguna foto fijada ya",
     pin_fact: "Fijada",
     cmd_pin: "Fijar",
-    cmd_clear_pins: |n| format!("Desfijar todas ({n})"),
-    cmd_open_pins: |n| format!("Fotos fijadas de todas las carpetas ({n})"),
+    cmd_clear_pins: "Desfijar todas",
+    cmd_open_pins: "Ver la colección",
     pins_title: "Fotos fijadas",
     pins_hint: "Fotos fijadas de todas las carpetas – abrir una carpeta termina la colección",
     pins_folder_only: "Solo en una carpeta, no en las fotos fijadas",
@@ -91,13 +91,7 @@ pub static TEXTS: Texts = Texts {
     menu_camera_time: "Hora de la cámara …",
     camera_time_title: "Hora de la cámara",
     cmd_rename: "Renombrar …",
-    cmd_rename_all: |n| {
-        if n == 1 {
-            "Renombrar (1 foto) …".to_owned()
-        } else {
-            format!("Renombrar ({n} fotos) …")
-        }
-    },
+    cmd_rename_all: "Renombrar …",
     rename_title: "Renombrar",
     rename_all_title: |n| {
         if n == 1 {
@@ -151,7 +145,7 @@ pub static TEXTS: Texts = Texts {
     camera_time_tooltip: |taken, offset| format!("Hora de la cámara {taken}, ajustada {offset}"),
     cmd_pairs: "RAW+JPG como una sola foto",
     pairs_hint: "Un RAW y un JPG con el mismo nombre aparecen como una sola foto: se muestra el JPG. Estrellas, color y descripción van a los dos archivos, copiar, mover y eliminar se llevan ambos; las ediciones solo cambian el JPG.",
-    cmd_update_check: "Buscar actualizaciones",
+    cmd_update_check: "Buscar actualizaciones a diario",
     update_check_hint: "Una consulta al día a GitHub – nada sobre ti ni sobre tus fotos",
     update_available: |v| format!("Cerno {v} está disponible – Ayuda › Acerca de Cerno"),
     cmd_update_download: |v| format!("Descargar Cerno {v} …"),
@@ -238,9 +232,9 @@ pub static TEXTS: Texts = Texts {
 
     filter_rejected: "Rechazadas",
     selection_delete: "Eliminar",
-    bulk_copy: |n| format!("Copiar a … ({n} {})", if n == 1 { "foto" } else { "fotos" }),
-    bulk_move: |n| format!("Mover a … ({n} {})", if n == 1 { "foto" } else { "fotos" }),
-    bulk_delete: |n| format!("Eliminar ({n} {})", if n == 1 { "foto" } else { "fotos" }),
+    bulk_copy: "Copiar a …",
+    bulk_move: "Mover a …",
+    bulk_delete: "Eliminar",
     bulk_delete_hint: "Todas las fotos que muestra el filtro. A los 5 segundos pasan a la carpeta oculta .originals junto a ellas – nada se borra para siempre, Esc las recupera.",
     filter_selected: "Seleccionadas",
     selection_hint: "Ctrl+clic selecciona una foto o la quita, Mayús+clic un rango, un marco arrastrado en la cuadrícula o las escenas todas las fotos que toca, S la foto actual, Ctrl+A todas las fotos mostradas. Mientras haya fotos seleccionadas, copiar, mover, eliminar (también Supr) y renombrar todas las mostradas solo toman esas; F2 sigue renombrando la foto en pantalla. La selección dura hasta que se abre otra carpeta; no se guarda en ninguna parte.",
@@ -250,14 +244,10 @@ pub static TEXTS: Texts = Texts {
     selection_cleared: "Selección borrada",
     selection_deleted: "Una foto eliminada no se puede seleccionar",
     selection_clear_tooltip: "Un clic o Esc borra la selección",
-    sel_copy: "Copiar selección a …",
-    sel_move: "Mover selección a …",
-    sel_delete: "Eliminar selección",
-    sel_rename: "Renombrar selección …",
     sel_bulk_hint: "Las fotos seleccionadas que muestra el filtro. Las que oculta no se tocan. Sin selección, la fila toma todas las fotos mostradas.",
-    cmd_select_all: "Seleccionar todas las mostradas",
+    cmd_select_all: "Seleccionar todas",
     cmd_clear_selection: "Borrar selección",
-    cmd_pin_selection: "Fijar selección",
+    cmd_pin_selection: "Fijar",
     selected_count: |n, hidden| {
         let s = if n == 1 { "" } else { "s" };
         if hidden == 0 {
@@ -277,16 +267,11 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_rejected_hint: "Todas las fotos rechazadas de la carpeta, también las que el filtro oculta ahora. A los 5 segundos pasan a la carpeta oculta .originals – nada se borra para siempre.",
-    bulk_restore: |n| {
-        format!(
-            "Devolver a su sitio ({n} {})",
-            if n == 1 { "foto" } else { "fotos" }
-        )
-    },
+    bulk_restore: "Devolver las eliminadas",
     bulk_restore_hint: "Todas las fotos eliminadas que muestra el filtro vuelven a su carpeta. Si el nombre ya está ocupado, la foto recibe un número: no se sobrescribe nada.",
     photos_shown: |shown, total| format!("{shown} de {total} fotos"),
     photos_count: |n| format!("{n} {}", if n == 1 { "foto" } else { "fotos" }),
-    photos_badge_tooltip: "Cuántas fotos muestra ahora el filtro – «Fotos visibles» de la barra de menú actúa exactamente sobre estas.",
+    photos_badge_tooltip: "Cuántas fotos muestra ahora el filtro – «Fotos mostradas» de la barra de menú actúa exactamente sobre estas.",
     filtered_position: |pos, shown, total| format!("{pos} / {shown} de {total}"),
     filtered_hint: |key| {
         format!(
@@ -389,30 +374,25 @@ pub static TEXTS: Texts = Texts {
     cmd_fullscreen: "Pantalla completa",
     cmd_compare: "Comparar",
     cmd_quad: "Vista de cuatro",
-    cmd_zoom: "Foto completa ↔ 100 %",
-    cmd_split: "Completa y 100 %",
-    menu_overlay: "Superposición",
+    cmd_zoom: "Vista al 100 %",
+    cmd_split: "Dividida: entera, 100 %",
+    menu_overlay: "Revisar",
     overlay_off: "Desactivada",
     overlay_sharpness: "Bordes nítidos",
     overlay_exposure: "Luces y sombras recortadas",
-    overlay_fact_sharpness: "Superposición: nitidez",
-    overlay_fact_exposure: "Superposición: exposición",
+    overlay_fact_sharpness: "Revisar: nitidez",
+    overlay_fact_exposure: "Revisar: exposición",
     overlay_hint_sharpness: "Nitidez: el morado marca los bordes más nítidos de la foto",
     overlay_hint_exposure: "Exposición: rojo = quemado, azul = negro empastado",
-    overlay_hint_off: "Superposición desactivada",
+    overlay_hint_off: "Revisión desactivada",
     overlay_show_on_photo: "Mostrar en la foto (O)",
     cmd_reject: "Rechazar",
-    cmd_delete_rejected: |n| {
-        format!(
-            "Eliminar las rechazadas ({n} {})",
-            if n == 1 { "foto" } else { "fotos" }
-        )
-    },
-    cmd_auto_advance: "Avanzar automáticamente",
+    cmd_delete_rejected: "Eliminar las rechazadas",
+    cmd_auto_advance: "Avanzar tras marcar",
     cmd_pad_advance: "Mando: avanzar tras marcar",
     pad_advance_hint: "Las estrellas y el rechazo con el mando pasan a la foto siguiente, como la tecla con Mayús",
     pad_none: "Ningún mando conectado",
-    pad_found: "Mando reconocido: la cruceta pasa las fotos, Y / △ da 5 estrellas, B / ○ rechaza; todos los botones en la ayuda (F1)",
+    pad_found: "Mando reconocido: los gatillos y el stick izquierdo pasan las fotos, la cruceta da de 2 a 5 estrellas, X rechaza, Start muestra más",
     cmd_subfolders: "Incluir subcarpetas",
     subfolders_on: "Subcarpetas incluidas",
     subfolders_off: "Solo esta carpeta, sin subcarpetas",
@@ -433,7 +413,12 @@ pub static TEXTS: Texts = Texts {
     external_failed: |err| format!("No se abrió: {err}"),
     menu_language: "Idioma",
     menu_models: "Modelos y datos",
-    menu_visible: "Fotos visibles",
+    menu_visible: "Fotos mostradas",
+    menu_selection: "Selección",
+    menu_folder: "Carpeta completa",
+    menu_pins: "Fijadas · todas las carpetas",
+    menu_filter: "Filtrar",
+    menu_hidden: |n| format!("{n} oculta{}", if n == 1 { "" } else { "s" }),
     menu_settings: "Configuración",
     label_none: "Sin color",
     loading: "Cargando…",
@@ -587,7 +572,6 @@ pub static TEXTS: Texts = Texts {
     folders_unreadable: "No se puede leer",
     folders_up: "Un nivel más arriba",
     folders_more: |n| format!("+{n} más"),
-    cmd_folders: "Mostrar carpetas",
     section_comment: "Comentario",
     section_keywords: "Palabras clave",
     comment_hint: "Escribir un comentario …",
@@ -809,17 +793,41 @@ pub static TEXTS: Texts = Texts {
     help_pages_hint: "←/→ cambia de página",
     help_tab_about: "Acerca de Cerno",
     help_tab_pad: "Mando",
-    pad_intro: "Cerno reconoce solo un mando por USB o Bluetooth; el teclado funciona como siempre. Cuenta el lugar del botón; los nombres son los de los mandos de Xbox y PlayStation.",
-    pad_browse: "Foto anterior / siguiente",
-    pad_rows: "Una fila arriba / abajo (cuadrícula, escenas, cuatro fotos)",
-    pad_zoom: "100 % en los ojos o el punto más nítido",
-    pad_undo: "Deshacer (Ctrl+Z)",
-    pad_back: "Atrás, como Esc",
-    pad_delete: "Eliminar: mantener el gatillo y pulsar el botón",
+    pad_intro: "Cerno reconoce solo un mando por USB o Bluetooth. Los nombres son los del mando de Xbox; en otros cuenta el lugar del botón (PlayStation: ✕ = A, ○ = B, □ = X, △ = Y).",
+    pad_labels: [
+        ["LT", "Foto anterior", "mantenido, sigue"],
+        ["LB", "Comparar", "sí / no"],
+        [
+            "Stick izquierdo",
+            "Pasar fotos ← →",
+            "en la cuadrícula también filas ↑ ↓",
+        ],
+        [
+            "Cruceta",
+            "2 · 3 · 4 · 5 estrellas",
+            "otra vez: sin estrellas",
+        ],
+        ["Back", "Deshacer", "la última acción, también eliminar"],
+        ["RT", "Foto siguiente", "mantenido, sigue"],
+        ["RB", "Cuadrícula", "sí / no"],
+        ["Y", "Fijar", "otra vez: desfijar"],
+        ["B", "Atrás", "en todas partes, como Esc"],
+        ["A", "Entrar", "100 %, abrir la foto, elegir"],
+        ["X", "Rechazar", "otra vez: quitar el rechazo"],
+        ["Stick derecho", "Moverse", "por la foto ampliada"],
+        [
+            "Start",
+            "Menú rápido",
+            "eliminar, pantalla completa, botones",
+        ],
+    ],
+    pad_buttons: "Ver los botones",
+    pad_choose: "elegir",
+    pad_close: "atrás",
     pad_notes: [
-        "Las estrellas y el rechazo pasan a la foto siguiente; «Mando: avanzar tras marcar» en la configuración lo desactiva.",
-        "Un botón mantenido actúa una vez; solo la cruceta sigue pasando fotos. Tras eliminar quedan 5 segundos para recuperar la foto, como siempre.",
-        "El mando descansa mientras hay abierta una tarjeta, una lista, el recorte o el modo de filtros, al escribir y cuando otra ventana está delante.",
+        "Poco después de las estrellas o un rechazo llega la foto siguiente; hasta entonces se puede cambiar la valoración. «Mando: avanzar tras marcar» en la configuración lo desactiva. Una sola estrella se da con el teclado o el ratón.",
+        "Tras eliminar quedan 5 segundos para recuperar la foto con B, como siempre.",
+        "En el menú y la ayuda, el stick izquierdo mueve la selección. En una pregunta, A elige y B vuelve atrás; lo que no se puede deshacer solo se confirma con el ratón o el teclado. El mando descansa al escribir y recortar, en las listas y cuando otra ventana está delante.",
     ],
     about_intro: "Cerno muestra las fotos sin esperas y ayuda a seleccionarlas, en local, sin cuenta ni nube. Software libre: el código fuente es abierto.",
     about_version: "Versión",
@@ -850,7 +858,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Primero recorrer rápido (Espacio) y rechazar lo fallido con X, sin pensarlo mucho.",
                 "Después «sin ×» en la barra de filtros: las rechazadas desaparecen; ahora valorar de 1 a 5.",
-                "Por último, barra de menú (F10) › Fotos visibles › «Eliminar las rechazadas».",
+                "Por último, barra de menú (F10) › Carpeta completa › «Eliminar las rechazadas».",
             ],
         ),
         (
@@ -868,8 +876,8 @@ pub static TEXTS: Texts = Texts {
             &[
                 "Elegir «Top 50 fotos» en la primera casilla de la barra de filtros: Cerno propone las mejores, primero una de cada serie.",
                 "La estética y la nitidez bajo la foto ayudan a decidir; las estrellas las pones tú.",
-                "Barra de menú (F10) › Fotos visibles › Por lista de archivos …: pega los nombres que eligió un cliente – solo quedan esas fotos.",
-                "Fotos visibles › Por palabra clave …: solo las fotos con una de las palabras clave elegidas. Al escribir una, Cerno propone las que ya existen.",
+                "Barra de menú (F10) › Filtrar › Por lista de archivos …: pega los nombres que eligió un cliente – solo quedan esas fotos.",
+                "Filtrar › Por palabra clave …: solo las fotos con una de las palabras clave elegidas. Al escribir una, Cerno propone las que ya existen.",
             ],
         ),
         (

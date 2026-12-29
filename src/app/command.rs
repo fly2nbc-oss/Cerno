@@ -108,9 +108,9 @@ pub(super) enum Command {
     SetLabel(Option<Label>, Advance),
     /// `V` / `Shift+V`: mark in Cerno alone (CER-74).
     Pin(Advance),
-    /// *Visible photos ▸ Unpin all (n)* or `Ctrl+Shift+V`: asks first.
+    /// *Pinned ▸ Unpin all* or `Ctrl+Shift+V`: asks first.
     ClearPins,
-    /// *Visible photos ▸ Pinned photos of every folder (n)* or `Alt+V`.
+    /// *Pinned ▸ Show collection* or `Alt+V`.
     OpenPins,
     /// `S` / `Shift+S`: the current photo into the selection or out (CER-89).
     Select(Advance),
@@ -119,7 +119,7 @@ pub(super) enum Command {
         index: usize,
         range: bool,
     },
-    /// `Ctrl+A`, *Visible photos ▸ Select all shown*.
+    /// `Ctrl+A`, *Photos shown ▸ Select all shown*.
     SelectAll,
     /// `Esc` at the end of its chain, the info bar's count, *Clear the selection*.
     ClearSelection,
@@ -208,7 +208,7 @@ pub(super) enum Command {
     /// The filter mode's list of the sort box.
     SetSort(crate::view::SortKey),
 
-    // Visible photos.
+    // The menu bar's photo groups.
     Copy,
     Move,
     DeleteSelection,

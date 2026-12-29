@@ -27,8 +27,9 @@ pub mod tokens {
     pub const TEXT: Color32 = Color32::from_rgb(0xE6, 0xE6, 0xE6);
     /// ≈ 5.8:1 on `SURFACE`.
     pub const MUTED: Color32 = Color32::from_rgb(0x9A, 0x9A, 0x9A);
-    /// Greyed-out content; the reason is in the tooltip.
-    pub const DISABLED: Color32 = Color32::from_rgb(0x5A, 0x5A, 0x5A);
+    /// Greyed-out content; the reason is in the tooltip. 3.2:1 on `SURFACE`, lighter than the
+    /// design system's `#5A5A5A` (2.4:1): greyed-out rows are read, too.
+    pub const DISABLED: Color32 = Color32::from_rgb(0x6E, 0x6E, 0x6E);
     /// Dividers and the faint border of buttons, chips and segment groups.
     pub const LINE: Color32 = Color32::from_rgb(0x35, 0x35, 0x35);
     /// Only where the border is the element: boxes and text fields (≥ 3:1 on cards).
@@ -71,6 +72,8 @@ pub mod tokens {
     /// surfaces.
     pub const LABEL_BLUE: Color32 = Color32::from_rgb(0x33, 0x66, 0xE6);
     pub const LABEL_PURPLE: Color32 = Color32::from_rgb(0xA5, 0x6B, 0xC7);
+    /// The gamepad's blue button and its name as text: `LABEL_BLUE` is too dark to read there.
+    pub const BUTTON_BLUE: Color32 = Color32::from_rgb(0x4A, 0x7D, 0xF0);
 }
 
 /// The only font sizes of the UI – a few roles, as in the design system, instead of one size
@@ -392,6 +395,11 @@ impl egui::Widget for ActionButton<'_> {
         use tokens::*;
         // The fill depends on the hover the button reports, so it goes in behind it afterwards.
         let behind = ui.painter().add(egui::Shape::Noop);
+        // A long text keeps its distance from the edges.
+        let padding = ui.spacing().button_padding;
+        if self.min_size.y >= CONTROL {
+            ui.spacing_mut().button_padding.x = 12.0;
+        }
         let (rest, hover, color, border) = match self.kind {
             Kind::Primary => (ACCENT_FILL, ACCENT_FILL_HOVER, Color32::WHITE, None),
             Kind::Danger => (DANGER_FILL, DANGER_FILL_HOVER, Color32::WHITE, None),
@@ -404,6 +412,7 @@ impl egui::Widget for ActionButton<'_> {
                 .corner_radius(radius::MD)
                 .min_size(self.min_size),
         );
+        ui.spacing_mut().button_padding = padding;
         let hovered = response.hovered() && ui.is_enabled();
         let fill = if hovered { hover } else { rest };
         let stroke = match border {

@@ -3,7 +3,7 @@
 //! Enter confirms, Esc cancels. It replaces the system message boxes, which appeared light in
 //! the dark window and blocked it.
 
-use eframe::egui::{Align, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText};
+use eframe::egui::{Context, FontId, Id, Key, Label, Modifiers, Rect, RichText};
 
 use crate::i18n;
 use crate::theme::{self, text, tokens};
@@ -53,23 +53,21 @@ pub fn show(ctx: &Context, window: Rect, confirm: &Confirm<'_>) -> Option<bool> 
         );
         ui.add_space(24.0);
         let mut answer = None;
-        ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let yes = if confirm.danger {
-                    theme::danger_button(confirm.confirm)
-                } else {
-                    theme::primary_button(confirm.confirm)
-                };
-                if ui.add(yes).clicked() {
-                    answer = Some(true);
-                }
-                if ui
-                    .add(theme::secondary_button(confirm.cancel).min_width(100.0))
-                    .clicked()
-                {
-                    answer = Some(false);
-                }
-            });
+        modal::buttons(ui, |ui| {
+            let yes = if confirm.danger {
+                theme::danger_button(confirm.confirm)
+            } else {
+                theme::primary_button(confirm.confirm)
+            };
+            if ui.add(yes).clicked() {
+                answer = Some(true);
+            }
+            if ui
+                .add(theme::secondary_button(confirm.cancel).min_width(100.0))
+                .clicked()
+            {
+                answer = Some(false);
+            }
         });
         answer
     });
@@ -134,5 +132,35 @@ mod tests {
         assert_eq!(answer(Key::Enter), Some(true));
         assert_eq!(answer(Key::Escape), Some(false));
         assert_eq!(answer(Key::A), None);
+    }
+
+    /// A card is as high as what it says, not as the window: the buttons are its last line.
+    #[test]
+    fn the_card_ends_below_its_buttons() {
+        let ctx = crate::theme::test_context();
+        let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 700.0));
+        let confirm = Confirm {
+            title: "Delete?",
+            text: "Gone for good.".into(),
+            confirm: "Delete",
+            cancel: "Cancel",
+            danger: true,
+        };
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(window),
+                    ..Default::default()
+                },
+                |ui| {
+                    show(ui.ctx(), window, &confirm);
+                },
+            );
+            output.textures_delta.clear();
+        }
+        let height = ctx
+            .data(|d| d.get_temp::<f32>(Id::unique("confirm").with("height")))
+            .expect("measured");
+        assert!((60.0..160.0).contains(&height), "{height}");
     }
 }

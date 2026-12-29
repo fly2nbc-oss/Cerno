@@ -46,6 +46,7 @@ mod marks;
 mod menu;
 mod name_list;
 mod notice;
+mod pad_menu;
 mod pairs;
 mod panels;
 mod photos;
@@ -457,7 +458,8 @@ impl CernoApp {
         self.apply_face_zoom(&frames);
         self.aim_gamepad_zoom(&ctx, &frames);
         self.guarded(&ctx, "key", |app| app.handle_keys(&ctx, &frames));
-        self.handle_gamepad(&ctx, &frames);
+        self.menu_bar.fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        self.handle_gamepad(&ctx, window, &frames);
         self.sync_scene_order(&ctx);
         self.update_video(&ctx);
         // A key may have opened an online-only photo: its hint in this frame.

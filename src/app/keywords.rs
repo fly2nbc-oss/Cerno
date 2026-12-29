@@ -1,4 +1,4 @@
-//! Keywords across the folder (CER-68): the keyword filter (*Visible photos ▸ By keyword …* –
+//! Keywords across the folder (CER-68): the keyword filter (*Filter ▸ By keyword …* –
 //! its card, the pick in effect (`ViewOptions::keywords`, `Facts::tagged`), the filter bar's
 //! chip) and the vocabulary the description tab suggests from. A photo's keywords are this
 //! session's change (`Marks::descriptions`), else what the analysis read into the board. The
@@ -191,7 +191,7 @@ impl CernoApp {
         Arc::default()
     }
 
-    /// *Visible photos ▸ By keyword …*: the card, with the pick in effect ticked.
+    /// *Filter ▸ By keyword …*: the card, with the pick in effect ticked.
     pub(super) fn open_keywords(&mut self) {
         let vocabulary = self.vocabulary();
         let (mut untagged, mut unread) = (0, 0);

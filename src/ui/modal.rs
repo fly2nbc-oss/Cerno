@@ -34,10 +34,8 @@ pub fn show<R>(
             let backdrop = ui.allocate_rect(window, Sense::click());
             ui.painter().rect_filled(window, 0.0, tokens::SCRIM);
             let height_id = id.with("height");
-            let max_height = (window.height() - 48.0).max(120.0);
-            // The most the content may take: more scrolls inside the card (a small window,
-            // a high display scale).
-            let room = max_height - 2.0 * PAD;
+            // More scrolls inside the card (a small window, a high display scale).
+            let room = room(window);
             let height = ui
                 .data(|d| d.get_temp::<f32>(height_id))
                 .unwrap_or(160.0)
@@ -71,12 +69,14 @@ pub fn show<R>(
                     // Nothing is drawn beyond the card; the × a card puts into its corner, 8
                     // points out of the content, is not cut off.
                     ui.set_clip_rect(ui.clip_rect().expand(8.0));
-                    add(ui)
+                    let result = add(ui);
+                    (result, ui.min_rect().height())
                 });
-            let result = scrolled.inner;
-            // What the content takes, at most the room: compared with the room's height, a
-            // content too high for the window no longer asks for a new frame forever.
-            let used = scrolled.inner_rect.height().min(room);
+            let (result, taken) = scrolled.inner;
+            // What the content takes, at most the room: a content too high for the window
+            // doesn't ask for a new frame forever. Measured on the content itself – the scroll
+            // area reports the whole room, and every card was as high as the window.
+            let used = taken.min(room);
             if (used - height).abs() > 0.5 {
                 ui.data_mut(|d| d.insert_temp(height_id, used));
                 ui.ctx().request_repaint();
@@ -88,6 +88,28 @@ pub fn show<R>(
             }
         })
         .inner
+}
+
+/// A card's buttons, from its right edge. One row high: a bare `with_layout` would take all the
+/// room there is, and the card would be as high as the window.
+pub fn buttons<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), add)
+            .inner
+    })
+    .inner
+}
+
+/// How high a list on a card may be: `wanted`, in a small window what is left above the `below`
+/// points that follow it, so the card's buttons stay in sight.
+pub fn list_height(ui: &Ui, window: Rect, wanted: f32, below: f32) -> f32 {
+    let left = room(window) - ui.min_rect().height() - below;
+    wanted.min(left).max(48.0)
+}
+
+/// The most a card's content may take.
+fn room(window: Rect) -> f32 {
+    (window.height() - 48.0).max(120.0) - 2.0 * PAD
 }
 
 /// The × in a card's top right corner; `true` when clicked.

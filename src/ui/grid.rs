@@ -807,6 +807,7 @@ mod tests {
             rect,
             overlays::stack_top(rect, None),
             "A notice of a line",
+            1.0,
         );
         assert_eq!(notice.top(), alone.top(), "the same place");
         let below = pill(Some(notice.bottom()));
@@ -821,6 +822,7 @@ mod tests {
             rect,
             overlays::stack_top(rect, Some(filter.bottom())),
             "A notice of a line",
+            1.0,
         );
         assert!(notice.top() >= filter.bottom() + TOP_GAP - 0.01);
         let lowest = pill(Some(notice.bottom()));

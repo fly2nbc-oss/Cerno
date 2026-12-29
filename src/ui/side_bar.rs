@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Color32, CursorIcon, FontId, Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-    pos2, vec2,
+    Align2, Color32, CursorIcon, FontId, Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use crate::theme::{self, radius, text, tokens};
@@ -68,6 +68,8 @@ pub struct Segment<A> {
 
 pub struct Segments<A> {
     pub label: String,
+    /// The key that goes through them, right of the label (text segments only).
+    pub shortcut: Option<&'static str>,
     pub segments: Vec<Segment<A>>,
     /// Why none can run right now (greyed out, the reason as tooltip).
     pub disabled: Option<&'static str>,
@@ -96,6 +98,9 @@ pub struct Section<A> {
     /// Saved with the open groups.
     pub id: &'static str,
     pub title: String,
+    /// How many photos the group is about, at the right end of its title – with what is worth
+    /// knowing ("3 · 1 hidden"). The rows then need only the number.
+    pub count: Option<String>,
     pub items: Vec<Item<A>>,
 }
 
@@ -148,7 +153,7 @@ impl Default for State {
 }
 
 impl State {
-    /// The open groups saved last time (`saved`); the first time *Visible photos* is open.
+    /// The open groups saved last time (`saved`); the first time *Photos shown* is open.
     pub fn restore(saved: Option<&str>) -> Self {
         let open = match saved {
             Some(text) => text
@@ -251,7 +256,8 @@ pub fn show<A: Copy>(
                     Line::Title(s) => {
                         let section = &bar.sections[s];
                         let open = state.open.contains(section.id);
-                        if title(ui, area, line_id, &section.title, open) {
+                        let count = section.count.as_deref();
+                        if title(ui, area, line_id, &section.title, count, open) {
                             state.fold(section.id, !open);
                             out.folded = true;
                         }
@@ -313,7 +319,7 @@ fn run<A: Copy>(item: &Item<A>, segment: Option<usize>, out: &mut Output<A>) {
 }
 
 /// A group's title: an overline behind a fold chevron. Returns whether it was clicked.
-fn title(ui: &mut Ui, area: Rect, id: Id, label: &str, open: bool) -> bool {
+fn title(ui: &mut Ui, area: Rect, id: Id, label: &str, count: Option<&str>, open: bool) -> bool {
     let response = ui
         .interact(area, id, Sense::CLICK)
         .on_hover_cursor(CursorIcon::PointingHand);
@@ -323,8 +329,19 @@ fn title(ui: &mut Ui, area: Rect, id: Id, label: &str, open: bool) -> bool {
     }
     let y = area.center().y + 2.0;
     icons::chevron(painter, pos2(area.left() + 14.0, y), open, tokens::MUTED);
+    let mut right = area.right() - 10.0;
+    if let Some(count) = count {
+        let shown = painter.text(
+            pos2(right, y),
+            Align2::RIGHT_CENTER,
+            count,
+            FontId::proportional(text::SMALL),
+            tokens::MUTED,
+        );
+        right = shown.left() - 8.0;
+    }
     let mut job = theme::overline_job(label, tokens::MUTED);
-    job.wrap = TextWrapping::truncate_at_width(area.width() - 36.0);
+    job.wrap = TextWrapping::truncate_at_width((right - area.left() - 26.0).max(20.0));
     let galley = painter.layout_job(job);
     let size = galley.size();
     painter.galley(
@@ -402,6 +419,19 @@ fn draw_segments<A>(ui: &mut Ui, area: Rect, id: Id, segments: &Segments<A>) -> 
         galley,
         colour,
     );
+    if let Some(shortcut) = segments.shortcut.filter(|_| text) {
+        painter.text(
+            pos2(label_right, label_y),
+            Align2::RIGHT_CENTER,
+            shortcut,
+            FontId::proportional(text::SMALL),
+            if disabled {
+                tokens::DISABLED
+            } else {
+                tokens::MUTED
+            },
+        );
+    }
     if let Some(reason) = segments.disabled {
         let label_area = Rect::from_min_max(area.min, pos2(label_right, area.top() + ROW));
         ui.interact(label_area, id.with("label"), Sense::hover())
@@ -535,10 +565,12 @@ mod tests {
             sections: vec![
                 Section {
                     id: FIRST_OPEN,
-                    title: "Sichtbare Fotos".into(),
+                    title: "Gezeigte Fotos".into(),
+                    count: Some("18".into()),
                     items: vec![
                         Item::Segments(Segments {
                             label: "Farbe".into(),
+                            shortcut: None,
                             segments: (10..13)
                                 .map(|action| Segment {
                                     action,
@@ -557,6 +589,7 @@ mod tests {
                 Section {
                     id: "view",
                     title: "Ansicht".into(),
+                    count: None,
                     items: vec![Item::Row(Row::new(5, "Raster", Some("F3".into())))],
                 },
             ],
