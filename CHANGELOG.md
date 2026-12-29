@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.22.0] – 2026-12-29
+
 ### Added
 
 - **Photo show** – `T` (or the first row of the menu bar) opens a card with a running preview, silent or – with `Space` – with its music; everything is preset, so `T` and `Enter` start the show in full screen. It takes the selection, the photos shown or the folder's pins, with their videos, in the order they were taken.
