@@ -30,6 +30,8 @@ pub struct Controls {
     pub opacity: f32,
     /// `↑` / `↓` set the volume – on a video, not on a Live Photo's clip (the arrows browse).
     pub arrows: bool,
+    /// The bar ends in a × with this tooltip: the photo show has no other way out by mouse.
+    pub end: Option<&'static str>,
 }
 
 /// What was pressed this frame.
@@ -40,6 +42,7 @@ pub struct ControlsOutput {
     pub seek: Option<(Duration, bool)>,
     pub volume: Option<f32>,
     pub mute: bool,
+    pub end: bool,
     /// The pointer is on the bar: it stays.
     pub hovered: bool,
 }
@@ -53,11 +56,13 @@ pub struct Parts {
     pub timeline: Rect,
     pub speaker: Rect,
     pub volume: Rect,
+    /// The ×, where the bar has one.
+    pub end: Option<Rect>,
 }
 
 /// The bar centred at the bottom of `area` (where the play pill was), the time text
-/// `time_width` wide.
-pub fn layout(area: Rect, time_width: f32) -> Parts {
+/// `time_width` wide; with `ends` a × follows the volume.
+pub fn layout(area: Rect, time_width: f32, ends: bool) -> Parts {
     let width = (area.width() - 32.0).clamp(240.0, MAX_WIDTH);
     let bar = Rect::from_center_size(overlays::bottom_slot(area, 0), vec2(width, HEIGHT));
     let y = bar.center().y;
@@ -66,8 +71,15 @@ pub fn layout(area: Rect, time_width: f32) -> Parts {
         vec2(BUTTON, BUTTON),
     );
     let time = Rect::from_min_size(pos2(play.right() + GAP, y - 9.0), vec2(time_width, 18.0));
+    let end = ends.then(|| {
+        Rect::from_center_size(
+            pos2(bar.right() - 4.0 - BUTTON / 2.0, y),
+            vec2(BUTTON, BUTTON),
+        )
+    });
+    let right = end.map_or(bar.right(), |end| end.left());
     let volume = Rect::from_min_size(
-        pos2(bar.right() - 12.0 - VOLUME_WIDTH, y - 9.0),
+        pos2(right - 12.0 - VOLUME_WIDTH, y - 9.0),
         vec2(VOLUME_WIDTH, 18.0),
     );
     let speaker = Rect::from_center_size(
@@ -88,6 +100,7 @@ pub fn layout(area: Rect, time_width: f32) -> Parts {
         timeline,
         speaker,
         volume,
+        end,
     }
 }
 
@@ -127,7 +140,7 @@ pub fn show(ui: &Ui, area: Rect, controls: &Controls, id: Id) -> ControlsOutput 
         .layout_no_wrap(widest, font.clone(), tokens::TEXT)
         .size()
         .x;
-    let parts = layout(area, time_width);
+    let parts = layout(area, time_width, controls.end.is_some());
     let mut painter = ui.painter().with_clip_rect(area);
     painter.set_opacity(controls.opacity);
     painter.rect_filled(parts.bar, crate::theme::radius::LG, tokens::PHOTO_VEIL);
@@ -248,6 +261,20 @@ pub fn show(ui: &Ui, area: Rect, controls: &Controls, id: Id) -> ControlsOutput 
         4.5,
         tokens::TEXT,
     );
+    if let (Some(rect), Some(tooltip)) = (parts.end, controls.end) {
+        let end = ui
+            .interact(rect, id.with("end"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(tooltip);
+        let colour = if end.hovered() {
+            tokens::ACCENT_STRONG
+        } else {
+            tokens::TEXT
+        };
+        icons::close(&painter, rect.center(), icons::BAR, colour);
+        out.end = end.clicked();
+        out.hovered |= end.hovered();
+    }
     out.hovered |= play.hovered() || timeline.hovered() || speaker.hovered() || volume.hovered();
     out
 }
@@ -281,7 +308,7 @@ mod tests {
     #[test]
     fn the_parts_sit_in_the_bar_left_to_right() {
         let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0));
-        let p = layout(area, 80.0);
+        let p = layout(area, 80.0, false);
         assert!((p.bar.width() - MAX_WIDTH).abs() < 0.5, "capped");
         assert!((p.bar.center().x - 800.0).abs() < 0.5);
         assert!((p.bar.center().y - overlays::bottom_slot(area, 0).y).abs() < 0.5);
@@ -296,6 +323,7 @@ mod tests {
         let narrow = layout(
             Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 400.0)),
             80.0,
+            true,
         );
         assert!(narrow.timeline.width() >= 20.0);
     }

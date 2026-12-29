@@ -393,6 +393,7 @@ impl CernoApp {
                 muted: self.videos.muted,
                 opacity,
                 arrows,
+                end: None,
             },
             Id::unique("video-controls"),
         );

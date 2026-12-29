@@ -1121,6 +1121,7 @@ impl CernoApp {
             muted: running.muted,
             opacity: if rests { 0.0 } else { 1.0 },
             arrows: true,
+            end: Some(i18n::t().show_end),
         };
         let out = video_controls::show(ui, window, &controls, Id::unique("photo-show"));
         if out.hovered {
@@ -1139,6 +1140,9 @@ impl CernoApp {
         }
         if let Some(volume) = out.volume {
             self.set_show_volume(volume);
+        }
+        if out.end {
+            self.end_show(&ctx);
         }
         ctx.request_repaint();
     }
@@ -1384,14 +1388,19 @@ fn paint_title(ui: &egui::Ui, window: Rect, style: Style, title: &str, at: f64, 
         .size()
         .x;
     size *= (window.width() * 0.86 / width.max(1.0)).min(1.0);
-    let shade = Color32::from_black_alpha((150.0 * alpha) as u8);
-    let off = size * 0.045;
-    for shift in [
-        egui::vec2(off, off),
-        egui::vec2(-off, off),
-        egui::vec2(0.0, off * 1.6),
-    ] {
-        painter.text(place + shift, anchor, title, font(size), shade);
+    // A soft shade round the letters, readable on a bright sky: rings, each fainter outside.
+    let shade = Color32::from_black_alpha((16.0 * alpha) as u8);
+    for ring in [0.02, 0.05, 0.08] {
+        for step in 0..8 {
+            let shift = egui::Vec2::angled(step as f32 * std::f32::consts::FRAC_PI_4);
+            painter.text(
+                place + shift * size * ring,
+                anchor,
+                title,
+                font(size),
+                shade,
+            );
+        }
     }
     let light = Color32::WHITE.gamma_multiply(alpha);
     painter.text(place, anchor, title, font(size), light);

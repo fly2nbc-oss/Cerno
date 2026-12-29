@@ -312,6 +312,10 @@ pub struct Texts {
     pub show_silent: &'static str,
     /// Under the card.
     pub show_keys: &'static str,
+    /// The same line while the photos left out are listed.
+    pub show_keys_list: &'static str,
+    /// Ends the running show: the × in its bar.
+    pub show_end: &'static str,
     /// The collection's name: window title and where a folder's name would be.
     pub pins_title: &'static str,
     pub pins_hint: &'static str,

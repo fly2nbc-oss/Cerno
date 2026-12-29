@@ -99,7 +99,7 @@ pub static TEXTS: Texts = Texts {
     show_back: "Volver",
     show_suggest: |name, length, all| {
         if all {
-            format!("Con «{name}» ({length}) caben todas")
+            format!("Con «{name}» ({length}) caben todas las buenas")
         } else {
             format!("Con «{name}» ({length}) caben más")
         }
@@ -110,6 +110,8 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "No legible",
     show_silent: "Sin salida de audio: la presentación va sin música",
     show_keys: "Intro inicia · ← → estilo · Esc cierra",
+    show_keys_list: "Las marcadas se añaden · Esc vuelve",
+    show_end: "Terminar (Esc)",
     pins_title: "Fotos fijadas",
     pins_hint: "Fotos fijadas de todas las carpetas – abrir una carpeta termina la colección",
     pins_folder_only: "Solo en una carpeta, no en las fotos fijadas",

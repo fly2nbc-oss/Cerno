@@ -352,6 +352,7 @@ fn wav(name: &str, seconds: f64) -> PathBuf {
     out.extend(bytes.to_le_bytes());
     out.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
     let path = std::env::temp_dir().join(format!("cerno-{name}-{}.wav", std::process::id()));
+    #[allow(clippy::expect_used)] // a helper of tests
     std::fs::write(&path, out).expect("a test file");
     path
 }

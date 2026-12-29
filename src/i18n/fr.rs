@@ -99,7 +99,7 @@ pub static TEXTS: Texts = Texts {
     show_back: "Retour",
     show_suggest: |name, length, all| {
         if all {
-            format!("Avec « {name} » ({length}), toutes passent")
+            format!("Avec « {name} » ({length}), toutes les bonnes passent")
         } else {
             format!("Avec « {name} » ({length}), plus de photos passent")
         }
@@ -110,6 +110,8 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Illisible",
     show_silent: "Aucune sortie audio – le diaporama passe sans musique",
     show_keys: "Entrée lance · ← → style · Échap ferme",
+    show_keys_list: "Les photos cochées s'ajoutent · Échap revient",
+    show_end: "Terminer (Échap)",
     pins_title: "Photos épinglées",
     pins_hint: "Photos épinglées de tous les dossiers – ouvrir un dossier termine la collection",
     pins_folder_only: "Seulement dans un dossier, pas dans les photos épinglées",

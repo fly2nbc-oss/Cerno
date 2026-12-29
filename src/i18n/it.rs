@@ -98,7 +98,7 @@ pub static TEXTS: Texts = Texts {
     show_back: "Indietro",
     show_suggest: |name, length, all| {
         if all {
-            format!("Con «{name}» ({length}) ci stanno tutte")
+            format!("Con «{name}» ({length}) ci stanno tutte le buone")
         } else {
             format!("Con «{name}» ({length}) ce ne stanno di più")
         }
@@ -109,6 +109,8 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Non leggibile",
     show_silent: "Nessuna uscita audio: la presentazione va senza musica",
     show_keys: "Invio avvia · ← → stile · Esc chiude",
+    show_keys_list: "Le foto spuntate si aggiungono · Esc torna",
+    show_end: "Termina (Esc)",
     pins_title: "Foto fissate",
     pins_hint: "Foto fissate di tutte le cartelle – aprire una cartella termina la raccolta",
     pins_folder_only: "Solo in una cartella, non nelle foto fissate",

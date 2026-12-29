@@ -99,7 +99,7 @@ pub static TEXTS: Texts = Texts {
     show_back: "Zurück",
     show_suggest: |name, length, all| {
         if all {
-            format!("Mit „{name}“ ({length}) passen alle")
+            format!("Mit „{name}“ ({length}) passen alle guten")
         } else {
             format!("Mit „{name}“ ({length}) passen mehr")
         }
@@ -110,6 +110,8 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Nicht lesbar",
     show_silent: "Keine Tonausgabe gefunden – die Show läuft ohne Musik",
     show_keys: "Enter führt vor · ← → Stil · Esc schließt",
+    show_keys_list: "Angehakte kommen dazu · Esc zurück",
+    show_end: "Beenden (Esc)",
     pins_title: "Vorgemerkte Fotos",
     pins_hint: "Vorgemerkte Fotos aller Ordner – wenn du einen Ordner öffnest, endet die Sammlung",
     pins_folder_only: "Geht nur in einem Ordner, nicht in den vorgemerkten Fotos",

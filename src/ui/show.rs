@@ -4,13 +4,13 @@
 use std::path::Path;
 
 use eframe::egui::{
-    Align, Align2, Button, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText,
-    ScrollArea, Sense, TextEdit, TextureHandle, Ui, pos2, vec2,
+    Align, Align2, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText, ScrollArea,
+    Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui, pos2, style::ScrollStyle, vec2,
 };
 
 use crate::i18n;
-use crate::theme::{self, text, tokens};
-use crate::ui::modal;
+use crate::theme::{self, icon, text, tokens};
+use crate::ui::{icons, modal};
 
 const WIDTH: f32 = 900.0;
 /// The right column is as high as this whatever it shows, so nothing moves on the card.
@@ -92,14 +92,16 @@ pub fn show(
 ) -> Output {
     let t = i18n::t();
     let typing = ctx.egui_wants_keyboard_input();
-    let (enter, escape, t_key, left, right) = ctx.input_mut(|i| {
+    let (enter, escape, t_key, l_key, left, right) = ctx.input_mut(|i| {
         let mut key = |key| !typing && i.consume_key(Modifiers::NONE, key);
-        let (t_key, left, right) = (key(Key::T), key(Key::ArrowLeft), key(Key::ArrowRight));
+        let (t_key, l_key) = (key(Key::T), key(Key::L));
+        let (left, right) = (key(Key::ArrowLeft), key(Key::ArrowRight));
         (
             i.consume_key(Modifiers::NONE, Key::Enter),
             // In the title field `Esc` only leaves the field.
             !typing && i.consume_key(Modifiers::NONE, Key::Escape),
             t_key,
+            l_key,
             left,
             right,
         )
@@ -117,18 +119,30 @@ pub fn show(
         ui.add_space(12.0);
         let full = ui.available_width();
         let left = (full * 0.52).min(440.0);
+        // In a small window the right column scrolls, and the buttons stay in sight.
+        let below = 12.0 + theme::CONTROL + 3.0 * ui.spacing().item_spacing.y;
+        let height = modal::list_height(ui, window, HEIGHT, below);
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(vec2(left, HEIGHT), Layout::top_down(Align::Min), |ui| {
+            ui.allocate_ui_with_layout(vec2(left, height), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(left);
                 preview(ui, view, paint, &mut out);
             });
             ui.add_space(16.0);
             let rest = ui.available_width();
-            ui.allocate_ui_with_layout(vec2(rest, HEIGHT), Layout::top_down(Align::Min), |ui| {
+            ui.allocate_ui_with_layout(vec2(rest, height), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(rest);
-                ui.set_min_height(HEIGHT);
+                ui.set_min_height(height);
                 match &view.shots {
-                    Some(shots) => shot_list(ui, shots, &mut out),
+                    Some(shots) => shot_list(ui, shots, height, &mut out),
+                    None if height < HEIGHT => {
+                        // Always seen: nothing else says that more follows.
+                        ui.spacing_mut().scroll = ScrollStyle::solid();
+                        ScrollArea::vertical()
+                            .id_salt("show-choices")
+                            .max_height(height)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| choices(ui, view, &mut out));
+                    }
                     None => choices(ui, view, &mut out),
                 }
             });
@@ -145,13 +159,20 @@ pub fn show(
                 out.close = true;
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(Label::new(small(t.show_keys)).truncate());
+                let keys = if listing {
+                    t.show_keys_list
+                } else {
+                    t.show_keys
+                };
+                ui.add(Label::new(small(keys)).truncate());
             });
         });
         out
     });
     let mut out = modal.inner;
     out.start |= enter && view.blocked.is_none();
+    // `L`: the photos left out.
+    out.list |= l_key && (listing || view.left_out > 0);
     // `Esc` and `T` leave the list of the photos first.
     if escape || t_key {
         if listing {
@@ -179,25 +200,37 @@ fn small(text: impl Into<String>) -> RichText {
 fn preview(ui: &mut Ui, view: &View<'_>, paint: impl FnOnce(&Ui, Rect, Rect), out: &mut Output) {
     let t = i18n::t();
     let width = ui.available_width();
-    let (picture, _) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0), Sense::hover());
+    // What the strip and the two lines below take, with the room between them.
+    let rest = STRIP + 2.0 * theme::COMPACT + 20.0 + 3.0 * ui.spacing().item_spacing.y;
+    let high = (width * 9.0 / 16.0).min((ui.max_rect().height() - rest).max(72.0));
+    let (room, _) = ui.allocate_exact_size(vec2(width, high), Sense::hover());
+    let picture = Rect::from_center_size(room.center(), vec2(high * 16.0 / 9.0, high));
     ui.add_space(8.0);
     let (strip, _) = ui.allocate_exact_size(vec2(width, STRIP), Sense::hover());
     paint(ui, picture, strip);
     ui.add_space(8.0);
+    let line = |ui: &mut Ui| {
+        ui.add(Label::new(RichText::new(&view.line).color(tokens::TEXT)).truncate());
+    };
     ui.horizontal(|ui| {
         ui.set_min_height(theme::COMPACT);
-        ui.label(RichText::new(&view.line).color(tokens::TEXT));
-        if view.left_out > 0 || view.shots.is_some() {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if view.shots.is_some() {
-                    t.show_back.to_owned()
-                } else {
-                    (t.show_left_out)(view.left_out)
-                };
-                let button = theme::secondary_button(&label).compact().min_width(110.0);
-                out.list = ui.add(button).on_hover_text(t.show_left_hint).clicked();
-            });
+        if view.left_out == 0 && view.shots.is_none() {
+            return line(ui);
         }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let label = if view.shots.is_some() {
+                t.show_back.to_owned()
+            } else {
+                (t.show_left_out)(view.left_out)
+            };
+            let button = theme::secondary_button(&label).compact().min_width(110.0);
+            out.list = ui
+                .add(button)
+                .on_hover_text(format!("{} (L)", t.show_left_hint))
+                .clicked();
+            // What is left of the line, so it ends before the button.
+            ui.with_layout(Layout::left_to_right(Align::Center), line);
+        });
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -224,23 +257,99 @@ fn preview(ui: &mut Ui, view: &View<'_>, paint: impl FnOnce(&Ui, Rect, Rect), ou
 
 /// A row of choices under its name; the one chosen, by index.
 fn row(ui: &mut Ui, name: &str, choices: &[Choice]) -> Option<usize> {
-    let mut chosen = None;
     ui.label(small(name));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        for (i, choice) in choices.iter().enumerate() {
-            let button = Button::selectable(choice.on, &choice.label);
-            let response = ui.add_enabled(choice.enabled, button);
-            if response.clicked() && !choice.on {
-                chosen = Some(i);
-            }
-            response
-                .on_hover_text(choice.hint)
-                .on_disabled_hover_text(choice.hint);
-        }
-    });
+    let chosen = segments(ui, name, choices);
     ui.add_space(8.0);
     chosen
+}
+
+/// The design system's segment switch: one frame round the group, only the one chosen filled.
+/// It takes no keyboard focus.
+fn segments(ui: &mut Ui, salt: &str, choices: &[Choice]) -> Option<usize> {
+    const INSET: f32 = 2.0;
+    const PAD: f32 = 10.0;
+    let room = ui.available_width();
+    let widths = |ui: &Ui, size: f32| -> Vec<f32> {
+        let font = FontId::proportional(size);
+        let width = |choice: &Choice| {
+            let text = choice.label.clone();
+            let galley = ui
+                .painter()
+                .layout_no_wrap(text, font.clone(), tokens::TEXT);
+            galley.size().x.ceil()
+        };
+        choices.iter().map(width).collect()
+    };
+    let count = choices.len().max(1) as f32;
+    let left = |widths: &[f32]| (room - 2.0 * INSET - widths.iter().sum::<f32>()) / (2.0 * count);
+    // Long words in a narrow window: smaller letters before the words touch.
+    let (mut size, mut texts) = (text::BODY, widths(ui, text::BODY));
+    if left(&texts) < 4.0 {
+        (size, texts) = (text::SMALL, widths(ui, text::SMALL));
+    }
+    let pad = left(&texts).clamp(2.0, PAD);
+    let total = texts.iter().map(|width| width + 2.0 * pad).sum::<f32>() + 2.0 * INSET;
+    let group_size = vec2(total, theme::COMPACT + 2.0 * INSET);
+    let (group, _) = ui.allocate_exact_size(group_size, Sense::hover());
+    let line = Stroke::new(1.0, tokens::LINE);
+    let painter = ui.painter().clone();
+    painter.rect_stroke(group, theme::radius::LG, line, StrokeKind::Inside);
+    let mut chosen = None;
+    let mut x = group.left() + INSET;
+    for (i, (choice, width)) in choices.iter().zip(&texts).enumerate() {
+        let part = vec2(width + 2.0 * pad, theme::COMPACT);
+        let rect = Rect::from_min_size(pos2(x, group.top() + INSET), part);
+        x = rect.right();
+        let id = ui.scope_id().with((salt, i));
+        let response = ui
+            .interact(rect, id, Sense::CLICK)
+            .on_hover_text(choice.hint);
+        let color = if !choice.enabled {
+            tokens::DISABLED
+        } else if choice.on {
+            tokens::ACCENT_STRONG
+        } else {
+            tokens::TEXT
+        };
+        if choice.on {
+            let edge = if choice.enabled {
+                tokens::ACCENT
+            } else {
+                tokens::LINE
+            };
+            let fill = if choice.enabled {
+                tokens::ACCENT_SUBTLE
+            } else {
+                tokens::SURFACE_MUTED
+            };
+            let edge = Stroke::new(1.0, edge);
+            painter.rect(rect, theme::radius::MD, fill, edge, StrokeKind::Inside);
+        } else if choice.enabled && response.hovered() {
+            painter.rect_filled(rect, theme::radius::MD, tokens::SURFACE_PRESSED);
+        }
+        let font = FontId::proportional(size);
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            &choice.label,
+            font,
+            color,
+        );
+        if response.clicked() && choice.enabled && !choice.on {
+            chosen = Some(i);
+        }
+    }
+    chosen
+}
+
+/// A whole row that can be clicked: lit under the pointer. Its content follows on top.
+fn clickable(ui: &Ui, rect: Rect, id: impl eframe::egui::AsIdSalt, enabled: bool) -> bool {
+    let response = ui.interact(rect, ui.scope_id().with(id), Sense::CLICK);
+    if enabled && response.contains_pointer() {
+        ui.painter()
+            .rect_filled(rect, theme::radius::MD, tokens::SURFACE_PRESSED);
+    }
+    enabled && response.clicked()
 }
 
 fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
@@ -256,6 +365,9 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
                     .min_width(76.0);
                 out.pick_folder = ui.add(change).clicked();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let (mark, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    let center = mark.center();
+                    icons::glyph(ui.painter(), center, icon::FOLDER, 14.0, tokens::MUTED);
                     // The name alone: a long path would show its beginning only.
                     let name = folder.file_name().unwrap_or(folder.as_os_str());
                     ui.add(Label::new(name.to_string_lossy()).truncate())
@@ -292,7 +404,7 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
             .auto_shrink([false, false])
             .show_rows(&mut inner, PIECE_ROW, view.pieces.len(), |ui, range| {
                 for i in range {
-                    if piece(ui, &view.pieces[i]) {
+                    if piece(ui, &view.pieces[i], i) {
                         out.piece = Some(i);
                     }
                 }
@@ -322,13 +434,16 @@ fn choices(ui: &mut Ui, view: &mut View<'_>, out: &mut Output) {
 }
 
 /// A piece: its tick, its name, its length and tempo at the right edge.
-fn piece(ui: &mut Ui, piece: &PieceRow) -> bool {
-    ui.allocate_ui_with_layout(
+fn piece(ui: &mut Ui, piece: &PieceRow, index: usize) -> bool {
+    let size = vec2(ui.available_width(), PIECE_ROW);
+    let row = Rect::from_min_size(ui.cursor().min, size);
+    let clicked = clickable(ui, row, ("piece", index), piece.readable);
+    let ticked = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), PIECE_ROW),
         Layout::right_to_left(Align::Center),
         |ui| {
             ui.add_space(8.0);
-            ui.label(small(&piece.info));
+            ui.add(Label::new(small(&piece.info)).selectable(false));
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let mut ticked = piece.ticked;
                 ui.add_enabled_ui(piece.readable, |ui| {
@@ -339,21 +454,26 @@ fn piece(ui: &mut Ui, piece: &PieceRow) -> bool {
             })
             .inner
         },
-    )
-    .inner
+    );
+    clicked || ticked.inner
 }
 
-fn shot_list(ui: &mut Ui, shots: &[ShotRow], out: &mut Output) {
+fn shot_list(ui: &mut Ui, shots: &[ShotRow], height: f32, out: &mut Output) {
     let t = i18n::t();
     ui.label(small(t.show_left_hint));
     ui.add_space(4.0);
     ui.spacing_mut().item_spacing.y = 0.0;
     ScrollArea::vertical()
         .id_salt("show-left-out")
-        .max_height(HEIGHT - 24.0)
+        .max_height(height - 24.0)
         .auto_shrink([false, false])
         .show_rows(ui, SHOT_ROW, shots.len(), |ui, range| {
             for shot in &shots[range] {
+                let size = vec2(ui.available_width(), SHOT_ROW);
+                let row = Rect::from_min_size(ui.cursor().min, size);
+                if clickable(ui, row, ("shot", shot.shot), true) {
+                    out.shot = Some(shot.shot);
+                }
                 ui.allocate_ui_with_layout(
                     vec2(ui.available_width(), SHOT_ROW),
                     Layout::left_to_right(Align::Center),
@@ -368,8 +488,8 @@ fn shot_list(ui: &mut Ui, shots: &[ShotRow], out: &mut Output) {
                         }
                         ui.vertical(|ui| {
                             ui.add_space(2.0);
-                            ui.add(Label::new(&shot.name).truncate());
-                            ui.add(Label::new(small(shot.why)).truncate());
+                            ui.add(Label::new(&shot.name).truncate().selectable(false));
+                            ui.add(Label::new(small(shot.why)).truncate().selectable(false));
                         });
                     },
                 );

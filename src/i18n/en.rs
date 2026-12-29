@@ -99,7 +99,7 @@ pub static TEXTS: Texts = Texts {
     show_back: "Back",
     show_suggest: |name, length, all| {
         if all {
-            format!("With “{name}” ({length}) all of them fit")
+            format!("With “{name}” ({length}) all the good ones fit")
         } else {
             format!("With “{name}” ({length}) more of them fit")
         }
@@ -110,6 +110,8 @@ pub static TEXTS: Texts = Texts {
     show_unplayable: "Not readable",
     show_silent: "No sound output found – the show runs without music",
     show_keys: "Enter starts · ← → style · Esc closes",
+    show_keys_list: "Ticked ones join the show · Esc goes back",
+    show_end: "End (Esc)",
     pins_title: "Pinned photos",
     pins_hint: "Pinned photos of every folder – opening a folder ends the collection",
     pins_folder_only: "Only in a folder, not in the pinned photos",
