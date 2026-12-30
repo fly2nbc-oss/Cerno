@@ -80,6 +80,24 @@ impl Deleted {
         self.from.get(path).map(PathBuf::as_path)
     }
 
+    /// The deleted photo at `opened`, however its name was typed; a pair's RAW by its JPEG.
+    fn find(&self, opened: &Path) -> Option<PathBuf> {
+        let aside = self
+            .from
+            .keys()
+            .find(|aside| originals::same_file(aside, opened))?;
+        let photo = self.pairs.primary_of(aside).unwrap_or(aside);
+        Some(photo.to_path_buf())
+    }
+
+    /// The deleted photo that lay at `original`.
+    fn came_from(&self, original: &Path) -> Option<PathBuf> {
+        self.paths
+            .iter()
+            .find(|aside| self.original_of(aside) == Some(original))
+            .cloned()
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.paths.is_empty()
     }
@@ -123,8 +141,9 @@ impl Deleted {
 
 impl CernoApp {
     /// Opening a folder: its deleted photos are looked for on a thread (a big `.originals`
-    /// must not delay the first photo).
-    pub(super) fn scan_deleted(&mut self) {
+    /// must not delay the first photo) – with `now` before this returns: they are what was
+    /// asked for (`show_aside`).
+    pub(super) fn scan_deleted(&mut self, now: bool) {
         // Photos on their way back keep going, and the index hears of them, whichever folder
         // is open by then (CER-92).
         let deleted = std::mem::take(&mut self.deleted);
@@ -136,31 +155,66 @@ impl CernoApp {
         };
         let (db, subfolders) = (Arc::clone(&self.db), self.folder.subfolders);
         let cloud = Arc::clone(&self.cloud);
+        let look = move || {
+            let started = std::time::Instant::now();
+            let found = originals::deleted_in(&db, &library::folders(&dir, subfolders));
+            // Shown through the 🗑 box like the folder's photos: online-only ones are read
+            // only when opened (CER-83).
+            cloud.extend(
+                found
+                    .iter()
+                    .filter(|deleted| crate::cloud::at(&deleted.aside))
+                    .map(|deleted| deleted.aside.clone()),
+            );
+            log::info!(
+                "deleted photos: {} in {} ms",
+                found.len(),
+                started.elapsed().as_millis()
+            );
+            found
+        };
+        if now {
+            self.deleted.set(look(), self.folder.modes());
+            return;
+        }
         let (tx, rx) = mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("cerno-deleted".into())
             .spawn(move || {
-                let started = std::time::Instant::now();
-                let found = originals::deleted_in(&db, &library::folders(&dir, subfolders));
-                // Shown through the 🗑 box like the folder's photos: online-only ones are read
-                // only when opened (CER-83).
-                cloud.extend(
-                    found
-                        .iter()
-                        .filter(|deleted| crate::cloud::at(&deleted.aside))
-                        .map(|deleted| deleted.aside.clone()),
-                );
-                log::info!(
-                    "deleted photos: {} in {} ms",
-                    found.len(),
-                    started.elapsed().as_millis()
-                );
-                let _ = tx.send(found);
+                let _ = tx.send(look());
             });
         match spawned {
             Ok(_) => self.deleted.scan = Some(rx),
             Err(err) => log::warn!("deleted photos: {err}"),
         }
+    }
+
+    /// `opened` – an `.originals` folder or a file in it – was opened: its photos show, not the
+    /// folder's others. The 🗑 box alone is ticked, a saved filter goes aside (`Shift+F` brings
+    /// it back). A kept original never shows; the photo it belongs to does. The photo to start
+    /// at, and the hint that says what shows.
+    pub(super) fn show_aside(&mut self, opened: &Path) -> (Option<PathBuf>, Notice) {
+        let t = i18n::t();
+        let mut start = self.deleted.find(opened);
+        if start.is_none()
+            && let Some(photo) = originals::photo_of(&self.db, opened)
+        {
+            if self.folder.all_index.contains_key(&photo) {
+                let hint = Notice::hint((t.aside_kept)(&self.photo_name(&photo)));
+                return (Some(photo), hint);
+            }
+            // The edited photo was deleted as well.
+            start = self.deleted.came_from(&photo);
+        }
+        if !self.has_deleted() {
+            return (None, Notice::hint(t.aside_none));
+        }
+        if self.options.is_filtered() {
+            self.set_filter_aside(None);
+        }
+        self.options.filter.set(FilterKind::Deleted, true);
+        self.sync_library();
+        (start, Notice::hint((t.aside_opened)(self.deleted_count())))
     }
 
     /// Whether `path` is a deleted photo (in `.originals`).
@@ -572,6 +626,95 @@ mod tests {
         assert_eq!(*h.app.view.paths, [aside], "the deleted photo shows");
     }
 
+    /// `.originals` with a deleted photo, a pair deleted together and the kept original of
+    /// IMG_1, beside three photos.
+    fn with_originals() -> (Harness, PathBuf) {
+        let h = Harness::new(3);
+        let aside = h.dir.join(".originals");
+        std::fs::create_dir_all(&aside).expect("the folder");
+        for name in ["IMG_1.jpg", "IMG_8.jpg", "IMG_9.jpg", "IMG_9.arw"] {
+            std::fs::copy("tests/fixtures/tiny.jpg", aside.join(name)).expect("a photo");
+        }
+        let key = |path: PathBuf| path.to_string_lossy().into_owned();
+        h.app
+            .db
+            .push_backup(
+                &key(h.dir.join("IMG_1.jpg")),
+                &key(aside.join("IMG_1.jpg")),
+                1,
+            )
+            .expect("the row");
+        (h, aside)
+    }
+
+    /// Opening `.originals` shows its deleted photos, not the folder's others – a photo in it
+    /// opens at that one, a pair's RAW at its JPEG. The saved filter waits aside, and another
+    /// folder ends it all.
+    #[test]
+    fn opening_originals_shows_the_deleted_photos() {
+        use crate::view::FilterKind;
+        let (mut h, aside) = with_originals();
+        let ctx = h.ctx.clone();
+        let both = [aside.join("IMG_8.jpg"), aside.join("IMG_9.jpg")];
+        h.app
+            .change_options(&ctx, |o| o.toggle_filter(FilterKind::Stars(4)));
+        for (opened, at) in [
+            (aside.clone(), 0),
+            (aside.join("IMG_8.jpg"), 0),
+            (aside.join("IMG_9.jpg"), 1),
+            (aside.join("IMG_9.arw"), 1),
+        ] {
+            h.app.open(&ctx, &h.dir.clone());
+            h.app.change_options(&ctx, |o| {
+                o.clear_filters();
+                o.toggle_filter(FilterKind::Stars(4));
+            });
+            h.app.open(&ctx, &opened);
+            assert_eq!(*h.app.view.paths, both, "{}", opened.display());
+            assert_eq!(h.app.current, at, "{}", opened.display());
+            assert_eq!(h.app.folder.dir.as_ref(), Some(&h.dir));
+            let hint = h.app.notice.as_ref().map(|n| n.text.clone());
+            assert_eq!(hint, Some((crate::i18n::t().aside_opened)(2)));
+            // What is saved is the filter of before, never the 🗑 box.
+            h.app.save_options();
+            let before = h.app.saved_options().filter;
+            assert!(before.contains(FilterKind::Stars(4)));
+            assert_eq!(h.app.db.setting("filter"), Some(before.id()));
+        }
+        h.app.toggle_filter_aside(&ctx);
+        assert!(h.app.options.filter.contains(FilterKind::Stars(4)));
+        assert!(!h.app.options.filter.contains(FilterKind::Deleted));
+
+        h.app.open(&ctx, &aside);
+        h.app.open(&ctx, &h.dir.clone());
+        assert!(!h.app.options.filter.contains(FilterKind::Deleted));
+        assert_eq!(h.app.view.len(), 3);
+    }
+
+    /// A kept original opens the photo it belongs to and says so; without a deleted photo the
+    /// folder shows, with a hint.
+    #[test]
+    fn a_kept_original_opens_its_photo() {
+        let (mut h, aside) = with_originals();
+        let ctx = h.ctx.clone();
+        h.app.open(&ctx, &aside.join("IMG_1.jpg"));
+        assert_eq!(
+            h.app.view.get(h.app.current),
+            Some(&h.dir.join("IMG_1.jpg"))
+        );
+        assert_eq!(h.app.view.len(), 3);
+        let hint = |h: &Harness| h.app.notice.as_ref().map(|n| n.text.clone());
+        let t = crate::i18n::t();
+        assert_eq!(hint(&h), Some((t.aside_kept)("IMG_1.jpg")));
+
+        for name in ["IMG_8.jpg", "IMG_9.jpg", "IMG_9.arw"] {
+            std::fs::remove_file(aside.join(name)).expect("gone");
+        }
+        h.app.open(&ctx, &aside);
+        assert_eq!(h.app.view.len(), 3);
+        assert_eq!(hint(&h).as_deref(), Some(t.aside_none));
+    }
+
     /// The button shows the deleted photos for sure: a filter saved from before – a colour,
     /// Top N – goes off with it (they would hide them all), the sort stays (CER-92).
     #[test]
@@ -635,7 +778,7 @@ mod tests {
                 .cloned()
                 .collect();
             h.app.folder.all = Arc::new(all);
-            h.app.scan_deleted();
+            h.app.scan_deleted(false);
             let until = Instant::now() + Duration::from_secs(5);
             while !h.app.is_deleted(&aside) && Instant::now() < until {
                 h.frame(Vec::new());

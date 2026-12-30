@@ -54,12 +54,17 @@ pub static TEXTS: Texts = Texts {
     show_folder_empty: "No music in this folder",
     show_drop: "Music files can be dropped here too",
     show_style: "Style",
-    show_styles: ["Still", "Clear", "Glide", "Layers", "Pulse"],
+    show_styles: [
+        "Still", "Fade", "Clear", "Glide", "Push", "Layers", "Album", "Pulse",
+    ],
     show_style_hints: [
         "Long cross-fades, slowly closer to faces",
+        "Each photo fades to black, the next one out of it",
         "Clean cuts on the bar, portraits in pairs",
         "The photos pass by as a band",
+        "On the bar each photo pushes the last one away",
         "Two or three photos build up together",
+        "Prints with a white edge, one laid on the other",
         "Fast cuts on the beats",
     ],
     show_tempo: "Pace",
@@ -549,6 +554,21 @@ pub static TEXTS: Texts = Texts {
         }
     },
     deleted_show: |n| format!("Show deleted photos ({n})"),
+    aside_none: "No deleted photos in .originals – the folder's photos show.",
+    aside_opened: |n| {
+        if n == 1 {
+            "1 deleted photo of this folder. Ctrl+Z puts it back; untick Deleted in the filter to see every photo.".to_owned()
+        } else {
+            format!(
+                "{n} deleted photos of this folder. Ctrl+Z puts the one shown back; untick Deleted in the filter to see every photo."
+            )
+        }
+    },
+    aside_kept: |name| {
+        format!(
+            "The kept original of {name} – the edited photo shows, Ctrl+Z turns it back into the original."
+        )
+    },
     drop_to_open: "Drop to open",
     compare_left: "Left",
     compare_right: "Right",

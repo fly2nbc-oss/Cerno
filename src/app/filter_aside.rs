@@ -81,7 +81,7 @@ impl CernoApp {
 
     /// The whole filter aside, without building the view; `shown` is the photo to come back
     /// to.
-    fn set_filter_aside(&mut self, shown: Option<PathBuf>) {
+    pub(super) fn set_filter_aside(&mut self, shown: Option<PathBuf>) {
         self.browse.filter_aside = Some(FilterAside {
             options: self.options.set_filters_aside(),
             similar_to: self.browse.similar_to.take(),

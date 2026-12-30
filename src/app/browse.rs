@@ -37,6 +37,8 @@ pub(super) struct Taken {
     /// Without `start`: the folder starts where it was left, if *Continue at the last photo*
     /// is on (CER-84).
     pub(super) resume: bool,
+    /// An `.originals` folder or a file in it was opened: its photos show (`show_aside`).
+    pub(super) aside: Option<PathBuf>,
     /// Its index in `scanned`, for the analysis.
     pub(super) index: usize,
     pub(super) started: Instant,
@@ -257,8 +259,10 @@ impl CernoApp {
         };
         // A photo that was opened directly stays selected (a RAW by its JPEG); a folder starts
         // where it was left (`take_library`), else at the top of the (possibly sorted) view.
-        let start = path
-            .is_file()
+        let aside = std::path::absolute(path)
+            .ok()
+            .filter(|path| crate::originals::is_inside(path));
+        let start = (aside.is_none() && path.is_file())
             .then(|| library.paths.get(index).cloned())
             .flatten();
         let Library {
@@ -279,6 +283,7 @@ impl CernoApp {
                 paths,
                 pairs,
                 resume: resume && start.is_none(),
+                aside,
                 start,
                 index,
                 started,
@@ -298,6 +303,7 @@ impl CernoApp {
             pairs,
             start,
             resume,
+            aside,
             index,
             started,
         } = taken;
@@ -361,7 +367,7 @@ impl CernoApp {
         self.load_camera_offsets();
         self.scan_raw_marks();
         // Found in the background; the 🗑 box shows them once they are known.
-        self.scan_deleted();
+        self.scan_deleted(aside.is_some());
         self.viewer.pinned = None;
         self.viewer.quad = None;
         self.end_split();
@@ -404,6 +410,10 @@ impl CernoApp {
             .set_library(Arc::clone(&self.folder.all), index);
         self.view = View::default();
         let building = Instant::now();
+        let (start, hint) = match aside.map(|opened| self.show_aside(&opened)) {
+            Some((at, hint)) => (at, Some(hint)),
+            None => (start, None),
+        };
         // Built once, then started at the right photo: the loader decodes that one first.
         let mut view = self.build_view();
         if let Some(opened) = &start
@@ -413,6 +423,11 @@ impl CernoApp {
         {
             view = self.build_view();
         }
+        // After the filter's own hint: this one says what shows.
+        if hint.is_some() && !self.notice.as_ref().is_some_and(|notice| notice.error) {
+            self.notice = hint;
+        }
+        let left = left.filter(|_| !self.options.filter.contains(FilterKind::Deleted));
         let resumed = left.and_then(|left| self.resume_index(&view, left));
         let keep = start.or_else(|| resumed.and_then(|at| view.get(at).cloned()));
         self.set_view(ctx, view, keep);

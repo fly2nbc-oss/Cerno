@@ -97,8 +97,9 @@ impl Library {
     /// that photo (a bare name would become `./IMG_0042.jpg` and match nothing), and the index
     /// keys files by their full path.
     ///
-    /// Photos in an `.originals` folder are never shown: opening that folder, or a photo in it,
-    /// opens the folder it belongs to, with nothing selected.
+    /// Photos in an `.originals` folder are never in the library: opening that folder, or a
+    /// photo in it, opens the folder it belongs to, with nothing selected – the app shows the
+    /// deleted photos there through the 🗑 box (`CernoApp::show_aside`).
     pub fn open(path: &Path, subfolders: bool) -> io::Result<(Library, usize)> {
         let path = std::path::absolute(path)?;
         let path = &outside_originals(&path).unwrap_or(path);
@@ -503,7 +504,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Kept originals and set-aside photos are never shown – not when their folder or one of
+    /// Kept originals and set-aside photos are never in the library – not when their folder or one of
     /// them is opened directly either.
     #[test]
     fn originals_are_never_shown() {

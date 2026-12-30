@@ -54,12 +54,17 @@ pub static TEXTS: Texts = Texts {
     show_folder_empty: "In diesem Ordner ist keine Musik",
     show_drop: "Musikdateien lassen sich auch hierher ziehen",
     show_style: "Stil",
-    show_styles: ["Still", "Klar", "Gleiten", "Ebenen", "Puls"],
+    show_styles: [
+        "Still", "Abblende", "Klar", "Gleiten", "Schieben", "Ebenen", "Album", "Puls",
+    ],
     show_style_hints: [
         "Lange Überblendungen, langsam näher an Gesichter",
+        "Jedes Foto blendet ins Schwarz aus, das nächste daraus ein",
         "Klare Schnitte auf dem Takt, Hochformate zu zweit",
         "Die Fotos ziehen als Band vorbei",
+        "Auf dem Takt schiebt jedes Foto das vorige weg",
         "Zwei oder drei Fotos bauen sich zusammen auf",
+        "Abzüge mit weißem Rand, einer legt sich auf den anderen",
         "Schnelle Schnitte auf den Schlägen",
     ],
     show_tempo: "Tempo",
@@ -543,6 +548,21 @@ pub static TEXTS: Texts = Texts {
         }
     },
     deleted_show: |n| format!("Gelöschte Fotos zeigen ({n})"),
+    aside_none: "Keine gelöschten Fotos in .originals – zu sehen sind die Fotos des Ordners.",
+    aside_opened: |n| {
+        if n == 1 {
+            "1 gelöschtes Foto dieses Ordners. Strg+Z legt es zurück; ohne das Häkchen bei „Gelöschte“ zeigt der Filter wieder alle Fotos.".to_owned()
+        } else {
+            format!(
+                "{n} gelöschte Fotos dieses Ordners. Strg+Z legt das gezeigte zurück; ohne das Häkchen bei „Gelöschte“ zeigt der Filter wieder alle Fotos."
+            )
+        }
+    },
+    aside_kept: |name| {
+        format!(
+            "Das aufgehobene Original von {name} – zu sehen ist das bearbeitete Foto, Strg+Z macht es wieder zum Original."
+        )
+    },
     drop_to_open: "Loslassen zum Öffnen",
     compare_left: "Links",
     compare_right: "Rechts",

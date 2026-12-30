@@ -6,17 +6,18 @@ use std::path::Path;
 use eframe::egui::{
     Align, Align2, Color32, Context, CursorIcon, FontId, Id, Key, Label, Layout, Modifiers,
     Painter, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui,
-    UiBuilder, Vec2, pos2, style::ScrollStyle, vec2,
+    UiBuilder, Vec2, epaint::RectShape, pos2, style::ScrollStyle, vec2,
 };
 
 use crate::i18n;
+use crate::show::Style;
 use crate::theme::{self, icon, text, tokens};
 use crate::ui::{icons, modal};
 
 const WIDTH: f32 = 900.0;
 /// The right column is as high as this whatever it shows, so nothing moves on the card.
-const HEIGHT: f32 = 412.0;
-const PIECES: f32 = 146.0;
+const HEIGHT: f32 = 440.0;
+const PIECES: f32 = 128.0;
 /// The search field shows from this many pieces.
 const SEARCH_FROM: usize = 10;
 /// The show's stretch in the strip, in seconds.
@@ -327,9 +328,11 @@ fn hear_button(ui: &Ui, picture: Rect, view: &View<'_>, out: &mut Output) {
 /// no room for them.
 fn styles(ui: &mut Ui, view: &View<'_>) -> Option<usize> {
     const GAP: f32 = 6.0;
-    const PICTURE: f32 = 34.0;
-    let count = view.styles.len().max(1) as f32;
-    let width = (ui.available_width() - GAP * (count - 1.0)) / count;
+    const PICTURE: f32 = 26.0;
+    const HIGH: f32 = PICTURE + 24.0;
+    /// Two rows of them.
+    const ACROSS: usize = 4;
+    let width = (ui.available_width() - GAP * (ACROSS - 1) as f32) / ACROSS as f32;
     let font = FontId::proportional(text::SMALL);
     let widest = view.styles.iter().map(|style| {
         let text = style.label.clone();
@@ -342,12 +345,14 @@ fn styles(ui: &mut Ui, view: &View<'_>) -> Option<usize> {
         return row(ui, i18n::t().show_style, &view.styles);
     }
     ui.label(small(i18n::t().show_style));
-    let size = vec2(ui.available_width(), PICTURE + 28.0);
+    let rows = view.styles.len().div_ceil(ACROSS) as f32;
+    let size = vec2(ui.available_width(), rows * (HIGH + GAP) - GAP);
     let (room, _) = ui.allocate_exact_size(size, Sense::hover());
     let mut chosen = None;
     for (i, style) in view.styles.iter().enumerate() {
-        let at = pos2(room.left() + (width + GAP) * i as f32, room.top());
-        let rect = Rect::from_min_size(at, vec2(width, room.height()));
+        let (column, line) = ((i % ACROSS) as f32, (i / ACROSS) as f32);
+        let at = room.min + vec2((width + GAP) * column, (HIGH + GAP) * line);
+        let rect = Rect::from_min_size(at, vec2(width, HIGH));
         let response = ui
             .interact(rect, ui.scope_id().with(("style", i)), Sense::CLICK)
             .on_hover_text(style.hint);
@@ -369,7 +374,7 @@ fn styles(ui: &mut Ui, view: &View<'_>) -> Option<usize> {
         } else {
             tokens::TEXT
         };
-        let at = pos2(rect.center().x, rect.bottom() - 12.0);
+        let at = pos2(rect.center().x, rect.bottom() - 10.0);
         painter.text(at, Align2::CENTER_CENTER, &style.label, font.clone(), color);
         if response.clicked() && !style.on {
             chosen = Some(i);
@@ -379,10 +384,18 @@ fn styles(ui: &mut Ui, view: &View<'_>) -> Option<usize> {
     chosen
 }
 
-/// Where a style puts photos, as shares of the picture: left, top, right, bottom, how solid.
-const LAYOUTS: [&[[f32; 5]]; 5] = [
+/// Where a style puts photos, as shares of the picture: left, top, right, bottom, how solid –
+/// in the order of `show::Style::ALL`.
+const LAYOUTS: [&[[f32; 5]]; 8] = [
     // Still: one melts into the next.
     &[[0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0, 0.5]],
+    // Fade: the dark between two.
+    &[
+        [0.0, 0.0, 0.3, 1.0, 1.0],
+        [0.3, 0.0, 0.42, 1.0, 0.35],
+        [0.58, 0.0, 0.7, 1.0, 0.35],
+        [0.7, 0.0, 1.0, 1.0, 1.0],
+    ],
     // Clear: a clean cut.
     &[[0.0, 0.0, 0.49, 1.0, 1.0], [0.51, 0.0, 1.0, 1.0, 1.0]],
     // Glide: a band.
@@ -391,12 +404,16 @@ const LAYOUTS: [&[[f32; 5]]; 5] = [
         [0.21, 0.0, 0.79, 1.0, 1.0],
         [0.82, 0.0, 1.0, 1.0, 1.0],
     ],
+    // Push: the lower one takes the upper one's place.
+    &[[0.0, 0.0, 1.0, 0.36, 1.0], [0.0, 0.42, 1.0, 1.0, 1.0]],
     // Layers: a large one and two small ones.
     &[
         [0.03, 0.06, 0.62, 0.94, 1.0],
         [0.65, 0.06, 0.97, 0.48, 1.0],
         [0.65, 0.52, 0.97, 0.94, 1.0],
     ],
+    // Album: two prints, turned in `style_picture`.
+    &[[0.14, 0.16, 0.56, 0.8, 1.0], [0.42, 0.2, 0.84, 0.84, 1.0]],
     // Pulse: quick, narrow, tight.
     &[
         [0.0, 0.0, 0.24, 1.0, 1.0],
@@ -410,20 +427,33 @@ fn style_picture(painter: &Painter, room: Rect, style: usize, samples: &[Texture
     let Some(layout) = LAYOUTS.get(style) else {
         return;
     };
+    let prints = Style::ALL.get(style) == Some(&Style::Album);
+    // The two halves of *Fade* are one photo each.
+    let fades = Style::ALL.get(style) == Some(&Style::Fade);
     for (i, [left, top, right, bottom, solid]) in layout.iter().enumerate() {
         let corner = |x: f32, y: f32| room.min + vec2(room.width() * x, room.height() * y);
         let rect = Rect::from_min_max(corner(*left, *top), corner(*right, *bottom));
-        match samples.get(i % samples.len().max(1)) {
-            Some(texture) => tinted(
-                painter,
-                rect,
-                texture,
-                Color32::WHITE.gamma_multiply(*solid),
-            ),
-            None => {
-                let grey = tokens::DISABLED.gamma_multiply(*solid * 0.6);
-                painter.rect_filled(rect, 0.0, grey);
-            }
+        let sample = if fades { i / 2 } else { i };
+        let texture = samples.get(sample % samples.len().max(1));
+        let tint = match texture {
+            Some(_) => Color32::WHITE.gamma_multiply(*solid),
+            None => tokens::DISABLED.gamma_multiply(*solid * 0.6),
+        };
+        if prints {
+            let turned = |rect: Rect, colour| {
+                RectShape::filled(rect, 0.0, colour).with_angle([-0.12, 0.1][i % 2])
+            };
+            painter.add(turned(rect.expand(1.5), Color32::WHITE));
+            painter.add(match texture {
+                Some(texture) => {
+                    turned(rect, tint).with_texture(texture.id(), covering(rect, texture))
+                }
+                None => turned(rect, tokens::DISABLED),
+            });
+        } else if let Some(texture) = texture {
+            tinted(painter, rect, texture, tint);
+        } else {
+            painter.rect_filled(rect, 0.0, tint);
         }
     }
 }
@@ -693,9 +723,12 @@ pub fn cover(painter: &Painter, rect: Rect, texture: &TextureHandle) {
 }
 
 pub(super) fn tinted(painter: &Painter, rect: Rect, texture: &TextureHandle, tint: Color32) {
+    painter.image(texture.id(), rect, covering(rect, texture), tint);
+}
+
+/// The middle part of `texture` that fills `rect`.
+fn covering(rect: Rect, texture: &TextureHandle) -> Rect {
     let size = texture.size_vec2();
     let scale = (rect.width() / size.x).max(rect.height() / size.y);
-    let share = rect.size() / (size * scale);
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), share);
-    painter.image(texture.id(), rect, uv, tint);
+    Rect::from_center_size(pos2(0.5, 0.5), rect.size() / (size * scale))
 }

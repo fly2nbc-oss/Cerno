@@ -157,8 +157,8 @@ struct Pace {
 
 fn pace(style: Style, tempo: Tempo) -> Pace {
     let (least, most) = match style {
-        Style::Still => (4, 8),
-        Style::Clear | Style::Glide => (2, 4),
+        Style::Still | Style::Fade => (4, 8),
+        Style::Clear | Style::Glide | Style::Push | Style::Album => (2, 4),
         Style::Layers => (4, 6),
         Style::Pulse => (1, 2),
     };
@@ -185,9 +185,11 @@ fn group(style: Style, shots: &[Shot], kept: &[usize]) -> Vec<Vec<usize>> {
             let photos = first.video.is_none() && shot.video.is_none();
             match style {
                 // Two portraits side by side.
-                Style::Clear => photos && group.len() < 2 && first.portrait && shot.portrait,
+                Style::Clear | Style::Push => {
+                    photos && group.len() < 2 && first.portrait && shot.portrait
+                }
                 Style::Layers => photos && group.len() < 3,
-                Style::Still | Style::Glide | Style::Pulse => false,
+                Style::Still | Style::Fade | Style::Glide | Style::Album | Style::Pulse => false,
             }
         });
         if joins && let Some(group) = out.last_mut() {
@@ -532,7 +534,7 @@ mod tests {
             let shots = shots(40);
             let plan = plan(&shots, &[&music], &wish(style, false));
             check(&plan);
-            if style != Style::Still {
+            if !matches!(style, Style::Still | Style::Fade) {
                 assert!(plan.left_out.is_empty(), "{style:?}");
                 assert_eq!(plan.photos(), 40, "{style:?}");
             }

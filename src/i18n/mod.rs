@@ -275,8 +275,8 @@ pub struct Texts {
     pub show_drop: &'static str,
     pub show_style: &'static str,
     /// As `show::Style::ALL`.
-    pub show_styles: [&'static str; 5],
-    pub show_style_hints: [&'static str; 5],
+    pub show_styles: [&'static str; 8],
+    pub show_style_hints: [&'static str; 8],
     pub show_tempo: &'static str,
     /// As `show::plan::Tempo::ALL`.
     pub show_tempos: [&'static str; 3],
@@ -861,6 +861,12 @@ pub struct Texts {
     pub deleted_only: fn(usize) -> String,
     /// The button that ticks the bin box (count).
     pub deleted_show: fn(usize) -> String,
+    /// `.originals` was opened and holds no deleted photo.
+    pub aside_none: &'static str,
+    /// `.originals` or a photo in it was opened: this many deleted photos show.
+    pub aside_opened: fn(usize) -> String,
+    /// A kept original was opened: the photo it belongs to shows.
+    pub aside_kept: fn(&str) -> String,
     pub drop_to_open: &'static str,
     pub compare_left: &'static str,
     pub compare_right: &'static str,
@@ -1211,6 +1217,9 @@ mod tests {
                     && resume.contains("1500"),
                 "{name}"
             );
+            assert!((t.aside_opened)(12).contains("12"), "{name}");
+            assert!((t.aside_opened)(1).contains('1'), "{name}");
+            assert!((t.aside_kept)("IMG_7.jpg").contains("IMG_7.jpg"), "{name}");
             let progress = (t.analyzing_progress)(4, 9);
             assert!(progress.contains('4') && progress.contains('9'), "{name}");
             assert!((t.downloading_model)(42.0).contains("42"), "{name}");

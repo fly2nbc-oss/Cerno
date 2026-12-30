@@ -3,13 +3,17 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, FontId, Rect};
+use eframe::egui::{self, Color32, CornerRadius, FontId, Rect, epaint::RectShape};
 
 use super::draw::Picture;
 use super::plan::Plan;
 use super::stage::{self, Stage};
 use super::{Style, draw};
 use crate::theme;
+
+/// *Album*: the table the prints lie on, and their edge.
+const TABLE: Color32 = Color32::from_rgb(46, 40, 35);
+const PAPER: Color32 = Color32::from_rgb(246, 244, 240);
 
 /// The pictures of a moment; `video` gives a playing video's frame.
 pub fn paint_sprites(
@@ -41,18 +45,42 @@ pub fn paint_sprites(
             })
         })
     };
+    if style == Style::Album && at < plan.seconds {
+        let table = TABLE.gamma_multiply(draw::light(plan, at));
+        painter.rect_filled(room, 0.0, table);
+    }
     for sprite in draw::sprites(plan, style, at, room, picture) {
         let still = || known(sprite.shot).map(|loaded| loaded.texture.clone());
         let Some(texture) = video(sprite.shot).or_else(still) else {
             continue;
         };
-        painter.image(
-            texture.id(),
-            sprite.rect,
-            sprite.uv,
-            Color32::WHITE.gamma_multiply(sprite.alpha),
-        );
+        let tint = Color32::WHITE.gamma_multiply(sprite.alpha);
+        if sprite.edge > 0.0 {
+            print(painter, &sprite, texture.id(), tint);
+        } else {
+            painter.image(texture.id(), sprite.rect, sprite.uv, tint);
+        }
     }
+}
+
+/// A print: its shadow, the paper, the picture on it – all turned alike.
+fn print(painter: &egui::Painter, sprite: &draw::Sprite, texture: egui::TextureId, tint: Color32) {
+    let square = CornerRadius::ZERO;
+    let paper = sprite.rect.expand(sprite.edge);
+    let shade = Color32::BLACK.gamma_multiply(0.45 * sprite.alpha);
+    let below = paper.translate(egui::vec2(0.2, 0.4) * sprite.edge);
+    painter.add(
+        RectShape::filled(below, square, shade)
+            .with_blur_width(sprite.edge * 1.2)
+            .with_angle(sprite.angle),
+    );
+    let colour = PAPER.gamma_multiply(sprite.alpha);
+    painter.add(RectShape::filled(paper, square, colour).with_angle(sprite.angle));
+    painter.add(
+        RectShape::filled(sprite.rect, square, tint)
+            .with_texture(texture, sprite.uv)
+            .with_angle(sprite.angle),
+    );
 }
 
 /// The title over the first pictures.

@@ -189,6 +189,7 @@ impl CernoApp {
                 pairs,
                 start,
                 resume: false,
+                aside: None,
                 index,
                 started,
             },

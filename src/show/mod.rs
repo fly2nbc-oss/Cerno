@@ -17,23 +17,32 @@ pub mod stage;
 pub enum Style {
     /// Long cross-fades, slowly closer.
     Still,
+    /// Each photo goes into the dark, the next one comes out of it.
+    Fade,
     /// Hard cuts on the bar, portraits side by side.
     #[default]
     Clear,
     /// The photos pass by as a band.
     Glide,
+    /// On the bar each photo pushes the last one off the stage.
+    Push,
     /// Two or three photos build up together.
     Layers,
+    /// Prints with a white edge, one laid on the other.
+    Album,
     /// Cuts on the beats.
     Pulse,
 }
 
 impl Style {
-    pub const ALL: [Style; 5] = [
+    pub const ALL: [Style; 8] = [
         Style::Still,
+        Style::Fade,
         Style::Clear,
         Style::Glide,
+        Style::Push,
         Style::Layers,
+        Style::Album,
         Style::Pulse,
     ];
 
@@ -41,9 +50,12 @@ impl Style {
     pub fn id(self) -> &'static str {
         match self {
             Style::Still => "still",
+            Style::Fade => "fade",
             Style::Clear => "clear",
             Style::Glide => "glide",
+            Style::Push => "push",
             Style::Layers => "layers",
+            Style::Album => "album",
             Style::Pulse => "pulse",
         }
     }

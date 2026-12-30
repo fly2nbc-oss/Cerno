@@ -723,8 +723,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// `CERNO_TEST_EXPORT=<folder> [CERNO_TEST_OUT=<folder>] [CERNO_TEST_SIZE=1080p] cargo test --release
-    /// -- --ignored export_costs --nocapture`: ten pictures and videos of the folder in every size.
+    /// `CERNO_TEST_EXPORT=<folder> [CERNO_TEST_OUT=<folder>] [CERNO_TEST_SIZE=1080p]
+    /// [CERNO_TEST_STYLE=album] cargo test --release -- --ignored export_costs --nocapture`: ten pictures and videos of the folder in every size.
     #[test]
     #[ignore = "needs photos and videos; measures"]
     fn export_costs() {
@@ -748,6 +748,8 @@ mod tests {
         let sources: Vec<PathBuf> = photos.chain(videos).collect();
         let out = std::env::var_os("CERNO_TEST_OUT").map_or_else(std::env::temp_dir, PathBuf::from);
         let only = std::env::var("CERNO_TEST_SIZE").ok();
+        let style = std::env::var("CERNO_TEST_STYLE").ok();
+        let style = style.map_or(Style::Clear, |id| Style::from_id(&id).unwrap());
         for size in Size::ALL {
             if only.as_ref().is_some_and(|only| only != size.label()) {
                 continue;
@@ -755,7 +757,7 @@ mod tests {
             for codec in [Codec::H264, Codec::Hevc] {
                 let file = out.join(format!("cerno-export-{}-{codec:?}.mp4", size.label()));
                 let _ = std::fs::remove_file(&file);
-                let mut job = job(sources.clone(), &file, size, codec, Style::Clear);
+                let mut job = job(sources.clone(), &file, size, codec, style);
                 job.music = vec![(
                     Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/music/vaporware.opus"),
                     job.plan.seconds,

@@ -437,7 +437,8 @@ impl CernoApp {
             pair: self.pair_note(&path).map(|(_, note, _)| note),
             marked: self.is_pinned(&path),
             filtered: (!toolbar && self.options.is_filtered()).then(|| self.library_total()),
-            filter_aside: self.browse.filter_aside.is_some(),
+            // Not beside the 🗑 box ticked on its own (`show_aside`): not every photo shows.
+            filter_aside: self.browse.filter_aside.is_some() && !self.options.is_filtered(),
             unsaved: self.unsaved_count(),
             selected: (self.selected_shown().len(), self.selected_hidden()),
             // A bar that gave way in a narrow window is not lit: its button brings it back.

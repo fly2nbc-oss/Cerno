@@ -1,4 +1,4 @@
-//! Where each picture is at a moment: the five styles as pure geometry. No flashes, no spins:
+//! Where each picture is at a moment: the styles as pure geometry. No flashes, no spins:
 //! cuts and movements fall on the music's bars and beats.
 
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
@@ -34,6 +34,10 @@ pub struct Sprite {
     /// The part of the picture, 0..=1.
     pub uv: Rect,
     pub alpha: f32,
+    /// Turned clockwise about its middle, in radians.
+    pub angle: f32,
+    /// *Album*: the white edge around it, as wide as this.
+    pub edge: f32,
 }
 
 /// Small pictures grow this much at most, else they keep a margin.
@@ -52,6 +56,24 @@ const FACES_SHARE: f32 = 0.6;
 /// The show ends in black over this long.
 const LAST_FADE: f64 = 1.2;
 const GAP: f32 = 0.012;
+/// *Fade*: a picture takes at most this long to come or go; between two it stays dark for twice
+/// this share of it.
+const DARK_FADE: f64 = 0.9;
+const DARK: f64 = 0.12;
+/// *Album*: the room for a print and its white edge, as shares of the stage; the prints below
+/// the new one, and how each of them lies: beside the middle, in shares of the stage, and
+/// turned, in radians. Five places and four turns: the pattern comes again only after twenty.
+const PRINT: Vec2 = vec2(0.66, 0.74);
+const EDGE: f32 = 0.018;
+const PILE: usize = 3;
+const PLACES: [Vec2; 5] = [
+    vec2(-0.06, 0.02),
+    vec2(0.07, -0.03),
+    vec2(-0.02, -0.02),
+    vec2(0.04, 0.03),
+    vec2(-0.08, -0.01),
+];
+const TURNS: [f32; 4] = [-0.05, 0.035, -0.02, 0.06];
 
 fn smooth(v: f64) -> f32 {
     let v = v.clamp(0.0, 1.0);
@@ -87,6 +109,8 @@ fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, most: f32) -> Spr
             rect: Rect::from_center_size(rect.center(), shown),
             uv: part(picture.focus, shown / drawn),
             alpha: 1.0,
+            angle: 0.0,
+            edge: 0.0,
         };
     }
     let zoom = zoom.min(picture.grow() / cover);
@@ -95,6 +119,8 @@ fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, most: f32) -> Spr
         rect,
         uv: part(picture.focus, room / (size * cover * zoom)),
         alpha: 1.0,
+        angle: 0.0,
+        edge: 0.0,
     }
 }
 
@@ -181,6 +207,42 @@ pub fn sprites(
     let mut out = Vec::new();
     match style {
         Style::Glide => glide(plan, now, gone, half, stage, &picture, &mut out),
+        Style::Fade => {
+            let fade = (length * 0.3).min(DARK_FADE);
+            let pause = fade * DARK;
+            let light = |from_the_cut: f64| smooth((from_the_cut - pause) / (fade - pause));
+            // The show's own start and end take the first and the last one's place.
+            let come = if now == 0 { 1.0 } else { light(gone) };
+            let last = now + 1 == plan.slots.len();
+            let go = if last { 1.0 } else { light(length - gone) };
+            let way = Move::Closer((gone / length) as f32);
+            still(style, slot, way, stage, &picture, come.min(go), &mut out);
+        }
+        Style::Push => {
+            let toward = [
+                vec2(-1.0, 0.0),
+                vec2(0.0, -1.0),
+                vec2(1.0, 0.0),
+                vec2(0.0, 1.0),
+            ][now % 4]
+                * stage.size();
+            let way = if before.is_some() {
+                smooth(gone / (half * 0.9).min(length * 0.6))
+            } else {
+                1.0
+            };
+            let rest = Move::Zoom(1.0);
+            if let Some(before) = before.filter(|_| way < 1.0) {
+                let going = stage.translate(toward * way);
+                still(style, before, rest, going, &picture, 1.0, &mut out);
+            }
+            let coming = stage.translate(toward * (way - 1.0));
+            still(style, slot, rest, coming, &picture, 1.0, &mut out);
+        }
+        Style::Album => {
+            let come = settle(gone / (half * 0.8).min(length * 0.6));
+            album(plan, now, come, stage, &picture, &mut out);
+        }
         Style::Layers if slot.shots.len() > 1 => {
             if let Some(before) = before.filter(|_| gone < half * 0.6) {
                 let fade = 1.0 - smooth(gone / (half * 0.6));
@@ -224,12 +286,16 @@ pub fn sprites(
             still(style, slot, moved, stage, &picture, alpha, &mut out);
         }
     }
-    // Out of the dark, and back into it.
-    let light = smooth(at / 0.8).min(smooth((plan.seconds - at) / LAST_FADE));
+    let light = light(plan, at);
     for sprite in &mut out {
         sprite.alpha *= light;
     }
     out
+}
+
+/// Out of the dark, and back into it: how light the show is at `at`.
+pub fn light(plan: &Plan, at: f64) -> f32 {
+    smooth(at / 0.8).min(smooth((plan.seconds - at) / LAST_FADE))
 }
 
 /// A slot's pictures at rest.
@@ -294,6 +360,8 @@ fn cut_portrait(shot: usize, picture: &Picture, stage: Rect, zoom: f32) -> Sprit
         rect: stage,
         uv: part(picture.focus, stage.size() / (picture.size * scale)),
         alpha: 1.0,
+        angle: 0.0,
+        edge: 0.0,
     }
 }
 
@@ -348,6 +416,48 @@ fn layers(
             alpha: come,
             ..fill(*shot, &known, moved, 1.0, FIELD_LOSS)
         }));
+    }
+}
+
+/// The prints on the table: the new one is laid on the last ones, `come` of its way done; the
+/// lowest goes meanwhile.
+fn album(
+    plan: &Plan,
+    now: usize,
+    come: f32,
+    stage: Rect,
+    picture: &impl Fn(usize) -> Option<Picture>,
+    out: &mut Vec<Sprite>,
+) {
+    for i in now.saturating_sub(PILE)..=now {
+        let shot = plan.slots[i].shots.first().copied();
+        let Some((shot, known)) = shot.and_then(|shot| Some((shot, picture(shot)?))) else {
+            continue;
+        };
+        let size = known.size.max(Vec2::splat(1.0));
+        let room = stage.size() * PRINT / size;
+        let scale = room.x.min(room.y).min(known.grow());
+        // Still in the hand: nearer, lower, turned a little more.
+        let lift = if i == now { 1.0 - come } else { 0.0 };
+        let alpha = if i == now {
+            (come * 2.0).min(1.0)
+        } else if i + PILE == now {
+            1.0 - come
+        } else {
+            1.0
+        };
+        let place = PLACES[i % PLACES.len()] + vec2(0.0, 0.08 * lift);
+        out.push(Sprite {
+            shot,
+            rect: Rect::from_center_size(
+                stage.center() + place * stage.size(),
+                size * scale * (1.0 + 0.12 * lift),
+            ),
+            uv: Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+            alpha,
+            angle: TURNS[i % TURNS.len()] * (1.0 + lift),
+            edge: stage.height() * EDGE,
+        });
     }
 }
 
@@ -473,13 +583,92 @@ mod tests {
                     assert!(whole.contains_rect(s.uv), "{style:?} {at} {s:?}");
                     assert!((0.0..=1.0).contains(&s.alpha));
                 }
-                if at > 1.0 && at < plan.seconds - LAST_FADE {
+                // *Fade* is dark between two photos: a test of its own.
+                if style != Style::Fade && at > 1.0 && at < plan.seconds - LAST_FADE {
                     let light = shown.iter().map(|s| s.alpha).fold(0.0, f32::max);
                     assert!(light > 0.35, "{style:?} {at}: {light}");
                 }
                 at += 0.05;
             }
             assert!(sprites(&plan, style, plan.seconds, STAGE, |i| Some(picture(i))).is_empty());
+        }
+    }
+
+    fn plan_of(style: Style, shots: usize) -> Plan {
+        let wish = Wish {
+            style,
+            tempo: Tempo::Music,
+            whole: true,
+        };
+        plan(&vec![Shot::default(); shots], &[&piece()], &wish)
+    }
+
+    /// *Fade*: dark on every cut, fully light in between.
+    #[test]
+    fn fade_is_dark_only_on_the_cut() {
+        for shots in [6, 60] {
+            let plan = plan_of(Style::Fade, shots);
+            let light = |at: f64| sprites(&plan, Style::Fade, at, STAGE, |i| Some(picture(i)))[0];
+            for slot in &plan.slots[1..plan.slots.len() - 1] {
+                assert_eq!(light(slot.start).alpha, 0.0);
+                assert_eq!(light(slot.end - 1e-6).alpha, 0.0);
+                assert_eq!(light((slot.start + slot.end) / 2.0).alpha, 1.0);
+            }
+        }
+    }
+
+    /// *Push*: the two photos always cover the stage together, side by side, and the new one
+    /// rests on it afterwards.
+    #[test]
+    fn push_leaves_no_gap() {
+        let plan = plan_of(Style::Push, 20);
+        let wide = Picture {
+            size: vec2(1600.0, 900.0),
+            focus: [0.5, 0.5],
+            faces: None,
+            video: false,
+        };
+        let mut pushed = 0;
+        for slot in &plan.slots[1..] {
+            for step in 0..20 {
+                let at = slot.start + (slot.end - slot.start) * f64::from(step) / 20.0;
+                let shown = sprites(&plan, Style::Push, at, STAGE, |_| Some(wide));
+                let covered: f32 = shown.iter().map(|s| s.rect.intersect(STAGE).area()).sum();
+                assert!(
+                    (covered / STAGE.area() - 1.0).abs() < 1e-3,
+                    "{at} {shown:?}"
+                );
+                pushed += usize::from(shown.len() == 2);
+            }
+            let rest = sprites(&plan, Style::Push, slot.end - 1e-3, STAGE, |_| Some(wide));
+            assert_eq!(rest.len(), 1);
+            assert_eq!(rest[0].rect, STAGE);
+        }
+        assert!(pushed > plan.slots.len());
+    }
+
+    /// *Album*: every print at rest lies on the stage with its edge, whole and turned; no more
+    /// of them than the pictures kept, and none comes or goes with a jump.
+    #[test]
+    fn album_lays_whole_prints_on_the_table() {
+        use eframe::egui::emath::Rot2;
+        let plan = plan_of(Style::Album, 24);
+        for slot in &plan.slots {
+            let at = |at: f64| sprites(&plan, Style::Album, at, STAGE, |i| Some(picture(i)));
+            let shown = at(slot.end - 1e-3);
+            assert!(shown.len() <= PILE + 1);
+            for print in &shown {
+                let half = print.rect.size() / 2.0 + Vec2::splat(print.edge);
+                for corner in [half, vec2(half.x, -half.y), -half, vec2(-half.x, half.y)] {
+                    let corner = print.rect.center() + Rot2::from_angle(print.angle) * corner;
+                    assert!(STAGE.contains(corner), "{print:?}");
+                }
+                assert!(print.angle != 0.0 && print.edge > 0.0);
+            }
+            if slot.start > 1.0 {
+                let new = at(slot.start);
+                assert_eq!(new.last().map(|print| print.alpha), Some(0.0));
+            }
         }
     }
 

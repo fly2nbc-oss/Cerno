@@ -54,12 +54,17 @@ pub static TEXTS: Texts = Texts {
     show_folder_empty: "Pas de musique dans ce dossier",
     show_drop: "On peut aussi déposer des fichiers de musique ici",
     show_style: "Style",
-    show_styles: ["Calme", "Net", "Glissé", "Calques", "Pouls"],
+    show_styles: [
+        "Calme", "Noir", "Net", "Glissé", "Poussé", "Calques", "Album", "Pouls",
+    ],
     show_style_hints: [
         "Longs fondus, lentement vers les visages",
+        "Chaque photo s'éteint au noir, la suivante en sort",
         "Coupes nettes sur la mesure, portraits par deux",
         "Les photos défilent en bande",
+        "Sur la mesure, chaque photo pousse la précédente",
         "Deux ou trois photos se construisent ensemble",
+        "Des tirages à bord blanc, posés l'un sur l'autre",
         "Coupes rapides sur les temps",
     ],
     show_tempo: "Rythme",
@@ -568,6 +573,21 @@ pub static TEXTS: Texts = Texts {
         }
     },
     deleted_show: |n| format!("Afficher les photos supprimées ({n})"),
+    aside_none: "Aucune photo supprimée dans .originals – les photos du dossier s'affichent.",
+    aside_opened: |n| {
+        if n == 1 {
+            "1 photo supprimée de ce dossier. Ctrl+Z la remet en place ; décochez « Supprimées » dans le filtre pour revoir toutes les photos.".to_owned()
+        } else {
+            format!(
+                "{n} photos supprimées de ce dossier. Ctrl+Z remet en place celle affichée ; décochez « Supprimées » dans le filtre pour revoir toutes les photos."
+            )
+        }
+    },
+    aside_kept: |name| {
+        format!(
+            "L'original conservé de {name} – la photo modifiée s'affiche, Ctrl+Z la ramène à l'original."
+        )
+    },
     drop_to_open: "Relâchez pour ouvrir",
     compare_left: "Gauche",
     compare_right: "Droite",

@@ -54,12 +54,17 @@ pub static TEXTS: Texts = Texts {
     show_folder_empty: "Nessuna musica in questa cartella",
     show_drop: "Si possono anche trascinare qui file musicali",
     show_style: "Stile",
-    show_styles: ["Quieto", "Chiaro", "Scorri", "Livelli", "Pulsa"],
+    show_styles: [
+        "Quieto", "Al nero", "Chiaro", "Scorri", "Spingi", "Livelli", "Album", "Pulsa",
+    ],
     show_style_hints: [
         "Dissolvenze lunghe, lentamente verso i volti",
+        "Ogni foto sfuma al nero, la successiva ne esce",
         "Tagli netti sulla battuta, verticali a coppie",
         "Le foto scorrono come un nastro",
+        "Sulla battuta ogni foto spinge via la precedente",
         "Due o tre foto si compongono insieme",
+        "Stampe con il bordo bianco, una sopra l'altra",
         "Tagli rapidi sui tempi",
     ],
     show_tempo: "Ritmo",
@@ -550,6 +555,21 @@ pub static TEXTS: Texts = Texts {
         }
     },
     deleted_show: |n| format!("Mostra foto eliminate ({n})"),
+    aside_none: "Nessuna foto eliminata in .originals – si vedono le foto della cartella.",
+    aside_opened: |n| {
+        if n == 1 {
+            "1 foto eliminata di questa cartella. Ctrl+Z la rimette a posto; togli la spunta a «Eliminate» nel filtro per vedere tutte le foto.".to_owned()
+        } else {
+            format!(
+                "{n} foto eliminate di questa cartella. Ctrl+Z rimette a posto quella mostrata; togli la spunta a «Eliminate» nel filtro per vedere tutte le foto."
+            )
+        }
+    },
+    aside_kept: |name| {
+        format!(
+            "L'originale conservato di {name} – si vede la foto modificata, Ctrl+Z la riporta all'originale."
+        )
+    },
     drop_to_open: "Rilascia per aprire",
     compare_left: "Sinistra",
     compare_right: "Destra",

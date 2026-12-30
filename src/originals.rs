@@ -1,7 +1,8 @@
 //! Originals are never deleted. Before a photo's first straighten, crop or quarter turn its
 //! file is copied into a hidden `.originals` folder beside it – only that first original; later
 //! edits leave it alone – and a photo deleted in Cerno moves there instead of the trash. The
-//! folder is never opened as a folder (`library`); its deleted photos show through the filter
+//! folder is never opened as a folder (`library`): opening it ticks the 🗑 box in the folder it
+//! belongs to (`app::deleted::show_aside`). Its deleted photos show through the filter
 //! bar's 🗑 box and come back with `Ctrl+Z` ([`deleted_in`], [`restore`]), the kept originals
 //! never show. The index (`backups` table) ties each photo to its original, so `Ctrl+Z` can
 //! write it back; the copy stays.
@@ -37,7 +38,23 @@ fn folder_of_originals(aside: &Path) -> Option<&Path> {
         .flatten()
 }
 
-/// Whether `path` is an originals folder or lies inside one – such photos are never shown.
+/// Whether both paths name one file: Windows doesn't tell `IMG.JPG` from `img.jpg`.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    a == b
+        || cfg!(windows) && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// The photo whose kept original lies at `copy`.
+pub fn photo_of(db: &Db, copy: &Path) -> Option<PathBuf> {
+    db.all_backups()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(_, _, kept)| same_file(Path::new(kept), copy))
+        .map(|(_, photo, _)| PathBuf::from(photo))
+}
+
+/// Whether `path` is an originals folder or lies inside one – such photos show only
+/// through the 🗑 box.
 pub fn is_inside(path: &Path) -> bool {
     path.components().any(|part| match part {
         Component::Normal(name) => name
