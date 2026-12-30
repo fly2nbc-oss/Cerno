@@ -1,7 +1,7 @@
 //! Where each picture is at a moment: the five styles as pure geometry. No flashes, no spins:
 //! cuts and movements fall on the music's bars and beats.
 
-use eframe::egui::{Rect, Vec2, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 
 use super::Style;
 use super::plan::{Plan, Slot};
@@ -13,6 +13,8 @@ pub struct Picture {
     pub size: Vec2,
     /// What must stay in sight when it is cut, 0..=1.
     pub focus: [f32; 2],
+    /// The box around its large faces, 0..=1; *Still* moves towards it.
+    pub faces: Option<Rect>,
     /// A video: it grows to the stage however small it is.
     pub video: bool,
 }
@@ -42,6 +44,11 @@ const LOSS: f32 = 0.4;
 const FIELD_LOSS: f32 = 0.6;
 /// A long cross-fade, in seconds at most.
 const LONG_FADE: f64 = 1.6;
+/// How much closer *Still* gets while a picture shows, and towards faces.
+const CLOSER: f32 = 1.07;
+const CLOSER_FACES: f32 = 1.2;
+/// The faces take at most this share of what is in sight, or *Still* stays further away.
+const FACES_SHARE: f32 = 0.6;
 /// The show ends in black over this long.
 const LAST_FADE: f64 = 1.2;
 const GAP: f32 = 0.012;
@@ -69,7 +76,8 @@ fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, most: f32) -> Spr
         (room.x / size.x).min(room.y / size.y),
     );
     let loss = 1.0 - fit / cover;
-    if loss > most || cover * zoom > picture.grow() {
+    // Decided without the zoom, or a picture would jump while it moves.
+    if loss > most || cover > picture.grow() {
         let scale = (fit * zoom).min(picture.grow());
         let drawn = size * scale;
         // Zoomed beyond the room it is cut there.
@@ -81,12 +89,65 @@ fn fill(shot: usize, picture: &Picture, rect: Rect, zoom: f32, most: f32) -> Spr
             alpha: 1.0,
         };
     }
+    let zoom = zoom.min(picture.grow() / cover);
     Sprite {
         shot,
         rect,
         uv: part(picture.focus, room / (size * cover * zoom)),
         alpha: 1.0,
     }
+}
+
+/// `picture` in `rect` on its slow way closer, `way` of it done (0..=1) – to the faces when it
+/// has some, on a straight line from where [`fill`] starts, else to its focus.
+fn closer(shot: usize, picture: &Picture, rect: Rect, way: f32, most: f32) -> Sprite {
+    let Some(faces) = picture.faces else {
+        return fill(shot, picture, rect, 1.0 + (CLOSER - 1.0) * way, most);
+    };
+    let start = fill(shot, picture, rect, 1.0, most);
+    let room = start.uv.size() * FACES_SHARE / faces.size().max(Vec2::splat(1e-3));
+    let zoom = room.x.min(room.y).clamp(CLOSER, CLOSER_FACES);
+    let at = |focus: Pos2, zoom: f32| {
+        let aimed = Picture {
+            focus: focus.into(),
+            ..*picture
+        };
+        fill(shot, &aimed, rect, zoom, most)
+    };
+    let end = at(faces.center(), zoom);
+    let focus = start.uv.center().lerp(end.uv.center(), way);
+    at(focus, 1.0 + (zoom - 1.0) * way)
+}
+
+/// How a picture at rest is moved.
+#[derive(Debug, Clone, Copy)]
+enum Move {
+    Zoom(f32),
+    /// *Still*: this much of the way closer is done.
+    Closer(f32),
+}
+
+impl Move {
+    fn apply(self, shot: usize, picture: &Picture, rect: Rect, most: f32) -> Sprite {
+        match self {
+            Self::Zoom(zoom) => fill(shot, picture, rect, zoom, most),
+            Self::Closer(way) => closer(shot, picture, rect, way, most),
+        }
+    }
+}
+
+/// How long *Still* cross-fades into a slot.
+fn still_fade(slot: &Slot) -> f64 {
+    let half = (slot.beat - slot.start).clamp(0.25, LONG_FADE);
+    half.max(0.8).min((slot.end - slot.start).max(0.1) * 0.6)
+}
+
+/// How much of its way closer a slot's picture has gone in *Still*: it goes on while the next
+/// one fades in, so nothing stops before it is gone.
+fn still_way(plan: &Plan, slot: usize, at: f64) -> f32 {
+    let (slot, next) = (&plan.slots[slot], plan.slots.get(slot + 1));
+    let seen = (slot.end - slot.start).max(0.1) + next.map_or(0.0, still_fade);
+    ((at - slot.start) / seen).clamp(0.0, 1.0) as f32
 }
 
 /// The part of `share` of the picture around the focus, inside it.
@@ -123,17 +184,18 @@ pub fn sprites(
         Style::Layers if slot.shots.len() > 1 => {
             if let Some(before) = before.filter(|_| gone < half * 0.6) {
                 let fade = 1.0 - smooth(gone / (half * 0.6));
-                still(style, before, 1.0, stage, &picture, fade, &mut out);
+                let rest = Move::Zoom(1.0);
+                still(style, before, rest, stage, &picture, fade, &mut out);
             }
             layers(slot, gone, half, stage, &picture, &mut out);
         }
         _ => {
-            let (fade, zoom) = match style {
-                Style::Still => (half.max(0.8), 1.0 + 0.07 * (gone / length) as f32),
+            let (fade, moved) = match style {
+                Style::Still => (still_fade(slot), Move::Closer(still_way(plan, now, at))),
                 // Settles within a beat, then rests.
                 Style::Clear | Style::Layers => (
                     if slot.section { half } else { 0.0 },
-                    1.035 - 0.035 * settle(gone / (half * 0.8)),
+                    Move::Zoom(1.035 - 0.035 * settle(gone / (half * 0.8))),
                 ),
                 // A soft edge on the bar, a push that runs out.
                 _ => (
@@ -142,12 +204,16 @@ pub fn sprites(
                     } else {
                         0.0
                     },
-                    1.07 - 0.07 * settle(gone / (half * 0.9)),
+                    Move::Zoom(1.07 - 0.07 * settle(gone / (half * 0.9))),
                 ),
             };
             let fade = fade.min(length * 0.6);
             if let Some(before) = before.filter(|_| gone < fade) {
-                let end = if style == Style::Still { 1.07 } else { 1.0 };
+                let end = if style == Style::Still {
+                    Move::Closer(still_way(plan, now - 1, at))
+                } else {
+                    Move::Zoom(1.0)
+                };
                 still(style, before, end, stage, &picture, 1.0, &mut out);
             }
             let alpha = if before.is_some() && fade > 0.0 {
@@ -155,7 +221,7 @@ pub fn sprites(
             } else {
                 1.0
             };
-            still(style, slot, zoom, stage, &picture, alpha, &mut out);
+            still(style, slot, moved, stage, &picture, alpha, &mut out);
         }
     }
     // Out of the dark, and back into it.
@@ -170,7 +236,7 @@ pub fn sprites(
 fn still(
     style: Style,
     slot: &Slot,
-    zoom: f32,
+    moved: Move,
     stage: Rect,
     picture: &impl Fn(usize) -> Option<Picture>,
     alpha: f32,
@@ -182,17 +248,20 @@ fn still(
             if let Some(known) = picture(*only) {
                 // Portraits whole on the dark, but cut to the face where it goes fast.
                 let most = if is_portrait(&known) { 0.0 } else { LOSS };
-                let sprite = if style == Style::Pulse && is_portrait(&known) {
-                    cut_portrait(*only, &known, stage, zoom)
-                } else {
-                    fill(*only, &known, stage, zoom, most)
+                let sprite = match moved {
+                    Move::Zoom(zoom) if style == Style::Pulse && is_portrait(&known) => {
+                        cut_portrait(*only, &known, stage, zoom)
+                    }
+                    _ => moved.apply(*only, &known, stage, most),
                 };
                 out.push(sprite);
             }
         }
         shots if style == Style::Layers => {
             for (shot, rect) in shots.iter().zip(fields(shots, stage, picture)) {
-                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, FIELD_LOSS)));
+                out.extend(
+                    picture(*shot).map(|known| moved.apply(*shot, &known, rect, FIELD_LOSS)),
+                );
             }
         }
         shots => {
@@ -203,7 +272,9 @@ fn still(
                 let left = stage.left() + i as f32 * (width + gap);
                 let rect =
                     Rect::from_min_size(pos2(left, stage.top()), vec2(width, stage.height()));
-                out.extend(picture(*shot).map(|known| fill(*shot, &known, rect, zoom, FIELD_LOSS)));
+                out.extend(
+                    picture(*shot).map(|known| moved.apply(*shot, &known, rect, FIELD_LOSS)),
+                );
             }
         }
     }
@@ -335,8 +406,6 @@ fn glide(
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::Pos2;
-
     use super::*;
     use crate::show::music::{Bar, Piece};
     use crate::show::plan::{Shot, Tempo, Wish, plan};
@@ -369,6 +438,8 @@ mod tests {
                 _ => vec2(6000.0, 4000.0),
             },
             focus: [0.1 * (i % 10) as f32, 0.9],
+            faces: (i.is_multiple_of(2))
+                .then(|| Rect::from_center_size(pos2(0.1 * (i % 10) as f32, 0.9), vec2(0.1, 0.1))),
             video: false,
         }
     }
@@ -417,6 +488,7 @@ mod tests {
         let small = Picture {
             size: vec2(600.0, 400.0),
             focus: [0.5, 0.5],
+            faces: None,
             video: false,
         };
         let sprite = fill(0, &small, STAGE, 1.0, LOSS);
@@ -433,6 +505,7 @@ mod tests {
         let photo = Picture {
             size: vec2(6000.0, 4000.0),
             focus: [0.5, 0.95],
+            faces: None,
             video: false,
         };
         let sprite = fill(0, &photo, STAGE, 1.0, LOSS);
@@ -440,10 +513,71 @@ mod tests {
         let portrait = Picture {
             size: vec2(3000.0, 4000.0),
             focus: [0.5, 0.3],
+            faces: None,
             video: false,
         };
         let cut = cut_portrait(0, &portrait, STAGE, 1.0);
         assert!(cut.uv.contains(pos2(0.5, 0.3)) && cut.rect == STAGE);
+    }
+
+    /// *Still* moves towards a face without a jump, keeps it whole in sight – a large group,
+    /// too – and gets closer than to a picture without faces.
+    #[test]
+    fn still_moves_towards_faces() {
+        let photo = |size: Vec2, faces: Option<Rect>| Picture {
+            size,
+            focus: faces.map_or([0.5, 0.5], |f| f.center().into()),
+            faces,
+            video: false,
+        };
+        let one = Rect::from_center_size(pos2(0.25, 0.3), vec2(0.08, 0.12));
+        let group = Rect::from_min_max(pos2(0.05, 0.3), pos2(0.95, 0.6));
+        for (size, most) in [
+            (vec2(6000.0, 4000.0), LOSS),
+            (vec2(3000.0, 4000.0), 0.0),
+            // Little left to grow.
+            (vec2(1150.0, 760.0), LOSS),
+        ] {
+            for faces in [one, group] {
+                let known = photo(size, Some(faces));
+                let steps: Vec<Sprite> = (0..=100)
+                    .map(|i| closer(0, &known, STAGE, i as f32 / 100.0, most))
+                    .collect();
+                for pair in steps.windows(2) {
+                    assert!(
+                        (pair[0].uv.min - pair[1].uv.min).length() < 0.01
+                            && (pair[0].uv.max - pair[1].uv.max).length() < 0.01
+                            && (pair[0].rect.size() - pair[1].rect.size()).length() < 10.0,
+                        "a jump: {pair:?}"
+                    );
+                }
+                for step in &steps {
+                    assert!(step.uv.expand(1e-3).contains_rect(faces), "{step:?}");
+                }
+                let away = |s: &Sprite| (s.uv.center() - faces.center()).length();
+                assert!(away(&steps[100]) <= away(&steps[0]) + 1e-4);
+            }
+        }
+        let big = vec2(6000.0, 4000.0);
+        let to_face = closer(0, &photo(big, Some(one)), STAGE, 1.0, LOSS);
+        let plain = closer(0, &photo(big, None), STAGE, 1.0, LOSS);
+        assert!(to_face.uv.width() < plain.uv.width() - 0.05);
+        assert!(to_face.uv.center().x < plain.uv.center().x - 0.05);
+    }
+
+    /// In *Still* a picture goes on moving while the next one fades in.
+    #[test]
+    fn still_does_not_stop_before_the_picture_is_gone() {
+        let wish = Wish {
+            style: Style::Still,
+            tempo: Tempo::Music,
+            whole: true,
+        };
+        let plan = plan(&vec![Shot::default(); 6], &[&piece()], &wish);
+        let (end, fade) = (plan.slots[0].end, still_fade(&plan.slots[1]));
+        let way = |at: f64| still_way(&plan, 0, at);
+        assert!(way(end) < way(end + fade / 2.0) && way(end + fade / 2.0) < 1.0);
+        assert!((way(end + fade) - 1.0).abs() < 1e-4);
     }
 
     #[test]

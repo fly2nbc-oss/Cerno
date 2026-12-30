@@ -36,6 +36,7 @@ pub fn paint_sprites(
             video(shot).map(|frame| Picture {
                 size: frame.size_vec2(),
                 focus: [0.5, 0.5],
+                faces: None,
                 video: true,
             })
         })

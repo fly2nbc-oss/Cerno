@@ -285,13 +285,16 @@ fn load(shared: &Shared, source: &Source, target: [u32; 2]) -> Result<Loaded> {
         let wide = [target[0] * 5 / 4, target[1] * 5 / 4];
         decode::decode_for_screen(&bytes, format, orientation, wide)?
     };
+    let faces = source
+        .fingerprint
+        .filter(|_| format != Format::Video)
+        .and_then(|fingerprint| shared.db.faces_of(fingerprint).ok().flatten())
+        .and_then(|faces| large_faces(&faces.iter().map(|f| f.bbox).collect::<Vec<_>>()));
     let focus = if format == Format::Video {
         [0.5, 0.5]
     } else {
-        source
-            .fingerprint
-            .and_then(|fingerprint| shared.db.faces_of(fingerprint).ok().flatten())
-            .and_then(|faces| face_focus(&faces.iter().map(|f| f.bbox).collect::<Vec<_>>()))
+        faces
+            .map(|faces| faces.center().into())
             .or_else(|| overlay::sharpest_point(&decoded.rgb, decoded.width, decoded.height))
             .unwrap_or([0.5, 0.5])
     };
@@ -307,13 +310,14 @@ fn load(shared: &Shared, source: &Source, target: [u32; 2]) -> Result<Loaded> {
         picture: Picture {
             size: vec2(w as f32, h as f32),
             focus,
+            faces,
             video: format == Format::Video,
         },
     })
 }
 
-/// The middle of the large faces together (boxes as x, y, width, height).
-fn face_focus(faces: &[[f32; 4]]) -> Option<[f32; 2]> {
+/// The box around the large faces together (boxes as x, y, width, height).
+fn large_faces(faces: &[[f32; 4]]) -> Option<egui::Rect> {
     let largest = faces.iter().map(|b| b[2] * b[3]).fold(0.0, f32::max);
     let large: Vec<&[f32; 4]> = faces
         .iter()
@@ -329,7 +333,10 @@ fn face_focus(faces: &[[f32; 4]]) -> Option<[f32; 2]> {
     let right = edge(|b| b[0] + b[2], f32::max, 0.0);
     let top = edge(|b| b[1], f32::min, 1.0);
     let bottom = edge(|b| b[1] + b[3], f32::max, 0.0);
-    Some([(left + right) / 2.0, (top + bottom) / 2.0])
+    Some(egui::Rect::from_min_max(
+        egui::pos2(left, top),
+        egui::pos2(right, bottom),
+    ))
 }
 
 /// Where a video's best `length` seconds start: sharp and – `lively` – with much movement, or
@@ -418,8 +425,9 @@ mod tests {
 
     #[test]
     fn faces_draw_the_focus() {
-        assert_eq!(face_focus(&[]), None);
-        let focus = face_focus(&[[0.6, 0.2, 0.2, 0.2], [0.0, 0.9, 0.01, 0.01]]).unwrap();
-        assert!((focus[0] - 0.7).abs() < 1e-5 && (focus[1] - 0.3).abs() < 1e-5);
+        assert_eq!(large_faces(&[]), None);
+        let faces = large_faces(&[[0.6, 0.2, 0.2, 0.2], [0.0, 0.9, 0.01, 0.01]]).unwrap();
+        let focus = faces.center();
+        assert!((focus.x - 0.7).abs() < 1e-5 && (focus.y - 0.3).abs() < 1e-5);
     }
 }
