@@ -7,8 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.23.0] – 2026-12-30
+
+### Added
+
+- **One window for the settings** – `Ctrl+,` or *Settings …* in the menu bar opens everything that is set once in one place: *General* (language, continue at the last photo, updates), *Photos* (RAW+JPG, Live Photos), *Rating* (move on after a mark, gamepad), *AI models* and *Data* (ExifTool, index, folders). A sentence below each switch says what it does, and every change applies at once. *About Cerno* (`I`) moved there from the help as the last section, its update check to *General*, *Open data folder* to *Data*. The window takes the place of the *Models & data* card and the menu's language list; the menu keeps *Move on after a mark* and *Include subfolders*, which change while sorting photos.
+
 ### Changed
 
+- **The photo show's *Still* moves towards faces** – slowly closer to the people in a photo, without cutting a group, and the movement goes on while the next photo fades in. Photos without faces come closer as before. The preview and the saved video show the same.
 - **The folder tab's top stands still** – *Open folder*, the folders opened last (five at most) and the title *All folders* stay in sight; only the tree below them scrolls. The start screen still lists eight.
 - **No histogram for videos** – it showed the still picture's, whatever was playing.
 
@@ -16,6 +23,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 - **Videos in the photo show** – a video stayed black until all of it had been looked through for its best part: several seconds for half a minute of video, its whole place in the show for a long one, and the photos after it could stay black, too. It now shows from its first moment, the search goes on beside it and takes six seconds at most (30 when the show is saved as a video).
 - **The start screen no longer scrolls** when all of it is in sight.
+
+### Security
+
+- **Two libraries of the Linux version updated** – `zbus` 5.19.2 and `zvariant` 5.15.2 close gaps through which another program on the same computer could use up Cerno's memory (RUSTSEC-2026-0740, RUSTSEC-2026-0741). Windows doesn't use them.
 
 ## [1.22.0] – 2026-12-29
 
