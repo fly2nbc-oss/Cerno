@@ -34,6 +34,7 @@ pub enum Mark {
     Choice(bool),
 }
 
+#[derive(Clone)]
 pub struct Row<A> {
     pub action: A,
     pub label: String,

@@ -263,7 +263,7 @@ pub struct FaceRow {
 /// One example of the taste model: the CLIP embedding and its label, 0–5 stars.
 pub type TasteExample = (Vec<f32>, f32);
 
-/// Where the taste model's examples come from (the models card names them). Deleted photos are
+/// Where the taste model's examples come from (the settings name them). Deleted photos are
 /// none since 1.9.0: a good photo is often deleted only because there are too many alike.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TasteSources {

@@ -56,7 +56,7 @@ pub static TEXTS: Texts = Texts {
     show_style: "Style",
     show_styles: ["Still", "Clear", "Glide", "Layers", "Pulse"],
     show_style_hints: [
-        "Long cross-fades, slowly closer",
+        "Long cross-fades, slowly closer to faces",
         "Clean cuts on the bar, portraits in pairs",
         "The photos pass by as a band",
         "Two or three photos build up together",
@@ -265,8 +265,8 @@ pub static TEXTS: Texts = Texts {
     cmd_pairs: "RAW+JPG as one photo",
     pairs_hint: "A RAW and a JPG of the same name appear as one photo – the JPG is shown. Stars, colour and description go into both files, copy, move and delete take both; edits change the JPG only.",
     cmd_update_check: "Check for updates daily",
-    update_check_hint: "Once a day one request to GitHub – nothing about you or your photos",
-    update_available: |v| format!("Cerno {v} is available – Help › About Cerno"),
+    update_check_hint: "One request to GitHub a day – nothing about you or your photos. Nothing is downloaded or installed; models and ExifTool are downloaded only when you ask.",
+    update_available: |v| format!("Cerno {v} is available – Settings (Ctrl+,)"),
     cmd_update_download: |v| format!("Download Cerno {v} …"),
     update_ask_title: "Check for updates?",
     update_ask_text: "Should Cerno check once a day for a new version? Nothing about you or your photos is sent. You can change this later in Settings.",
@@ -521,7 +521,15 @@ pub static TEXTS: Texts = Texts {
     external_reloaded: |name| format!("{name} was saved elsewhere – reloaded"),
     external_failed: |err| format!("Not opened: {err}"),
     menu_language: "Language",
-    menu_models: "Models & data",
+    menu_models: "AI models",
+    settings_general: "General",
+    settings_photos: "Photos",
+    settings_marking: "Rating",
+    settings_data: "Data",
+    auto_advance_hint: "After stars, a colour or a rejection the next photo comes at once, without Shift",
+    exiftool_explain: "ExifTool writes stars, colours, comments and keywords into the photos.",
+    data_folder: "Data folder",
+    models_folder: "Models folder",
     menu_visible: "Photos shown",
     menu_selection: "Selection",
     menu_folder: "Whole folder",
@@ -609,14 +617,10 @@ pub static TEXTS: Texts = Texts {
     btn_retry: "Try again",
     btn_quit_anyway: "Quit anyway",
     aesthetics_offer: |size| {
-        format!(
-            "Aesthetics scoring needs image models ({size}): Menu bar › Settings › Models & data."
-        )
+        format!("Aesthetics scoring needs image models ({size}): Settings (Ctrl+,) › AI models.")
     },
     exiftool_offer: |size| {
-        format!(
-            "Cerno saves stars and colours with ExifTool ({size}): Menu bar › Settings › Models & data."
-        )
+        format!("Cerno saves stars and colours with ExifTool ({size}): Settings (Ctrl+,) › Data.")
     },
     exiftool_title: "Download ExifTool",
     exiftool_text: |size| {
@@ -761,9 +765,7 @@ pub static TEXTS: Texts = Texts {
     exiftool_outdated: |version, newer| format!("{version} · downloaded by Cerno – {newer} is out"),
     btn_exiftool_update: |newer, size| format!("Download ExifTool {newer} ({size})"),
     exiftool_update_hint: |version, newer| {
-        format!(
-            "ExifTool {newer} is out (Cerno uses {version}): Menu bar (F10) › Settings › Models & data."
-        )
+        format!("ExifTool {newer} is out (Cerno uses {version}): Settings (Ctrl+,) › Data.")
     },
     taste_sources: |stars, rejected| {
         format!(
@@ -839,8 +841,8 @@ pub static TEXTS: Texts = Texts {
     full_unavailable: "Preview – the full resolution could not be read",
     busy_deleted: "Deleted photo – put it back first (Ctrl+Z)",
     edit_needs_index: "Editing needs the index, which could not be opened",
-    exiftool_missing: "Stars, colours and editing need ExifTool – Menu bar › Settings › Models & data",
-    exiftool_too_old: "The installed ExifTool is too old (12.24 or newer needed) – Menu bar › Settings › Models & data",
+    exiftool_missing: "Stars, colours and editing need ExifTool – Settings (Ctrl+,) › Data",
+    exiftool_too_old: "The installed ExifTool is too old (12.24 or newer needed) – Settings (Ctrl+,) › Data",
     exiftool_loading: "ExifTool is downloading – stars and colours work in a moment",
     exiftool_install: |command| {
         match command {
@@ -890,7 +892,7 @@ pub static TEXTS: Texts = Texts {
     help_tab_keys: "Shortcuts",
     help_tab_tips: "Tips",
     help_pages_hint: "←/→ switches the page",
-    help_tab_about: "About Cerno",
+    settings_about: "About Cerno",
     help_tab_pad: "Gamepad",
     pad_intro: "Cerno recognises a gamepad on USB or Bluetooth by itself. The names are those of the Xbox gamepad; on others a button counts by its place (PlayStation: ✕ = A, ○ = B, □ = X, △ = Y).",
     pad_labels: [
@@ -921,7 +923,7 @@ pub static TEXTS: Texts = Texts {
     about_license: "Licence",
     about_source: "Source code",
     about_bugs: "Report a problem",
-    about_bugs_text: "Something doesn't work? Describe it in a GitHub issue – that needs a free GitHub account. Version and system are filled in already; photos and file names are not needed. If Cerno crashed, attach the file crash.log from the data folder.",
+    about_bugs_text: "Something doesn't work? Describe it in a GitHub issue – that needs a free GitHub account. Version and system are filled in already; photos and file names are not needed. If Cerno crashed, attach the file crash.log from the data folder (section Data).",
     about_bug_link: "Report it on GitHub",
     about_open_data: "Open data folder",
     about_wishes: "Ideas",
@@ -930,9 +932,6 @@ pub static TEXTS: Texts = Texts {
     about_third_party: "Third parties",
     about_third_party_text: "Cerno uses free libraries by others, among them libheif and GStreamer with FFmpeg (LGPL), and downloads ExifTool and the aesthetics models when asked (V2.5 under AGPL). Their licence texts come with the program.",
     about_third_party_link: "All third parties and licences",
-    about_updates: "Updates",
-    about_updates_text: "If you allow it, Cerno asks GitHub once a day whether there is a newer version – nothing about you or your photos is sent, and nothing is downloaded or installed. Turn it on or off under Settings › Check for updates. Models and ExifTool are downloaded only when you ask.",
-    update_off: "Checking for updates is off.",
     update_never: "Not checked yet.",
     update_checking: "Checking …",
     update_current: "Cerno is up to date.",
@@ -1022,7 +1021,7 @@ pub static TEXTS: Texts = Texts {
     welcome_recent_missing: "Not found – the folder or its drive is missing",
     setup_line: |exiftool, aesthetics| {
         format!(
-            "Setup: ExifTool {} · aesthetics {} – Menu bar (F10) › Settings › Models & data",
+            "Setup: ExifTool {} · aesthetics {} – Settings (Ctrl+,)",
             if exiftool { "ready" } else { "missing" },
             if aesthetics { "ready" } else { "missing" },
         )
@@ -1120,6 +1119,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("Ctrl+O", "Open a folder"),
                 ("Ctrl+U", "Subfolders on / off"),
+                ("Ctrl+,", "Settings"),
                 ("Ctrl+L", "Language"),
                 ("F1, H", "This help"),
                 ("I", "About Cerno"),

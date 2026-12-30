@@ -278,7 +278,7 @@ impl Harness {
             Layer::None => "none",
             Layer::Help(_) => "help",
             Layer::List(_) => "list",
-            Layer::Models => "models",
+            Layer::Settings(_) => "settings",
             Layer::PadMenu(_) => "pad menu",
             Layer::Confirm { .. } => "confirm",
             Layer::NameList(_) => "name list",
@@ -337,6 +337,7 @@ mod tests {
     use crate::app::editing::EditSession;
     use crate::app::menu::ConfirmAction;
     use crate::ui::filter_bar::Slot;
+    use crate::ui::settings::Section;
     use crate::view::FilterKind;
 
     const NONE: Modifiers = Modifiers::NONE;
@@ -357,7 +358,7 @@ mod tests {
     fn a_card_swallows_marks_and_tab() {
         let mut h = Harness::new(3);
         h.settle();
-        h.app.layer = Layer::Models;
+        h.app.layer = Layer::Settings(Section::Models);
         h.settle();
         let details = h.app.bars.details;
         h.frame(presses(&[
@@ -367,7 +368,7 @@ mod tests {
         ]));
         assert_eq!(h.rating_of(0), None);
         assert_eq!(h.app.bars.details, details);
-        assert_eq!(h.layer(), "models");
+        assert_eq!(h.layer(), "settings");
     }
 
     /// The gamepad (CER-93): the D-pad gives 2 to 5 stars and X rejects; a moment later the next
@@ -499,7 +500,9 @@ mod tests {
             ("unsaved", "unsaved", |app| {
                 app.layer = Layer::Unsaved { exiting: true };
             }),
-            ("models", "models", |app| app.layer = Layer::Models),
+            ("settings", "settings", |app| {
+                app.open_settings(Section::Data);
+            }),
         ];
         for (name, id, open) in cards {
             for (screen, most) in [([1600.0, 1200.0], 560.0), ([640.0, 420.0], 323.5_f32)] {
@@ -512,8 +515,8 @@ mod tests {
                 let id = egui::Id::unique(id).with("height");
                 let height = h.ctx.data(|d| d.get_temp::<f32>(id));
                 let height = height.expect("a card");
-                // The models' rows have no list to shorten: in a small window the card scrolls.
-                let most = if name == "models" {
+                // The settings keep one height, in a small window all there is.
+                let most = if name == "settings" {
                     most.max(325.0)
                 } else {
                     most
@@ -543,7 +546,7 @@ mod tests {
                 Instant::now().checked_sub(std::time::Duration::from_secs(1));
         };
         let ask = |h: &mut Harness, action| {
-            h.app.ask(action, false);
+            h.app.ask(action, None);
             h.settle();
         };
         ask(&mut h, ConfirmAction::UpdateCheck);
@@ -642,12 +645,12 @@ mod tests {
         let opens: [(&str, Open, Open); 5] = [
             (
                 "card",
-                |h| h.app.layer = Layer::Models,
+                |h| h.app.layer = Layer::Settings(Section::Models),
                 |h| h.app.layer = Layer::None,
             ),
             (
                 "list",
-                |h| h.app.open_language_list(),
+                |h| h.app.open_a_list(),
                 |h| h.app.layer = Layer::None,
             ),
             (
@@ -764,24 +767,15 @@ mod tests {
         h.settle();
         let row = |h: &Harness| {
             h.app
-                .side_bar_content()
-                .sections
+                .settings_switches(Section::Marking)
                 .into_iter()
-                .flat_map(|section| section.items)
-                .find_map(|item| match item {
-                    crate::ui::side_bar::Item::Row(row)
-                        if row.action == Command::GamepadAdvance =>
-                    {
-                        Some(row)
-                    }
-                    _ => None,
-                })
+                .find(|row| row.action == Command::GamepadAdvance)
                 .expect("the row is always there")
         };
         assert!(row(&h).disabled.is_some());
         h.app.notice = None;
         // Under a card the hint waits: nobody would read it there.
-        h.app.layer = Layer::Models;
+        h.app.layer = Layer::Settings(Section::Models);
         let tx = h.plug_in_gamepad();
         h.settle();
         assert_eq!(h.app.notice_on_screen(), None);
@@ -1361,17 +1355,65 @@ mod tests {
         );
     }
 
-    /// A question asked from the models card goes back to it.
+    /// A question asked from the settings goes back to their section.
     #[test]
-    fn a_question_from_the_models_card_returns_to_it() {
+    fn a_question_from_the_settings_returns_to_them() {
         let mut h = Harness::new(1);
         h.settle();
-        h.app.layer = Layer::Models;
-        h.app.ask(ConfirmAction::ResetTaste, true);
+        h.app.layer = Layer::Settings(Section::Models);
+        h.app.ask(ConfirmAction::ResetTaste, Some(Section::Models));
         assert_eq!(h.layer(), "confirm");
         h.settle();
         h.press(Key::Escape, NONE);
-        assert_eq!(h.layer(), "models");
+        assert_eq!(h.layer(), "settings");
+    }
+
+    /// `Ctrl+,` opens the settings and closes them again, `↑` / `↓` go through the sections; the
+    /// photo's keys rest meanwhile, and over another card nothing opens.
+    #[test]
+    fn the_settings_open_and_close_with_their_key() {
+        let mut h = Harness::new(3);
+        h.settle();
+        h.press(Key::Comma, Modifiers::COMMAND);
+        assert!(matches!(h.app.layer, Layer::Settings(Section::General)));
+        h.press(Key::ArrowDown, NONE);
+        h.press(Key::ArrowDown, NONE);
+        assert!(matches!(h.app.layer, Layer::Settings(Section::Marking)));
+        h.press(Key::ArrowUp, NONE);
+        assert!(matches!(h.app.layer, Layer::Settings(Section::Photos)));
+        h.press(Key::X, NONE);
+        assert_eq!((h.app.current, h.rating_of(0)), (0, None));
+        h.press(Key::Comma, Modifiers::COMMAND);
+        assert_eq!(h.layer(), "none");
+        h.press(Key::Comma, Modifiers::COMMAND);
+        h.press(Key::Escape, NONE);
+        assert_eq!(h.layer(), "none");
+        h.app.ask(ConfirmAction::ClearPins, None);
+        h.settle();
+        h.press(Key::Comma, Modifiers::COMMAND);
+        assert_eq!(h.layer(), "confirm");
+    }
+
+    /// Every setting is in the window once; the menu keeps the two used while sorting photos.
+    #[test]
+    fn the_settings_hold_every_switch() {
+        let h = Harness::new(1);
+        let switches: Vec<Command> = Section::ALL
+            .into_iter()
+            .flat_map(|section| h.app.settings_switches(section))
+            .map(|row| row.action)
+            .collect();
+        for command in [
+            Command::Resume,
+            Command::UpdateCheck,
+            Command::Pairs,
+            Command::LivePairs,
+            Command::AutoAdvance,
+            Command::GamepadAdvance,
+        ] {
+            let count = switches.iter().filter(|c| **c == command).count();
+            assert_eq!(count, 1, "{command:?}");
+        }
     }
 
     /// The first-start question waits while the help page is open.
@@ -1437,7 +1479,7 @@ mod tests {
     fn an_open_list_ignores_marks() {
         let mut h = Harness::new(3);
         h.settle();
-        h.app.open_language_list();
+        h.app.open_a_list();
         h.settle();
         assert_eq!(h.layer(), "list");
         h.press(Key::X, NONE);
@@ -1632,23 +1674,27 @@ mod tests {
         assert!(!h.app.bars.side_bar, "F9 on the folder tab hides it");
     }
 
-    /// `I` opens the help on its *About* page and closes it there; over another page it goes to
-    /// *About*.
+    /// `I` opens the settings on *About Cerno* and closes them there; from another section and
+    /// from the help it goes there.
     #[test]
-    fn i_jumps_to_the_about_page() {
-        use crate::ui::help::Page;
+    fn i_jumps_to_about_cerno() {
+        let about = |h: &Harness| matches!(h.app.layer, Layer::Settings(Section::About));
         let mut h = Harness::new(3);
         h.settle();
         h.press(Key::I, NONE);
-        assert_eq!(h.help_page(), Some(Page::About));
+        assert!(about(&h));
         h.press(Key::I, NONE);
-        assert_eq!(h.help_page(), None);
+        assert_eq!(h.layer(), "none");
         h.press(Key::H, NONE);
         assert_eq!(h.help_page(), Some(Page::Keys));
         h.press(Key::I, NONE);
-        assert_eq!(h.help_page(), Some(Page::About));
+        assert!(about(&h));
+        h.press(Key::ArrowUp, NONE);
+        assert!(!about(&h));
+        h.press(Key::I, NONE);
+        assert!(about(&h));
         h.press(Key::Escape, NONE);
-        assert_eq!(h.help_page(), None);
+        assert_eq!(h.layer(), "none");
         assert_eq!(h.rating_of(0), None, "I marks nothing");
     }
 

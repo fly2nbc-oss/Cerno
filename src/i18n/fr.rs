@@ -56,7 +56,7 @@ pub static TEXTS: Texts = Texts {
     show_style: "Style",
     show_styles: ["Calme", "Net", "Glissé", "Calques", "Pouls"],
     show_style_hints: [
-        "Longs fondus, lentement plus près",
+        "Longs fondus, lentement vers les visages",
         "Coupes nettes sur la mesure, portraits par deux",
         "Les photos défilent en bande",
         "Deux ou trois photos se construisent ensemble",
@@ -274,8 +274,8 @@ pub static TEXTS: Texts = Texts {
     cmd_pairs: "RAW+JPG comme une seule photo",
     pairs_hint: "Un RAW et un JPG du même nom apparaissent comme une seule photo – le JPG est affiché. Étoiles, couleur et description vont dans les deux fichiers, copier, déplacer et supprimer les prennent tous les deux ; les retouches ne modifient que le JPG.",
     cmd_update_check: "Mises à jour : voir chaque jour",
-    update_check_hint: "Une requête par jour à GitHub – rien sur vous ni sur vos photos",
-    update_available: |v| format!("Cerno {v} est disponible – Aide › À propos"),
+    update_check_hint: "Une requête par jour à GitHub – rien sur vous ni sur vos photos. Rien n'est téléchargé ni installé ; les modèles et ExifTool ne le sont que si vous le demandez.",
+    update_available: |v| format!("Cerno {v} est disponible – Réglages (Ctrl+,)"),
     cmd_update_download: |v| format!("Télécharger Cerno {v} …"),
     update_ask_title: "Rechercher les mises à jour ?",
     update_ask_text: "Cerno doit-il vérifier une fois par jour s'il existe une nouvelle version ? Rien sur vous ni sur vos photos n'est envoyé. Vous pourrez le changer plus tard dans les Réglages.",
@@ -540,7 +540,15 @@ pub static TEXTS: Texts = Texts {
     external_reloaded: |name| format!("{name} a été enregistré ailleurs – rechargé"),
     external_failed: |err| format!("Pas ouvert : {err}"),
     menu_language: "Langue",
-    menu_models: "Modèles et données",
+    menu_models: "Modèles d'IA",
+    settings_general: "Général",
+    settings_photos: "Photos",
+    settings_marking: "Notation",
+    settings_data: "Données",
+    auto_advance_hint: "Après des étoiles, une couleur ou un rejet, la photo suivante arrive aussitôt, sans Maj",
+    exiftool_explain: "ExifTool écrit étoiles, couleurs, commentaires et mots-clés dans les photos.",
+    data_folder: "Dossier de données",
+    models_folder: "Dossier des modèles",
     menu_visible: "Photos affichées",
     menu_selection: "Sélection",
     menu_folder: "Dossier entier",
@@ -637,12 +645,12 @@ pub static TEXTS: Texts = Texts {
     btn_quit_anyway: "Quitter quand même",
     aesthetics_offer: |size| {
         format!(
-            "L'évaluation esthétique a besoin de modèles d'image ({size}) : Barre de menu › Réglages › Modèles et données."
+            "L'évaluation esthétique a besoin de modèles d'image ({size}) : Réglages (Ctrl+,) › Modèles d'IA."
         )
     },
     exiftool_offer: |size| {
         format!(
-            "Cerno enregistre étoiles et couleurs avec ExifTool ({size}) : Barre de menu › Réglages › Modèles et données."
+            "Cerno enregistre étoiles et couleurs avec ExifTool ({size}) : Réglages (Ctrl+,) › Données."
         )
     },
     exiftool_title: "Télécharger ExifTool",
@@ -791,7 +799,7 @@ pub static TEXTS: Texts = Texts {
     btn_exiftool_update: |newer, size| format!("Télécharger ExifTool {newer} ({size})"),
     exiftool_update_hint: |version, newer| {
         format!(
-            "ExifTool {newer} est disponible (Cerno utilise {version}) : Barre de menu (F10) › Réglages › Modèles et données."
+            "ExifTool {newer} est disponible (Cerno utilise {version}) : Réglages (Ctrl+,) › Données."
         )
     },
     taste_sources: |stars, rejected| {
@@ -868,8 +876,8 @@ pub static TEXTS: Texts = Texts {
     full_unavailable: "Aperçu – la pleine résolution n'a pas pu être lue",
     busy_deleted: "Photo supprimée – remettez-la d'abord en place (Ctrl+Z)",
     edit_needs_index: "La retouche a besoin de l'index, qui n'a pas pu être ouvert",
-    exiftool_missing: "Les étoiles, les couleurs et les retouches ont besoin d'ExifTool – Barre de menu › Réglages › Modèles et données",
-    exiftool_too_old: "L'ExifTool installé est trop ancien (12.24 ou plus récent requis) – Barre de menu › Réglages › Modèles et données",
+    exiftool_missing: "Les étoiles, les couleurs et les retouches ont besoin d'ExifTool – Réglages (Ctrl+,) › Données",
+    exiftool_too_old: "L'ExifTool installé est trop ancien (12.24 ou plus récent requis) – Réglages (Ctrl+,) › Données",
     exiftool_loading: "Téléchargement d'ExifTool – étoiles et couleurs fonctionnent dans un instant",
     exiftool_install: |command| {
         match command {
@@ -921,7 +929,7 @@ pub static TEXTS: Texts = Texts {
     help_tab_keys: "Raccourcis",
     help_tab_tips: "Conseils",
     help_pages_hint: "←/→ change de page",
-    help_tab_about: "À propos",
+    settings_about: "À propos",
     help_tab_pad: "Manette",
     pad_intro: "Cerno reconnaît seul une manette en USB ou Bluetooth. Les noms sont ceux de la manette Xbox ; sur les autres, c'est la place du bouton qui compte (PlayStation : ✕ = A, ○ = B, □ = X, △ = Y).",
     pad_labels: [
@@ -960,7 +968,7 @@ pub static TEXTS: Texts = Texts {
     about_license: "Licence",
     about_source: "Code source",
     about_bugs: "Signaler un problème",
-    about_bugs_text: "Quelque chose ne fonctionne pas ? Décrivez-le dans un ticket GitHub – il faut pour cela un compte GitHub gratuit. La version et le système sont déjà remplis ; photos et noms de fichiers ne sont pas nécessaires. Si Cerno s'est fermé brutalement, joignez le fichier crash.log du dossier de données.",
+    about_bugs_text: "Quelque chose ne fonctionne pas ? Décrivez-le dans un ticket GitHub – il faut pour cela un compte GitHub gratuit. La version et le système sont déjà remplis ; photos et noms de fichiers ne sont pas nécessaires. Si Cerno s'est fermé brutalement, joignez le fichier crash.log du dossier de données (section Données).",
     about_bug_link: "Le signaler sur GitHub",
     about_open_data: "Ouvrir le dossier de données",
     about_wishes: "Idées",
@@ -969,9 +977,6 @@ pub static TEXTS: Texts = Texts {
     about_third_party: "Tiers",
     about_third_party_text: "Cerno utilise des bibliothèques libres d'autres auteurs, dont libheif et GStreamer avec FFmpeg (LGPL), et télécharge sur demande ExifTool et les modèles d'esthétique (V2.5 sous AGPL). Leurs licences sont fournies avec le programme.",
     about_third_party_link: "Tous les tiers et leurs licences",
-    about_updates: "Mises à jour",
-    about_updates_text: "Si vous l'autorisez, Cerno demande une fois par jour à GitHub s'il existe une version plus récente – rien sur vous ni sur vos photos n'est envoyé, rien n'est téléchargé ni installé. À activer ou désactiver dans Réglages › Rechercher les mises à jour. Les modèles et ExifTool ne sont téléchargés que si vous le demandez.",
-    update_off: "La recherche de mises à jour est désactivée.",
     update_never: "Pas encore vérifié.",
     update_checking: "Vérification …",
     update_current: "Cerno est à jour.",
@@ -1061,7 +1066,7 @@ pub static TEXTS: Texts = Texts {
     welcome_recent_missing: "Introuvable – le dossier ou son disque est absent",
     setup_line: |exiftool, aesthetics| {
         format!(
-            "Configuration : ExifTool {} · esthétique {} – Barre de menu (F10) › Réglages › Modèles et données",
+            "Configuration : ExifTool {} · esthétique {} – Réglages (Ctrl+,)",
             if exiftool { "prêt" } else { "manquant" },
             if aesthetics { "prête" } else { "manquante" },
         )
@@ -1162,6 +1167,7 @@ pub static TEXTS: Texts = Texts {
             &[
                 ("Ctrl+O", "Ouvrir un dossier"),
                 ("Ctrl+U", "Sous-dossiers oui / non"),
+                ("Ctrl+,", "Réglages"),
                 ("Ctrl+L", "Langue"),
                 ("F1, H", "Cette aide"),
                 ("I", "À propos de Cerno"),

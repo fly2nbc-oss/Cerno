@@ -7,9 +7,9 @@ use eframe::egui::{self, Key};
 use crate::i18n;
 use crate::metadata::{Label, Rating};
 use crate::ui::folders::Tab;
-use crate::ui::help;
 use crate::ui::icons::Panel;
 use crate::ui::info_bar::View;
+use crate::ui::settings::Section;
 use crate::ui::viewer;
 
 use super::CernoApp;
@@ -133,9 +133,11 @@ struct KeyInput {
     /// `F7`: the scene view, or back to the photo.
     toggle_scenes: bool,
     help: bool,
-    /// `I`: the help's *About* page (version, licence, reporting a problem).
+    /// `I`: the settings' *About Cerno* (version, licence, reporting a problem).
     about: bool,
     language: bool,
+    /// `Ctrl+,`: the settings, or away again.
+    settings: bool,
     /// `F10` or `Alt+1`: the left bar's menu tab.
     toggle_side_bar: bool,
     /// `Alt+2`: the details panel (`Tab` is taken in `raw_input_hook`).
@@ -331,6 +333,7 @@ fn read_keys(i: &egui::InputState) -> KeyInput {
         help: i.key_pressed(Key::F1) || (plain && i.key_pressed(Key::H)),
         about: plain && i.key_pressed(Key::I),
         language: i.modifiers.command && i.key_pressed(Key::L),
+        settings: fresh_if(&i.events, Key::Comma, |m| m.command_only()),
         toggle_side_bar: i.key_pressed(Key::F10) || alt_digit(&i.events, Key::Num1),
         toggle_details: alt_digit(&i.events, Key::Num2),
         all_panels: alt_digit(&i.events, Key::Num0),
@@ -624,11 +627,24 @@ impl CernoApp {
             self.viewer.faces.grid_open = false;
             return;
         }
-        // The models card, a confirmation and the faces grid read their own keys – over the
+        // The settings, a confirmation and the faces grid read their own keys – over the
         // faces grid alone the arrows, `Space`/`Backspace` and `Home`/`End` still move to
         // another photo, and the grid shows its faces.
         if self.modal_open() {
             self.pressed.details_cycles.clear();
+            // The settings' own key closes them, and the language still changes over them.
+            if self.layer.is_settings() {
+                let keys = ctx.input(read_keys);
+                let on_about = matches!(self.layer, Layer::Settings(Section::About));
+                if keys.settings || (keys.about && on_about) {
+                    self.layer = Layer::None;
+                } else if keys.about {
+                    self.open_settings(Section::About);
+                } else if keys.language {
+                    self.switch_language(ctx);
+                }
+                return;
+            }
             if self.viewer.faces.grid_open
                 && !self.layer.is_open()
                 && !ctx.egui_wants_keyboard_input()
@@ -667,6 +683,11 @@ impl CernoApp {
         if keys.language {
             self.switch_language(ctx);
         }
+        // Over a list or the help they don't open: those come first.
+        if keys.settings && !self.layer.is_open() {
+            self.open_settings(Section::General);
+            return;
+        }
         if self.layer.is_pad_menu() {
             self.pad_menu_keys(ctx, frames);
             return;
@@ -678,10 +699,10 @@ impl CernoApp {
         // The help page is modal: only closing it, switching its page (←/→) and the language
         // work.
         if let Layer::Help(page) = self.layer {
-            if keys.help || keys.escape || (keys.about && page == help::Page::About) {
+            if keys.help || keys.escape {
                 self.layer = Layer::None;
             } else if keys.about {
-                self.layer = Layer::Help(help::Page::About);
+                self.open_settings(Section::About);
             } else if keys.next {
                 self.layer = Layer::Help(page.next());
             } else if keys.prev {
@@ -695,7 +716,7 @@ impl CernoApp {
             return;
         }
         if keys.about {
-            self.layer = Layer::Help(help::Page::About);
+            self.open_settings(Section::About);
             return;
         }
         // A straighten or crop session takes the keys; the filter mode makes way for it.
@@ -1246,6 +1267,8 @@ mod tests {
             0,
             "Ctrl+L: language"
         );
+        let comma = read(vec![key(Key::Comma, Key::Comma, ctrl)], ctrl);
+        assert!(comma.settings && comma.video.step == 0, "Ctrl+,: settings");
     }
 
     #[test]

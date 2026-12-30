@@ -13,7 +13,7 @@
 //! - `filter_mode`: the filter bar from the keyboard (`Ctrl+F`)
 //! - `photos`: the photo area, compare mode, mouse zoom and pan
 //! - `frame`: the layout and the bars around the photo
-//! - `menu`: menus, help, models card, confirmations
+//! - `menu`: menus, help, settings, confirmations
 //! - `panels`: which bars show, the language
 //! - `notice`: messages over the photo
 //! - `unsaved`: marks that could not be written – the info bar, their card, closing
@@ -135,7 +135,7 @@ pub struct CernoApp {
     /// The photos chosen for the next action on many (`S`, `Ctrl` + click; CER-89): never
     /// saved, ends with the folder.
     selection: selection::Selection,
-    /// *Models & data ▸ Index*: the check, compaction or repair running on a thread.
+    /// *Settings ▸ Data ▸ Index*: the check, compaction or repair running on a thread.
     index_care: index_care::IndexCare,
     /// What is shown, after sorting, filtering and hiding pending deletions.
     view: View,

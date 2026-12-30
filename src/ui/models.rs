@@ -1,21 +1,18 @@
-//! Models & data: ExifTool (which writes the marks), which model is installed and where it
-//! runs, where the model files are, and the maintenance actions (download, reset For you,
-//! delete the models). Opened from the menu – the details panel stays about the current photo.
+//! What the settings' sections *AI models* and *Data* hold: which model is installed and where
+//! it runs, download, delete and resetting the prediction; ExifTool (which writes the marks),
+//! the index and where the files are.
 
-use eframe::egui::{
-    Align, Context, FontId, Id, Key, Label, Layout, Modifiers, Rect, RichText, Ui, vec2,
-};
+use eframe::egui::{Align, FontId, Label, Layout, RichText, Ui, vec2};
 
 use crate::analysis::Status;
 use crate::analysis::manifest::Pack;
 use crate::i18n;
 use crate::theme::{self, text, tokens};
 use crate::ui::details::model_note;
-use crate::ui::{icons, modal};
+use crate::ui::settings::{folder, muted};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ModelsOutput {
-    pub close: bool,
     /// "Download ExifTool" (Windows).
     pub download_exiftool: bool,
     pub download: bool,
@@ -23,6 +20,8 @@ pub struct ModelsOutput {
     pub delete_models: bool,
     /// *Index ▸ Check and compact*.
     pub check_index: bool,
+    /// *Open data folder*.
+    pub open_data_folder: bool,
 }
 
 /// The index file's row: its size (`None`: the in-memory fallback, nothing to look after)
@@ -71,37 +70,10 @@ pub fn download_label(missing: &[Pack]) -> (&'static str, String) {
     }
 }
 
-pub fn overlay(
-    ctx: &Context,
-    window: Rect,
-    status: &Status,
-    exiftool: &ExifToolRow,
-    index: &IndexRow,
-) -> ModelsOutput {
-    let escape = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-    let modal = modal::show(ctx, window, Id::unique("models"), 520.0, |ui| {
-        content(ui, status, exiftool, index)
-    });
-    let mut out = modal.inner;
-    out.close |= escape || modal.outside;
-    out
-}
-
-fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow, index: &IndexRow) -> ModelsOutput {
+/// The settings' *AI models*: which is there and where it runs, download, delete, and what the
+/// prediction learned from.
+pub fn models(ui: &mut Ui, status: &Status, out: &mut ModelsOutput) {
     let t = i18n::t();
-    let mut out = ModelsOutput::default();
-    let top_right = ui.max_rect().right_top() + vec2(8.0, -8.0);
-    ui.label(
-        RichText::new(t.menu_models)
-            .font(theme::strong(text::VALUE))
-            .color(tokens::TEXT),
-    );
-    out.close = modal::close_button(ui, top_right, t.btn_close);
-    ui.add_space(14.0);
-
-    out.download_exiftool = exiftool_row(ui, exiftool);
-    ui.add_space(8.0);
-
     let taste = match status.taste.model {
         Some((n, error)) if error.is_finite() => (t.taste_trained)(n, error),
         Some((n, _)) => (t.taste_photos)(n),
@@ -119,31 +91,11 @@ fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow, index: &IndexRo
     let sources = status.taste.sources;
     if status.taste.examples > 0 {
         ui.add_space(4.0);
-        ui.add(
-            Label::new(
-                RichText::new(i18n::keep_together(&(t.taste_sources)(
-                    sources.stars,
-                    sources.rejected,
-                )))
-                .font(FontId::proportional(text::BODY))
-                .color(tokens::MUTED),
-            )
-            .wrap(),
-        );
+        let sources = (t.taste_sources)(sources.stars, sources.rejected);
+        ui.add(Label::new(muted(&sources)).wrap());
     }
     ui.add_space(8.0);
-    ui.add(
-        Label::new(
-            RichText::new(i18n::keep_together(t.explain_models))
-                .font(FontId::proportional(text::BODY))
-                .color(tokens::MUTED),
-        )
-        .wrap(),
-    );
-    ui.add_space(12.0);
-    models_folder(ui);
-    ui.add_space(12.0);
-    out.check_index = index_row(ui, index);
+    ui.add(Label::new(muted(t.explain_models)).wrap());
     ui.add_space(18.0);
 
     let missing = status.missing();
@@ -170,7 +122,28 @@ fn content(ui: &mut Ui, status: &Status, exiftool: &ExifToolRow, index: &IndexRo
             out.delete_models = true;
         }
     });
-    out
+}
+
+/// The settings' *Data*: ExifTool, the index, the folders.
+pub fn data(ui: &mut Ui, exiftool: &ExifToolRow, index: &IndexRow, out: &mut ModelsOutput) {
+    let t = i18n::t();
+    out.download_exiftool = exiftool_row(ui, exiftool);
+    ui.add_space(4.0);
+    ui.add(Label::new(muted(t.exiftool_explain)).wrap());
+    ui.add_space(20.0);
+    out.check_index = index_row(ui, index);
+    ui.add_space(4.0);
+    ui.add(Label::new(muted(t.check_index_tooltip)).wrap());
+    ui.add_space(20.0);
+    if let Ok(dir) = crate::paths::data_dir() {
+        folder(ui, t.data_folder, &dir);
+        ui.add_space(8.0);
+    }
+    if let Ok(dir) = crate::paths::models_dir() {
+        folder(ui, t.models_folder, &dir);
+        ui.add_space(12.0);
+    }
+    out.open_data_folder = ui.add(theme::secondary_button(t.about_open_data)).clicked();
 }
 
 /// ExifTool first: without it no mark is saved. A missing one gets its button (Windows) or
@@ -197,14 +170,7 @@ fn exiftool_row(ui: &mut Ui, exiftool: &ExifToolRow) -> bool {
     };
     row(ui, "ExifTool", &value);
     if let Some(install) = install {
-        ui.add(
-            Label::new(
-                RichText::new(i18n::keep_together(install))
-                    .font(FontId::proportional(text::BODY))
-                    .color(tokens::MUTED),
-            )
-            .wrap(),
-        );
+        ui.add(Label::new(muted(install)).wrap());
     }
     if !download {
         return false;
@@ -278,45 +244,13 @@ fn row(ui: &mut Ui, label: &str, value: &str) {
     ui.add_space(2.0);
 }
 
-/// Folder of the downloaded CLIP and V2.5 files, with a button that copies the path.
-fn models_folder(ui: &mut Ui) {
-    let t = i18n::t();
-    let Ok(dir) = crate::paths::models_dir() else {
-        return;
-    };
-    let text = dir.display().to_string();
-    ui.horizontal(|ui| {
-        let button = 24.0;
-        let text_w = (ui.available_width() - button - 8.0).max(40.0);
-        ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
-            ui.set_width(text_w);
-            ui.add(
-                Label::new(
-                    RichText::new(&text)
-                        .font(FontId::proportional(text::SMALL))
-                        .color(tokens::MUTED),
-                )
-                .wrap(),
-            );
-        });
-        icons::copy_button(
-            ui,
-            vec2(button, button),
-            Id::unique("models_path_copied_until"),
-            &text,
-            t.copy_path,
-            t.path_copied,
-        );
-    });
-}
-
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::analysis::{ModelState, TasteStatus};
-    use eframe::egui::{Event, RawInput, pos2};
+    use eframe::egui::{Event, RawInput, Rect, pos2};
 
-    fn status(aesthetics: ModelState, v25: ModelState) -> Status {
+    pub(crate) fn status(aesthetics: ModelState, v25: ModelState) -> Status {
         Status {
             done: 0,
             total: 0,
@@ -363,25 +297,15 @@ mod tests {
         let ctx = crate::theme::test_context();
         let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 700.0));
         let mut out = ModelsOutput::default();
-        // An area is invisible in its first frame (egui measures it); the second one paints.
-        let mut first = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(window),
-                ..Default::default()
-            },
-            |ui| {
-                overlay(ui.ctx(), window, status, exiftool, index);
-            },
-        );
-        first.textures_delta.clear();
-        let mut output = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(window),
-                events,
-                ..Default::default()
-            },
-            |ui| out = overlay(ui.ctx(), window, status, exiftool, index),
-        );
+        let input = RawInput {
+            screen_rect: Some(window),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            models(ui, status, &mut out);
+            data(ui, exiftool, index, &mut out);
+        });
         output.textures_delta.clear();
         let texts = output
             .shapes
@@ -523,24 +447,6 @@ mod tests {
                 && outdated.contains(&(t.btn_exiftool_update)(newer, &size)),
             "{outdated:?}"
         );
-    }
-
-    #[test]
-    fn escape_closes() {
-        let escape = Event::Key {
-            key: Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        };
-        let (out, _) = run(
-            &status(ModelState::Missing, ModelState::Missing),
-            vec![escape],
-        );
-        assert!(out.close);
-        assert!(!out.download && !out.reset_taste && !out.delete_models);
-        assert!(!out.download_exiftool);
     }
 
     /// The index row: its size and the button; while the work runs, what it does.

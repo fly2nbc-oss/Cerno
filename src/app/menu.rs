@@ -1,5 +1,5 @@
 //! The menu bar's content and what its rows do (`ui/side_bar.rs` draws it), the list beside a
-//! row, and everything drawn over the photos: the help page, the models card and the
+//! row, and everything drawn over the photos: the help page, the settings and the
 //! confirmation cards.
 
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ use crate::i18n::{self, Lang};
 use crate::loader::Lookup;
 use crate::metadata::{Label, Rating};
 use crate::ui::side_bar::{self, Item, Look, Section, Segment, Segments, Side};
-use crate::ui::{confirm, help, models, palette, viewer};
+use crate::ui::{confirm, help, palette, settings, viewer};
 
 use super::command::{Advance, Command, Source, ZoomKeys};
 use super::gate::Change;
@@ -40,7 +40,6 @@ const SHIFT: &str = "⇧";
 pub(super) enum ListKind {
     /// *Edit elsewhere*: the system's programs, one picked by hand, the system's chooser.
     Editors,
-    Languages,
     /// The filter mode (`Ctrl+F`): a box of the filter bar's choices – photos / videos / Top N,
     /// the camera, the sort –, below the box.
     Filter(super::filter_mode::Choices),
@@ -138,12 +137,10 @@ pub(super) enum ConfirmAction {
 }
 
 impl CernoApp {
-    /// Opens a confirmation card. `from_models`: the models card comes back afterwards.
-    pub(super) fn ask(&mut self, action: ConfirmAction, from_models: bool) {
-        self.layer = Layer::Confirm {
-            action,
-            back_to_models: from_models,
-        };
+    /// Opens a confirmation card. `back_to`: the settings come back afterwards, on
+    /// that section.
+    pub(super) fn ask(&mut self, action: ConfirmAction, back_to: Option<settings::Section>) {
+        self.layer = Layer::Confirm { action, back_to };
     }
 
     /// The question open now is about something that can't be brought back.
@@ -257,13 +254,13 @@ impl CernoApp {
         self.layer = Layer::Help(help::Page::Keys);
     }
 
-    /// A card (models, confirmation) or the faces grid is open: keys and the photo's mouse
+    /// A card (the settings, a confirmation) or the faces grid is open: keys and the photo's mouse
     /// handling pause.
     pub(super) fn modal_open(&self) -> bool {
         self.layer.is_card() || self.viewer.faces.grid_open
     }
 
-    /// Help page, menus, models card and confirmation – in this order, the last on top.
+    /// Help page, menus, cards, the settings and a confirmation – in this order, the last on top.
     pub(super) fn draw_overlays(
         &mut self,
         ctx: &egui::Context,
@@ -281,11 +278,7 @@ impl CernoApp {
             }
         }
         if let Layer::Help(page) = self.layer {
-            let update = self.update_line();
-            let out = help::overlay(ctx, window, page, i18n::t(), &update, self.gamepad.scale);
-            if out.check_updates {
-                self.click(ctx, Command::CheckUpdatesNow);
-            }
+            let out = help::overlay(ctx, window, page, i18n::t(), self.gamepad.scale);
             if out.language {
                 self.click(ctx, Command::NextLanguage);
             }
@@ -293,9 +286,6 @@ impl CernoApp {
                 && let Layer::Help(shown) = &mut self.layer
             {
                 *shown = page;
-            }
-            if out.open_data_folder {
-                self.click(ctx, Command::OpenDataFolder);
             }
             if out.close {
                 self.layer.close_if(Layer::is_help);
@@ -314,7 +304,6 @@ impl CernoApp {
             };
             let entries = match list.kind {
                 ListKind::Editors => self.editor_rows(),
-                ListKind::Languages => language_rows(),
                 ListKind::Filter(choices) => self.filter_choice_rows(choices),
             };
             let out = palette::show(ctx, window, &mut list.state, &entries, placement);
@@ -334,35 +323,8 @@ impl CernoApp {
         self.draw_rename_card(ctx, window);
         self.draw_show_card(ctx, window);
         self.draw_unsaved_card(ctx, window);
-        if matches!(self.layer, Layer::Models) {
-            let out = models::overlay(
-                ctx,
-                window,
-                &self.analyzer.status(),
-                &self.exiftool_row(),
-                &self.index_row(),
-            );
-            if out.check_index {
-                self.check_index();
-            }
-            if out.close {
-                self.layer = Layer::None;
-            }
-            for (asked, action) in [
-                (out.download_exiftool, ConfirmAction::DownloadExifTool),
-                (out.download, ConfirmAction::DownloadModel),
-                (out.reset_taste, ConfirmAction::ResetTaste),
-                (out.delete_models, ConfirmAction::DeleteModels),
-            ] {
-                if asked {
-                    self.ask(action, true);
-                }
-            }
-        }
-        if let Layer::Confirm {
-            action,
-            back_to_models,
-        } = self.layer
+        self.draw_settings(ctx, window, frames);
+        if let Layer::Confirm { action, back_to } = self.layer
             && let Some(yes) = confirm::show(
                 ctx,
                 window,
@@ -374,11 +336,7 @@ impl CernoApp {
                 ),
             )
         {
-            self.layer = if back_to_models {
-                Layer::Models
-            } else {
-                Layer::None
-            };
+            self.layer = back_to.map_or(Layer::None, Layer::Settings);
             if yes {
                 self.carry_out(ctx, action);
             } else if action == ConfirmAction::UpdateCheck {
@@ -738,22 +696,13 @@ impl CernoApp {
         ]
     }
 
-    /// "Settings"; a newer release's page last, while there is one.
+    /// "Settings": the two switches that change while sorting photos, and the window with all of
+    /// them (`Ctrl+,`); a newer release's page last, while there is one.
     fn settings_items(&self) -> Vec<Item<Command>> {
         use palette::Row;
         let t = i18n::t();
         let mut items = vec![
-            Item::Row(
-                Row::new(Command::AutoAdvance, t.cmd_auto_advance, None)
-                    .toggle(self.marks.auto_advance),
-            ),
-            // Beside the switch for the keys; there is nothing to switch without a gamepad.
-            Item::Row(
-                Row::new(Command::GamepadAdvance, t.cmd_pad_advance, None)
-                    .toggle(self.gamepad.advance)
-                    .hint(t.pad_advance_hint)
-                    .disabled((!self.gamepad.is_connected()).then_some(t.pad_none)),
-            ),
+            Item::Row(self.auto_advance_row()),
             Item::Row(
                 Row::new(
                     Command::Subfolders,
@@ -763,36 +712,11 @@ impl CernoApp {
                 .toggle(self.folder.subfolders)
                 .disabled(self.folder.collection.then_some(t.pins_folder_only)),
             ),
-            Item::Row(
-                Row::new(Command::Pairs, t.cmd_pairs, None)
-                    .toggle(self.folder.pair_mode)
-                    .hint(t.pairs_hint),
-            ),
-            Item::Row(
-                Row::new(Command::LivePairs, t.cmd_live_pairs, None)
-                    .toggle(self.folder.live_mode)
-                    .hint(t.live_pairs_hint),
-            ),
-            Item::Row(
-                Row::new(Command::Resume, t.cmd_resume, None)
-                    .toggle(self.folder.resume)
-                    .hint(t.resume_setting_hint),
-            ),
-            Item::Row(
-                Row::new(Command::UpdateCheck, t.cmd_update_check, None)
-                    .toggle(self.updates.enabled)
-                    .hint(t.update_check_hint),
-            ),
-            Item::List(Row::new(
-                Command::LanguageList,
-                t.menu_language,
-                Some(i18n::with_ctrl("L")),
-            )),
             // It opens a card, as the dots say.
             Item::Row(Row::new(
-                Command::Models,
-                format!("{} …", t.menu_models),
-                None,
+                Command::Settings,
+                format!("{} …", t.menu_settings),
+                Some(i18n::with_ctrl(",")),
             )),
         ];
         // Nothing is downloaded by Cerno: the row opens the release's page in the browser.
@@ -801,6 +725,108 @@ impl CernoApp {
             items.push(Item::Row(Row::new(Command::OpenRelease, label, None)));
         }
         items
+    }
+
+    fn auto_advance_row(&self) -> palette::Row<Command> {
+        let t = i18n::t();
+        palette::Row::new(Command::AutoAdvance, t.cmd_auto_advance, None)
+            .toggle(self.marks.auto_advance)
+            .hint(t.auto_advance_hint)
+    }
+
+    /// The switches of a section of the settings; *AI models*, *Data* and *About Cerno* have
+    /// none.
+    pub(super) fn settings_switches(
+        &self,
+        section: settings::Section,
+    ) -> Vec<palette::Row<Command>> {
+        use palette::Row;
+        let t = i18n::t();
+        match section {
+            settings::Section::General => vec![
+                Row::new(Command::Resume, t.cmd_resume, None)
+                    .toggle(self.folder.resume)
+                    .hint(t.resume_setting_hint),
+                Row::new(Command::UpdateCheck, t.cmd_update_check, None)
+                    .toggle(self.updates.enabled)
+                    .hint(t.update_check_hint),
+            ],
+            settings::Section::Photos => vec![
+                Row::new(Command::Pairs, t.cmd_pairs, None)
+                    .toggle(self.folder.pair_mode)
+                    .hint(t.pairs_hint),
+                Row::new(Command::LivePairs, t.cmd_live_pairs, None)
+                    .toggle(self.folder.live_mode)
+                    .hint(t.live_pairs_hint),
+            ],
+            // There is nothing to switch without a gamepad.
+            settings::Section::Marking => vec![
+                self.auto_advance_row(),
+                Row::new(Command::GamepadAdvance, t.cmd_pad_advance, None)
+                    .toggle(self.gamepad.advance)
+                    .hint(t.pad_advance_hint)
+                    .disabled((!self.gamepad.is_connected()).then_some(t.pad_none)),
+            ],
+            settings::Section::Models | settings::Section::Data | settings::Section::About => {
+                Vec::new()
+            }
+        }
+    }
+
+    pub(super) fn open_settings(&mut self, section: settings::Section) {
+        self.layer = Layer::Settings(section);
+        self.exiftool_card_opens();
+    }
+
+    /// The settings (`Ctrl+,`), and what was clicked in them.
+    fn draw_settings(&mut self, ctx: &egui::Context, window: Rect, frames: &[viewer::Frame]) {
+        let Layer::Settings(section) = self.layer else {
+            return;
+        };
+        let out = settings::show(
+            ctx,
+            window,
+            &settings::View {
+                section,
+                languages: language_rows(),
+                switches: self.settings_switches(section),
+                update: &self.update_line(),
+                status: &self.analyzer.status(),
+                exiftool: &self.exiftool_row(),
+                index: &self.index_row(),
+            },
+        );
+        if let Some(section) = out.section {
+            self.open_settings(section);
+        }
+        if out.close {
+            self.layer = Layer::None;
+        }
+        if out.check_updates {
+            self.click(ctx, Command::CheckUpdatesNow);
+        }
+        if out.models.check_index {
+            self.check_index();
+        }
+        if out.models.open_data_folder {
+            self.click(ctx, Command::OpenDataFolder);
+        }
+        for (asked, action) in [
+            (
+                out.models.download_exiftool,
+                ConfirmAction::DownloadExifTool,
+            ),
+            (out.models.download, ConfirmAction::DownloadModel),
+            (out.models.reset_taste, ConfirmAction::ResetTaste),
+            (out.models.delete_models, ConfirmAction::DeleteModels),
+        ] {
+            if asked {
+                self.ask(action, Some(section));
+            }
+        }
+        if let Some(command) = out.run {
+            self.run(ctx, command, Source::Menu, frames);
+        }
     }
 
     /// "Edit elsewhere": the programs the system offers for the photo's type (the remembered
@@ -877,10 +903,11 @@ impl CernoApp {
         });
     }
 
-    /// The language list, as from its row (tests: it asks the system for nothing).
+    /// The sort box's list (tests: it asks the system for nothing).
     #[cfg(test)]
-    pub(super) fn open_language_list(&mut self) {
-        self.open_row_list(ListKind::Languages, Some(Rect::NOTHING));
+    pub(super) fn open_a_list(&mut self) {
+        let sort = ListKind::Filter(super::filter_mode::Choices::Sort);
+        self.open_row_list(sort, Some(Rect::NOTHING));
     }
 
     /// The menu bar, and what its rows ran.
@@ -942,7 +969,6 @@ impl CernoApp {
         };
         let kind = match action {
             Command::EditList => ListKind::Editors,
-            Command::LanguageList => ListKind::Languages,
             _ => return self.run(ctx, action, Source::Menu, frames),
         };
         let Some(row) = out.row else {
@@ -1057,7 +1083,7 @@ fn filter_rows() -> Vec<palette::Row<Command>> {
     ]
 }
 
-/// The languages, the current one ticked (*Language*'s list).
+/// The languages, the current one ticked (*Settings ▸ General*).
 fn language_rows() -> Vec<palette::Row<Command>> {
     Lang::ALL
         .into_iter()

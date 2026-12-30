@@ -3,8 +3,8 @@
 //! only, the bars stay usable) and a straighten or crop session (a mode of the keys).
 
 use crate::ui::help::Page;
-
 use crate::ui::keywords as keyword_card;
+use crate::ui::settings::Section;
 
 use super::menu::{ConfirmAction, RowList};
 use super::{camera_time, name_list, rename, show};
@@ -15,17 +15,18 @@ pub(super) enum Layer {
     None,
     /// The help page (`H`, `F1`) on one of its tabs (`←`/`→`).
     Help(Page),
-    /// The list beside a row of the menu bar: *Edit elsewhere*'s programs or the languages.
+    /// The list beside a row of the menu bar: *Edit elsewhere*'s programs or a filter box's
+    /// choices.
     List(RowList),
     /// The gamepad's quick menu, its cursor on this row (`app/pad_menu.rs`).
     PadMenu(usize),
-    /// Models & data.
-    Models,
-    /// A question waiting for Enter or Esc; `back_to_models` opens the models card again
-    /// afterwards.
+    /// The settings (`Ctrl+,`) on one of their sections.
+    Settings(Section),
+    /// A question waiting for Enter or Esc; `back_to` opens the settings on that
+    /// section again afterwards.
     Confirm {
         action: ConfirmAction,
-        back_to_models: bool,
+        back_to: Option<Section>,
     },
     /// The file-list card (*Filter ▸ By file list …*).
     NameList(name_list::Card),
@@ -69,7 +70,7 @@ impl Layer {
     pub(super) fn is_card(&self) -> bool {
         matches!(
             self,
-            Self::Models
+            Self::Settings(_)
                 | Self::Confirm { .. }
                 | Self::NameList(_)
                 | Self::Keywords(_)
@@ -78,6 +79,10 @@ impl Layer {
                 | Self::Show(_)
                 | Self::Unsaved { .. }
         )
+    }
+
+    pub(super) fn is_settings(&self) -> bool {
+        matches!(self, Self::Settings(_))
     }
 
     pub(super) fn is_name_list(&self) -> bool {
@@ -110,7 +115,7 @@ mod tests {
 
     #[test]
     fn close_if_closes_only_its_own_kind() {
-        let mut layer = Layer::Models;
+        let mut layer = Layer::Settings(Section::Data);
         layer.close_if(Layer::is_list);
         assert!(layer.is_card());
         layer.close_if(Layer::is_card);

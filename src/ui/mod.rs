@@ -1,5 +1,6 @@
 //! Drawing code for the parts of the window. State lives in `app/`.
 
+pub mod about;
 pub mod camera_time;
 pub mod cells;
 pub mod confirm;
@@ -26,6 +27,7 @@ pub mod pad_menu;
 pub mod palette;
 pub mod rename;
 pub mod scenes;
+pub mod settings;
 pub mod show;
 pub mod show_choose;
 pub mod show_export;

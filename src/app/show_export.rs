@@ -301,7 +301,7 @@ impl CernoApp {
             });
         } else if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.ask(ConfirmAction::QuitExport, false);
+            self.ask(ConfirmAction::QuitExport, None);
         }
     }
 

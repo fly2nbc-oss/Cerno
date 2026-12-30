@@ -15,6 +15,7 @@ use crate::transfer::Mode as TransferMode;
 use crate::ui::details::DetailsTab;
 use crate::ui::icons::Panel;
 use crate::ui::info_bar::View;
+use crate::ui::settings::Section;
 use crate::ui::viewer;
 
 use super::CernoApp;
@@ -240,7 +241,8 @@ pub(super) enum Command {
     AllPanels,
     DetailsTab(DetailsTab),
     Help,
-    Models,
+    /// `Ctrl+,`: the settings.
+    Settings,
     /// The filter bar's model status: the download card.
     DownloadModels,
     Open,
@@ -251,14 +253,12 @@ pub(super) enum Command {
     LivePairs,
     /// *Continue at the last photo* on or off (CER-84).
     Resume,
-    /// *Language*: the list of languages beside the row.
-    LanguageList,
     Language(Lang),
     /// `Ctrl+L`, the start screen's and the help page's language.
     NextLanguage,
     /// *Settings ▸ Check for updates*.
     UpdateCheck,
-    /// About Cerno's *Check now*.
+    /// The settings' *Check now*.
     CheckUpdatesNow,
     /// A newer release's page in the browser.
     OpenRelease,
@@ -442,7 +442,6 @@ impl CernoApp {
             // The lists beside the bar's rows open where the bar draws them.
             Command::EditList => self.open_editors_list(),
             Command::Reveal => self.reveal_current(),
-            Command::LanguageList => {}
             // Opening another program closes the list.
             Command::EditWith(index) => {
                 self.layer.close_if(Layer::is_list);
@@ -507,11 +506,8 @@ impl CernoApp {
             Command::AllPanels => self.toggle_all_panels(),
             Command::DetailsTab(tab) => self.set_details_tab(tab),
             Command::Help => self.open_help(),
-            Command::Models => {
-                self.layer = Layer::Models;
-                self.exiftool_card_opens();
-            }
-            Command::DownloadModels => self.ask(ConfirmAction::DownloadModel, false),
+            Command::Settings => self.open_settings(Section::General),
+            Command::DownloadModels => self.ask(ConfirmAction::DownloadModel, None),
             Command::Open => self.pick_folder(ctx),
             Command::Subfolders => self.toggle_subfolders(ctx),
             Command::Pairs => self.toggle_pairs(ctx),

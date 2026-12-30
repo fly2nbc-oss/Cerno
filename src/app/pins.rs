@@ -207,7 +207,7 @@ impl CernoApp {
             self.notice = Some(Notice::hint(i18n::t().pins_none));
             return;
         }
-        self.ask(ConfirmAction::ClearPins, false);
+        self.ask(ConfirmAction::ClearPins, None);
     }
 
     /// Every mark goes.

@@ -1,4 +1,4 @@
-//! Looking after the index file (*Models & data ▸ Check and compact*): check it for damage,
+//! Looking after the index file (*Settings ▸ Data ▸ Check and compact*): check it for damage,
 //! make it smaller, and repair it when it is damaged. Every step runs on a connection of its
 //! own on a worker thread, so the app's connection keeps reading meanwhile (WAL).
 //!

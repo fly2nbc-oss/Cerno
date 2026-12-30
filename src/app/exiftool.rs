@@ -148,7 +148,7 @@ impl CernoApp {
         let fixable = matches!(reason, Blocked::NoExifTool | Blocked::ExifToolOld);
         if CAN_DOWNLOAD && fixable && !self.exiftool.offered {
             self.exiftool.offered = true;
-            self.ask(ConfirmAction::DownloadExifTool, false);
+            self.ask(ConfirmAction::DownloadExifTool, None);
             return;
         }
         let text = if !CAN_DOWNLOAD && reason == Blocked::NoExifTool {
@@ -255,7 +255,7 @@ impl CernoApp {
         }
     }
 
-    /// Models & data opens: a missing ExifTool is looked for once more, a found one started,
+    /// The settings open, or their *Data*: a missing ExifTool is looked for once more, a found one started,
     /// so the card shows its version.
     pub(super) fn exiftool_card_opens(&mut self) {
         self.exiftool.checked = Instant::now()
@@ -297,7 +297,7 @@ impl CernoApp {
         self.notice = Some(Notice::hint(hint));
     }
 
-    /// The ExifTool row in Models & data.
+    /// The ExifTool row in the settings' *Data*.
     pub(super) fn exiftool_row(&self) -> ExifToolRow {
         if let Some(download) = &self.exiftool.download {
             let received = lock(&download.progress).received;

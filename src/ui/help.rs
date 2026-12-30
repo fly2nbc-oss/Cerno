@@ -1,6 +1,5 @@
-//! Help page: four tabs – every shortcut with a short explanation, beside it the gamepad's
-//! buttons as a drawing (`ui::gamepad`), tips on working with Cerno, and About Cerno (version,
-//! licence, where to report a problem or suggest an idea).
+//! Help page: three tabs – every shortcut with a short explanation, beside it the gamepad's
+//! buttons as a drawing (`ui::gamepad`), and tips on working with Cerno.
 //! `H`/`F1` shows it over the photos (and over the start screen), always on the shortcuts; a
 //! click on a tab or `←`/`→` switches. The start screen is a small card: one sentence, "Open
 //! folder", the folders opened last (CER-76) and the keys to begin with in one line.
@@ -10,9 +9,8 @@ use std::sync::Arc;
 
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align, Align2, Area, Color32, Context, CursorIcon, FontId, Galley, Grid, Hyperlink, Id, Label,
-    Layout, Order, Painter, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder, pos2, vec2,
+    Align2, Area, Color32, Context, CursorIcon, FontId, Galley, Id, Order, Painter, Pos2, Rect,
+    ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 
 use crate::i18n::{self, HelpRow, KeySection, Texts, TipSection};
@@ -37,10 +35,6 @@ const THREE_COLUMNS: f32 = 1100.0;
 const SECTION_GAP: f32 = 12.0;
 const ROW_GAP: f32 = 6.0;
 
-const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const COPYRIGHT: &str = concat!("© 2026 ", env!("CARGO_PKG_AUTHORS"));
-
 /// The help page's tabs.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
@@ -51,12 +45,10 @@ pub enum Page {
     Gamepad,
     /// How to work with Cerno.
     Tips,
-    /// Version, licence, links to report a problem or suggest an idea.
-    About,
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Self::Keys, Self::Gamepad, Self::Tips, Self::About];
+    pub const ALL: [Page; 3] = [Self::Keys, Self::Gamepad, Self::Tips];
 
     /// The page to the right (`→`), from the last one round to the first.
     pub fn next(self) -> Self {
@@ -78,25 +70,13 @@ pub struct HelpOutput {
     pub language: bool,
     /// Another tab was clicked.
     pub page: Option<Page>,
-    /// About Cerno: "Open data folder" (where `crash.log` is).
-    pub open_data_folder: bool,
-    /// About Cerno: "Check now".
-    pub check_updates: bool,
     /// The start screen: a folder of the list, by its place.
     pub open_recent: Option<usize>,
 }
 
-/// Modal page over the whole window; a click beside the card closes it. `update`: what About
-/// Cerno says about updates. `pad_scale`: how much larger the gamepad's page is drawn while the
+/// Modal page over the whole window; a click beside the card closes it. `pad_scale`: how much larger the gamepad's page is drawn while the
 /// gamepad is in use (as far as the window has the room).
-pub fn overlay(
-    ctx: &Context,
-    window: Rect,
-    page: Page,
-    t: &Texts,
-    update: &UpdateLine,
-    pad_scale: f32,
-) -> HelpOutput {
+pub fn overlay(ctx: &Context, window: Rect, page: Page, t: &Texts, pad_scale: f32) -> HelpOutput {
     Area::new(Id::unique("help"))
         .order(Order::Foreground)
         .fixed_pos(window.min)
@@ -105,7 +85,6 @@ pub fn overlay(
             ui.painter().rect_filled(window, 0.0, tokens::SCRIM);
             let extra = Extra {
                 setup: Setup::READY,
-                update: Some(update),
                 recent: &[],
                 pad_scale,
             };
@@ -130,21 +109,10 @@ impl Setup {
     };
 }
 
-/// About Cerno's update section: the state of the check, and a newer version's link (its
-/// label, its page).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateLine {
-    pub status: String,
-    pub release: Option<(String, String)>,
-    /// A check runs: *Check now* waits.
-    pub checking: bool,
-}
-
 /// What a page says besides the fixed texts.
 #[derive(Clone, Copy)]
 struct Extra<'a> {
     setup: Setup,
-    update: Option<&'a UpdateLine>,
     /// The start screen's folders opened last, each with whether it is there.
     recent: &'a [(PathBuf, bool)],
     pad_scale: f32,
@@ -162,7 +130,6 @@ pub fn welcome(
 ) -> HelpOutput {
     let extra = Extra {
         setup,
-        update: None,
         recent,
         pad_scale: 1.0,
     };
@@ -303,12 +270,7 @@ fn content(
             strip.bottom() - 0.5,
             Stroke::new(1.0, tokens::LINE),
         );
-        let labels = [
-            t.help_tab_keys,
-            t.help_tab_pad,
-            t.help_tab_tips,
-            t.help_tab_about,
-        ];
+        let labels = [t.help_tab_keys, t.help_tab_pad, t.help_tab_tips];
         let current = Page::ALL.iter().position(|p| *p == page).unwrap_or(0);
         if let Some(i) = tabs::strip(
             ui,
@@ -348,18 +310,6 @@ fn content(
         let scale = extra.pad_scale.min(room / 430.0).max(1.0);
         y = super::gamepad::page(&painter, left, y, width, t, scale);
         y = footer(&painter, left, y, width, t);
-        take_room(ui, top, width, y);
-        return (out, y - top.y);
-    }
-    if page == Page::About && !welcome {
-        let space = Rect::from_min_size(pos2(left, y), vec2(width.min(760.0), f32::INFINITY));
-        let mut column = ui.new_child(
-            UiBuilder::new()
-                .max_rect(space)
-                .layout(Layout::top_down(Align::Min)),
-        );
-        about(&mut column, &mut out, t, extra.update);
-        y = footer(&painter, left, column.min_rect().bottom() + 18.0, width, t);
         take_room(ui, top, width, y);
         return (out, y - top.y);
     }
@@ -455,125 +405,6 @@ fn content(
     y = footer(&painter, left, bottom, width, t);
     take_room(ui, top, width, y);
     (out, y - top.y)
-}
-
-/// About Cerno: what it is, version, copyright, licence and source; where to report a problem
-/// or suggest an idea – a GitHub issue with version and system filled in, never a path or a
-/// photo's name – and the third parties. The links only open the browser; Cerno sends nothing.
-fn about(ui: &mut Ui, out: &mut HelpOutput, t: &Texts, update: Option<&UpdateLine>) {
-    let body = |text: &str, color| {
-        RichText::new(i18n::keep_together(text))
-            .font(FontId::proportional(text::BODY))
-            .color(color)
-    };
-    let paragraph = |ui: &mut Ui, text: &str| ui.add(Label::new(body(text, tokens::TEXT)).wrap());
-    let heading = |ui: &mut Ui, title: &str| {
-        ui.add_space(14.0);
-        ui.label(theme::overline(title));
-    };
-    ui.spacing_mut().item_spacing.y = 6.0;
-    paragraph(ui, t.about_intro);
-    ui.add_space(8.0);
-    Grid::new("about-facts")
-        .num_columns(2)
-        .spacing(vec2(24.0, 6.0))
-        .show(ui, |ui| {
-            for (label, value) in [
-                (t.about_version, VERSION),
-                ("Copyright", COPYRIGHT),
-                (t.about_license, env!("CARGO_PKG_LICENSE")),
-            ] {
-                ui.label(body(label, tokens::MUTED));
-                ui.label(body(value, tokens::TEXT));
-                ui.end_row();
-            }
-            ui.label(body(t.about_source, tokens::MUTED));
-            ui.add(link(REPOSITORY.trim_start_matches("https://"), REPOSITORY));
-            ui.end_row();
-        });
-
-    // Updates: what is asked, that it can be turned off, where the check stands.
-    if let Some(update) = update {
-        heading(ui, t.about_updates);
-        paragraph(ui, t.about_updates_text);
-        ui.horizontal(|ui| {
-            ui.label(body(&update.status, tokens::TEXT));
-            ui.add_space(18.0);
-            let button = theme::secondary_button(t.update_check_now);
-            if ui.add_enabled(!update.checking, button).clicked() {
-                out.check_updates = true;
-            }
-            if let Some((label, url)) = &update.release {
-                ui.add_space(18.0);
-                ui.add(link(label, url));
-            }
-        });
-    }
-
-    heading(ui, t.about_bugs);
-    paragraph(ui, t.about_bugs_text);
-    ui.horizontal(|ui| {
-        let report = issue_url("bug_report.yml", VERSION, &crate::system::name());
-        ui.add(link(t.about_bug_link, &report));
-        ui.add_space(18.0);
-        let folder = crate::paths::data_dir()
-            .map(|dir| dir.display().to_string())
-            .unwrap_or_default();
-        if ui
-            .add(theme::secondary_button(t.about_open_data))
-            .on_hover_text(folder)
-            .clicked()
-        {
-            out.open_data_folder = true;
-        }
-    });
-
-    heading(ui, t.about_wishes);
-    paragraph(ui, t.about_wishes_text);
-    let wish = issue_url("feature_request.yml", VERSION, &crate::system::name());
-    ui.add(link(t.about_wish_link, &wish));
-
-    heading(ui, t.about_third_party);
-    paragraph(ui, t.about_third_party_text);
-    ui.add(link(t.about_third_party_link, &third_party_url(VERSION)));
-}
-
-/// A link that opens in the browser, in the accent colour (interaction) so it reads as one.
-fn link(label: &str, url: &str) -> Hyperlink {
-    Hyperlink::from_label_and_url(
-        RichText::new(label)
-            .font(FontId::proportional(text::BODY))
-            .color(tokens::ACCENT),
-        url,
-    )
-    .open_in_new_tab(true)
-}
-
-/// A new GitHub issue from one of the repository's forms, with the version and the system
-/// filled in (the forms' field ids).
-fn issue_url(template: &str, version: &str, system: &str) -> String {
-    format!(
-        "{REPOSITORY}/issues/new?template={template}&version={}&os={}",
-        encode(version),
-        encode(system)
-    )
-}
-
-/// The list of third parties as it was for this version.
-fn third_party_url(version: &str) -> String {
-    format!("{REPOSITORY}/blob/v{version}/THIRD_PARTY.md")
-}
-
-/// Percent-encodes everything but the unreserved characters of a URL.
-fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(byte).to_string()
-            }
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }
 
 /// "←/→ switches the page · Esc, H or F1 closes this page"; returns the bottom.
@@ -1014,31 +845,14 @@ mod tests {
     fn the_arrows_go_round_the_pages() {
         assert_eq!(Page::Keys.next(), Page::Gamepad);
         assert_eq!(Page::Gamepad.next(), Page::Tips);
-        assert_eq!(Page::Tips.next(), Page::About);
-        assert_eq!(Page::About.next(), Page::Keys);
-        assert_eq!(Page::Keys.prev(), Page::About);
+        assert_eq!(Page::Tips.next(), Page::Keys);
+        assert_eq!(Page::Keys.prev(), Page::Tips);
         for page in Page::ALL {
             assert_eq!(page.next().prev(), page);
         }
     }
 
-    /// The forms get the version and the system – nothing else, and encoded.
-    #[test]
-    fn a_report_carries_version_and_system() {
-        assert_eq!(
-            issue_url("bug_report.yml", "1.8.1", "Ubuntu 24.04.1 LTS (x86_64)"),
-            "https://github.com/fly2nbc-oss/Cerno/issues/new?template=bug_report.yml\
-             &version=1.8.1&os=Ubuntu%2024.04.1%20LTS%20%28x86_64%29"
-        );
-        assert_eq!(encode("Ä&b=c"), "%C3%84%26b%3Dc");
-        assert_eq!(
-            third_party_url("1.8.1"),
-            "https://github.com/fly2nbc-oss/Cerno/blob/v1.8.1/THIRD_PARTY.md"
-        );
-        assert!(COPYRIGHT.ends_with("fly2nbc-oss"), "{COPYRIGHT}");
-    }
-
-    /// Every page – the shortcuts, the tips, the gamepad and About – fits a full HD window without
+    /// Every page – the shortcuts, the tips and the gamepad – fits a full HD window without
     /// scrolling, in every language (handed in: tests never switch the language); the
     /// shortcuts also fit 1280 × 800 (`page_height`).
     #[test]
@@ -1054,16 +868,7 @@ mod tests {
                             ..Default::default()
                         },
                         |ui| {
-                            // The longest the update section gets: a newer version's link.
-                            let update = UpdateLine {
-                                status: (lang.texts().update_newer)("10.10.10"),
-                                release: Some((
-                                    (lang.texts().cmd_update_download)("10.10.10"),
-                                    "https://example.org".to_owned(),
-                                )),
-                                checking: false,
-                            };
-                            overlay(ui.ctx(), window, page, lang.texts(), &update, 1.0);
+                            overlay(ui.ctx(), window, page, lang.texts(), 1.0);
                         },
                     );
                     output.textures_delta.clear();
@@ -1101,11 +906,6 @@ mod tests {
     /// The content height of a help page drawn over `window`.
     fn page_height(window: Rect, lang: i18n::Lang, page: Page) -> f32 {
         let ctx = crate::theme::test_context();
-        let update = UpdateLine {
-            status: String::new(),
-            release: None,
-            checking: false,
-        };
         for _ in 0..2 {
             let mut output = ctx.run_ui(
                 RawInput {
@@ -1113,7 +913,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    overlay(ui.ctx(), window, page, lang.texts(), &update, 1.0);
+                    overlay(ui.ctx(), window, page, lang.texts(), 1.0);
                 },
             );
             output.textures_delta.clear();
@@ -1152,21 +952,16 @@ mod tests {
             let t = lang.texts();
             let mut tabs = 0.0;
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                tabs = [
-                    t.help_tab_keys,
-                    t.help_tab_tips,
-                    t.help_tab_pad,
-                    t.help_tab_about,
-                ]
-                .iter()
-                .map(|label| {
-                    let font = theme::strong(text::BODY);
-                    let galley =
-                        ui.painter()
-                            .layout_no_wrap((*label).to_owned(), font, tokens::TEXT);
-                    galley.size().x + 36.0
-                })
-                .sum();
+                tabs = [t.help_tab_keys, t.help_tab_tips, t.help_tab_pad]
+                    .iter()
+                    .map(|label| {
+                        let font = theme::strong(text::BODY);
+                        let galley =
+                            ui.painter()
+                                .layout_no_wrap((*label).to_owned(), font, tokens::TEXT);
+                        galley.size().x + 36.0
+                    })
+                    .sum();
             });
             output.textures_delta.clear();
             assert!(tabs < 640.0 - 120.0, "{lang:?}: tabs take {tabs} px");

@@ -60,7 +60,7 @@ pub(super) enum Blocked {
     ExifToolOld,
     /// ExifTool is being downloaded.
     ExifToolLoading,
-    /// The index is being rebuilt (*Models & data ▸ Index*): every change waits, so none goes
+    /// The index is being rebuilt (*Settings ▸ Data ▸ Index*): every change waits, so none goes
     /// into the old file while the new one is made (CER-92).
     Repairing,
     /// The photo is part of a photo show being written into a file.

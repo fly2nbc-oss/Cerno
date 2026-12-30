@@ -1,8 +1,8 @@
 //! The update check from the app's side (`crate::update` asks GitHub): the switch (*Settings ▸
 //! Check for updates*, off until the user says yes – the user's decision of 2026-10-10), the
 //! question at the first start, when the check is due (10 s after the first photo, so the start
-//! never waits for it, and at most once a day), the hint once per newer version, and what About
-//! Cerno says about it.
+//! never waits for it, and at most once a day), the hint once per newer version, and what the
+//! settings say about it.
 
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ const TOLD: &str = "update_told";
 /// The automatic check waits this long after the first photo.
 const AFTER_FIRST_PHOTO: Duration = Duration::from_secs(10);
 
-/// What is known about updates, for About Cerno.
+/// What is known about updates, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum State {
     Never,
@@ -142,7 +142,7 @@ impl CernoApp {
         }
         // Asked once: the card is up, and its answer is saved.
         self.updates.asked = true;
-        self.ask(ConfirmAction::UpdateCheck, false);
+        self.ask(ConfirmAction::UpdateCheck, None);
     }
 
     /// The question's answer: the switch as the user said, and no question again.
@@ -152,7 +152,7 @@ impl CernoApp {
         self.db.put_flag(SETTING, yes);
     }
 
-    /// About Cerno's *Check now* (also while the switch is off: the user asked).
+    /// The settings' *Check now* (also while the switch is off: the user asked).
     pub(super) fn start_update_check(&mut self, ctx: &egui::Context) {
         self.updates.checker.start(ctx);
         if self.updates.checker.busy() {
@@ -178,38 +178,31 @@ impl CernoApp {
                 log::info!("update check: latest release {latest}");
             }
             Err(err) => {
-                // No network, a proxy: only the log and About Cerno say so.
+                // No network, a proxy: only the log and the settings say so.
                 log::info!("update check: {err}");
                 self.updates.state = State::Failed;
             }
         }
     }
 
-    /// *Settings ▸ Check for updates*.
+    /// *Settings ▸ General ▸ Check for updates daily*.
     pub(super) fn toggle_update_check(&mut self) {
         self.updates.enabled = !self.updates.enabled;
         self.updates.asked = true;
         self.db.put_flag(SETTING, self.updates.enabled);
     }
 
-    /// What About Cerno says, and the newer version's page when there is one.
-    pub(super) fn update_line(&self) -> crate::ui::help::UpdateLine {
+    /// What the settings say below the switch, and the newer version's page when there is one.
+    pub(super) fn update_line(&self) -> crate::ui::settings::UpdateLine {
         let t = i18n::t();
         let status = match self.updates.state {
             State::Checking => t.update_checking.to_owned(),
             State::Newer(version) => (t.update_newer)(&version.to_string()),
             State::Current => t.update_current.to_owned(),
             State::Failed => t.update_failed.to_owned(),
-            State::Never if !self.updates.enabled => t.update_off.to_owned(),
             State::Never => t.update_never.to_owned(),
         };
-        let status = match self.updates.state {
-            State::Current | State::Failed | State::Newer(_) if !self.updates.enabled => {
-                format!("{status} {}", t.update_off)
-            }
-            _ => status,
-        };
-        crate::ui::help::UpdateLine {
+        crate::ui::settings::UpdateLine {
             status,
             release: self.updates.newer().map(|version| {
                 (

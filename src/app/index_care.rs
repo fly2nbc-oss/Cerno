@@ -1,4 +1,4 @@
-//! *Models & data ▸ Index ▸ Check and compact* from the app's side: the work runs on a thread
+//! *Settings ▸ Data ▸ Index ▸ Check and compact* from the app's side: the work runs on a thread
 //! (`db::maintenance`), the row says what it does meanwhile, the outcome comes as a notice –
 //! or, when the check found damage, as the card that offers the repair.
 
@@ -11,6 +11,7 @@ use eframe::egui;
 use crate::db::{Db, maintenance};
 use crate::i18n;
 use crate::ui::models::IndexRow;
+use crate::ui::settings::Section;
 
 use super::CernoApp;
 use super::layer::Layer;
@@ -49,7 +50,7 @@ pub(super) struct IndexCare {
 }
 
 impl CernoApp {
-    /// The row in *Models & data*.
+    /// The row in the settings' *Data*.
     pub(super) fn index_row(&self) -> IndexRow {
         let t = i18n::t();
         IndexRow {
@@ -160,7 +161,7 @@ impl CernoApp {
         }
         // Another card is open (a rename being typed, the marks not saved …): the outcome
         // waits for it, so the repair question never takes its place or its Enter.
-        if !matches!(self.layer, Layer::None | Layer::Models) {
+        if !matches!(self.layer, Layer::None | Layer::Settings(_)) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
             return;
         }
@@ -183,7 +184,7 @@ impl CernoApp {
                     problems.join("; ")
                 );
                 self.index_care.damage = problems.len();
-                self.ask(ConfirmAction::RepairIndex, true);
+                self.ask(ConfirmAction::RepairIndex, Some(Section::Data));
             }
             Outcome::Repaired(lost) if lost.is_empty() => {
                 log::info!("index: rebuilt, nothing lost");

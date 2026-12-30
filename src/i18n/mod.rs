@@ -449,7 +449,7 @@ pub struct Texts {
     pub update_check_hint: &'static str,
     /// Once per new version: the version, and where its link is.
     pub update_available: fn(&str) -> String,
-    /// The menu row (and About's link) to a newer version's page.
+    /// The menu row (and the settings' link) to a newer version's page.
     pub cmd_update_download: fn(&str) -> String,
     /// The first start's card: may Cerno check for updates once a day?
     pub update_ask_title: &'static str,
@@ -743,6 +743,16 @@ pub struct Texts {
     pub external_failed: fn(&str) -> String,
     pub menu_language: &'static str,
     pub menu_models: &'static str,
+    /// The settings window: its sections, *AI models* being `menu_models`.
+    pub settings_general: &'static str,
+    pub settings_photos: &'static str,
+    pub settings_marking: &'static str,
+    pub settings_data: &'static str,
+    /// The settings window: a sentence below a switch, the paths in *Data*.
+    pub auto_advance_hint: &'static str,
+    pub exiftool_explain: &'static str,
+    pub data_folder: &'static str,
+    pub models_folder: &'static str,
     /// Menu group: sorting and filtering, and what acts on every photo the filter shows.
     pub menu_visible: &'static str,
     /// The same group while photos are selected (CER-89).
@@ -1030,7 +1040,7 @@ pub struct Texts {
     pub taste_trained: fn(usize, f32) -> String,
     pub taste_photos: fn(usize) -> String,
     pub taste_untrained: &'static str,
-    /// Models & data: the ExifTool that runs – its version (empty before it has started) and
+    /// The settings' data: the ExifTool that runs – its version (empty before it has started) and
     /// whether Cerno downloaded it.
     pub exiftool_found: fn(&str, bool) -> String,
     pub exiftool_absent: &'static str,
@@ -1047,7 +1057,7 @@ pub struct Texts {
     pub taste_sources: fn(usize, usize) -> String,
     pub btn_reset_taste: &'static str,
     pub btn_delete_models: &'static str,
-    /// Models & data: the index file's row.
+    /// The settings' data: the index file's row.
     pub index_label: &'static str,
     /// Its button: check the index, keep a copy, make it smaller.
     pub btn_check_index: &'static str,
@@ -1094,7 +1104,7 @@ pub struct Texts {
     pub help_tab_keys: &'static str,
     pub help_tab_tips: &'static str,
     pub help_pages_hint: &'static str,
-    pub help_tab_about: &'static str,
+    pub settings_about: &'static str,
     /// The help's gamepad page: its drawing's labels and what is said below it.
     pub help_tab_pad: &'static str,
     pub pad_intro: &'static str,
@@ -1122,10 +1132,6 @@ pub struct Texts {
     pub about_third_party: &'static str,
     pub about_third_party_text: &'static str,
     pub about_third_party_link: &'static str,
-    /// About Cerno: the update check.
-    pub about_updates: &'static str,
-    pub about_updates_text: &'static str,
-    pub update_off: &'static str,
     pub update_never: &'static str,
     pub update_checking: &'static str,
     pub update_current: &'static str,
@@ -1366,7 +1372,7 @@ mod tests {
             );
             let hint = (t.exiftool_update_hint)("13.50", "13.59");
             assert!(hint.contains("13.50") && hint.contains("13.59"), "{name}");
-            assert!(hint.contains("F10"), "{name}");
+            assert!(hint.contains(&format!("{}+,", t.key_ctrl)), "{name}");
             assert!((t.exiftool_downloading)(42.0).contains("42"), "{name}");
             let both = (t.download_text)(true, true, "2.9 GB");
             assert!(
@@ -1420,7 +1426,7 @@ mod tests {
                 assert!(tips.iter().all(|tip| !tip.trim().is_empty()));
             }
             assert!(!t.help_tab_keys.is_empty() && !t.help_tab_tips.is_empty());
-            assert!(!t.help_tab_about.is_empty());
+            assert!(!t.settings_about.is_empty());
         }
     }
 

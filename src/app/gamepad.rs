@@ -198,7 +198,7 @@ enum Place {
     Help,
     /// The gamepad's quick menu.
     Menu,
-    /// A question, the marks not saved, Models & data: `A` chooses, `B` goes back.
+    /// A question, the marks not saved, the settings: `A` chooses, `B` goes back.
     Card,
     FilterMode,
     FolderMode,
@@ -423,7 +423,7 @@ impl CernoApp {
         ctx.request_repaint();
     }
 
-    /// A button over a question, the marks not saved or Models & data: `A` is the card's `Enter`,
+    /// A button over a question, the marks not saved or the settings: `A` is the card's `Enter`,
     /// `B` its `Esc`. What can't be brought back only the mouse or the keyboard confirm.
     fn gamepad_card_act(&mut self, ctx: &egui::Context, act: Act, now: Instant) {
         let settled = self
@@ -459,7 +459,7 @@ impl CernoApp {
             Layer::Help(_) => return Place::Help,
             Layer::PadMenu(_) => return Place::Menu,
             Layer::Show(_) if self.show_runs() => return Place::Show,
-            Layer::Confirm { .. } | Layer::Unsaved { .. } | Layer::Models | Layer::Show(_) => {
+            Layer::Confirm { .. } | Layer::Unsaved { .. } | Layer::Settings(_) | Layer::Show(_) => {
                 return Place::Card;
             }
             _ => return Place::Elsewhere,
