@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.24.0] – 2026-12-30
+
+### Added
+
+- **Three more styles for the photo show** – *Fade* lets each photo go into the dark and the next one come out of it, *Push* moves each photo off the screen with the next one on the bar, from changing sides, and *Album* lays prints with a white edge on one another, each a little turned. They show in the preview and in the saved video, too; the card has the eight styles in two rows.
+
+### Changed
+
+- **Opening `.originals` shows what lies in it** – the hidden folder, or a deleted photo in it, opened from a file manager, dropped on Cerno or chosen as a folder used to show the other photos of the folder. Now the filter shows the deleted photos only, starting at the one opened; a saved filter is set aside (`Shift+F` brings it back). The kept original of an edited photo opens that photo, and a hint says so.
+
 ## [1.23.0] – 2026-12-30
 
 ### Added
