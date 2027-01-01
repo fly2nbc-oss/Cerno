@@ -6,7 +6,7 @@ Packs a Windows release build into dist\windows.
 .DESCRIPTION
 Run after `cargo build --release --features heic,video`. Produces
 
-  Cerno\                           the portable folder: exe, DLLs, licenses
+  Cerno\                           the portable folder: exe, DLLs, ExifTool, licenses
   cerno_<version>_x64-portable.zip that folder as a zip
   cerno_<version>_x64-setup.exe    NSIS installer of the same folder (cargo-packager)
 
@@ -20,6 +20,10 @@ The VC++ runtime DLLs that cerno.exe and the libraries import are copied from Vi
 Studio's redist folder (app-local deployment), so neither the zip nor the installer needs
 the VC++ Redistributable on the target machine. Every import of every DLL in the folder
 (and in gstreamer-1.0) is then checked: it must be in the folder or part of Windows.
+ExifTool is the official Windows package src\tools.rs pins (downloaded into
+-ExifToolDownload when not there, checked by size and SHA-256), as exiftool.exe and
+exiftool_files beside cerno.exe; it must answer with its version.
+
 The PE headers must say x64 for every binary and GUI subsystem for cerno.exe, and
 `cerno --version` must print the version without creating a data folder.
 #>
@@ -35,7 +39,9 @@ param(
     [switch]$QuickInstaller,
     # GStreamer's MSVC folder (install-gstreamer.ps1).
     [string]$GStreamer = $(if ($env:GSTREAMER_ROOT) { $env:GSTREAMER_ROOT } else {
-        "$env:LOCALAPPDATA\Programs\gstreamer\1.0\msvc_x86_64" })
+        "$env:LOCALAPPDATA\Programs\gstreamer\1.0\msvc_x86_64" }),
+    # Where the ExifTool package src\tools.rs pins is kept: downloaded there when absent.
+    [string]$ExifToolDownload = "target\exiftool-download"
 )
 
 $ErrorActionPreference = "Stop"
@@ -240,6 +246,70 @@ try {
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     Get-Content $out, "$out.err"
     if ($check.ExitCode) { throw "the package cannot play a video (cerno --check-video: $($check.ExitCode))" }
+} finally {
+    $env:PATH = $path
+}
+
+# --- ExifTool (writes every mark) -------------------------------------------------
+# The official Windows package src\tools.rs pins – the one source of its name, addresses, size
+# and SHA-256 –, unpacked beside cerno.exe as exiftool.exe with its exiftool_files folder, where
+# Cerno looks before its data folder (`exiftool::locate`). Added after the import checks: its
+# Perl DLLs import each other inside exiftool_files, and the GStreamer loop must not fill up
+# from them. SourceForge keeps only the last few versions, so CI caches the zip.
+$tools = Get-Content -Raw src\tools.rs
+function Get-ExifToolPin([string]$Pattern, [string]$What) {
+    if ($tools -notmatch "(?s)pub const EXIFTOOL: RemoteFile = RemoteFile \{.*?$Pattern") {
+        throw "src\tools.rs names no $What for EXIFTOOL"
+    }
+    $Matches[1]
+}
+$exifName = Get-ExifToolPin 'name:\s*"([^"]+)"' "name"
+$exifUrls = @((Get-ExifToolPin 'url:\s*"([^"]+)"' "url"), (Get-ExifToolPin 'mirror:\s*Some\("([^"]+)"\)' "mirror"))
+$exifBytes = [long]((Get-ExifToolPin 'bytes:\s*([\d_]+)' "size") -replace '_', '')
+$exifSha = Get-ExifToolPin 'sha256:\s*"([0-9a-f]{64})"' "SHA-256"
+if ($tools -notmatch 'pub const EXIFTOOL_VERSION: &str = "([^"]+)"') { throw "src\tools.rs names no EXIFTOOL_VERSION" }
+$exifVersion = $Matches[1]
+New-Item -ItemType Directory -Force $ExifToolDownload | Out-Null
+$exifZip = Join-Path $ExifToolDownload $exifName
+function Test-ExifToolZip {
+    (Test-Path $exifZip) -and (Get-Item $exifZip).Length -eq $exifBytes -and
+        (Get-FileHash $exifZip SHA256).Hash.ToLower() -eq $exifSha
+}
+if (-not (Test-ExifToolZip)) {
+    foreach ($url in $exifUrls) {
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $exifZip -UserAgent "Cerno" -MaximumRetryCount 2
+        } catch {
+            Write-Warning "ExifTool from $url failed: $_"
+        }
+        if (Test-ExifToolZip) { break }
+    }
+    if (-not (Test-ExifToolZip)) {
+        if (Test-Path $exifZip) { Remove-Item $exifZip }
+        throw "no $exifName with $exifBytes bytes and SHA-256 $exifSha - SourceForge may have dropped it: pin a newer ExifTool in src\tools.rs"
+    }
+}
+$unpacked = Join-Path ([IO.Path]::GetTempPath()) "cerno-exiftool-$([guid]::NewGuid())"
+try {
+    Expand-Archive -Path $exifZip -DestinationPath $unpacked
+    $top = Join-Path $unpacked ($exifName -replace '\.zip$', '')
+    if (-not (Test-Path "$top\exiftool(-k).exe") -or -not (Test-Path "$top\exiftool_files\exiftool.pl")) {
+        throw "$exifName has not the layout Cerno expects (exiftool(-k).exe, exiftool_files)"
+    }
+    Copy-Item -LiteralPath "$top\exiftool(-k).exe" "$stage\exiftool.exe"
+    Copy-Item -Recurse "$top\exiftool_files" "$stage\exiftool_files"
+} finally {
+    if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
+}
+# The package's copy answers with its version, without a Perl of the system on PATH.
+$path = $env:PATH
+try {
+    $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch 'perl' }) -join ';'
+    $said = "$(& "$stage\exiftool.exe" -ver)".Trim()
+    if ($LASTEXITCODE -or $said -ne $exifVersion) {
+        throw "the package's exiftool.exe said '$said' (exit $LASTEXITCODE), expected $exifVersion"
+    }
+    Write-Output "ExifTool: $said beside cerno.exe"
 } finally {
     $env:PATH = $path
 }

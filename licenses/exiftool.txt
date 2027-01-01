@@ -1,0 +1,34 @@
+ExifTool
+========
+
+The Windows packages of Cerno (installer and portable zip) carry the
+official, unchanged 64-bit Windows package of ExifTool beside cerno.exe:
+exiftool.exe and the folder exiftool_files. Cerno starts it as a separate
+program to write ratings, labels, comments and keywords.
+
+    Component           License
+    ExifTool            the same terms as Perl itself: the Artistic
+                        License or the GNU General Public License
+                        (© Phil Harvey, https://exiftool.org/)
+    Strawberry Perl     see exiftool_files\Licenses_Strawberry_Perl.zip
+                        (https://strawberryperl.com/)
+    Launcher            CC0 1.0 (© Oliver Betz,
+                        https://oliverbetz.de/pages/Artikel/ExifTool-for-Windows)
+
+The package's own texts are in exiftool_files (LICENSE,
+Licenses_Strawberry_Perl.zip, readme_windows.txt). The version is the one
+src/tools.rs pins (EXIFTOOL_VERSION); the package comes from
+
+    https://sourceforge.net/projects/exiftool/files/
+
+and is checked by size and SHA-256 before it is packed. Corresponding
+source: https://github.com/exiftool/exiftool (tag of the same version) and
+https://strawberryperl.com/.
+
+You may replace exiftool.exe and exiftool_files with another ExifTool
+12.24 or newer, or delete them: Cerno then uses the ExifTool named by the
+variable CERNO_EXIFTOOL, one it downloaded into its data folder, or one on
+PATH.
+
+On Linux Cerno uses the distribution's ExifTool (libimage-exiftool-perl
+and similar); neither the .deb nor the AppImage carries it.

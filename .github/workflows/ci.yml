@@ -340,9 +340,22 @@ jobs:
           $quick = @(if ($env:GITHUB_REF_TYPE -ne "tag") { "--config", "profile.release.package.cerno.opt-level=1" })
           cargo build --release --locked --features heic,video @quick
           if ($LASTEXITCODE) { exit 1 }
+      # The ExifTool package build.ps1 packs, by the version src/tools.rs pins: SourceForge keeps
+      # only the last few versions. build.ps1 checks size and SHA-256 every time, tags too.
+      - name: ExifTool version
+        id: exiftool
+        run: |
+          if ((Get-Content -Raw src/tools.rs) -notmatch 'pub const EXIFTOOL_VERSION: &str = "([^"]+)"') { exit 1 }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ${{ runner.temp }}/exiftool-download
+          key: exiftool-${{ steps.exiftool.outputs.version }}
       - name: Package
         # A tag's installer is packed with LZMA, any other with zlib (bigger, but quick).
-        run: ./packaging/windows/build.ps1 -QuickInstaller:($env:GITHUB_REF_TYPE -ne "tag")
+        run: >
+          ./packaging/windows/build.ps1 -QuickInstaller:($env:GITHUB_REF_TYPE -ne "tag")
+          -ExifToolDownload "$env:RUNNER_TEMP/exiftool-download"
       - name: Install, start and uninstall
         run: >
           ./packaging/windows/test-installer.ps1

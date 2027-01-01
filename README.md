@@ -39,7 +39,7 @@ Download from [Releases](https://github.com/fly2nbc-oss/Cerno/releases):
 
 The Windows files are not signed: SmartScreen asks once (*More info* → *Run anyway*). The AppImage can be brought up to date with [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate), which fetches only what changed (the release's `.zsync` file); Cerno itself downloads no updates.
 
-**Writing stars and labels** needs [ExifTool](https://exiftool.org/): on Windows Cerno offers to download it (11 MB) the first time it is needed; on Linux install it with the package manager (`apt install libimage-exiftool-perl`). Viewing works without it.
+**Writing stars and labels** needs [ExifTool](https://exiftool.org/): the Windows installer and portable zip bring it along; on Linux install it with the package manager (`apt install libimage-exiftool-perl`). Viewing works without it.
 **Videos** play with GStreamer: the Windows downloads bring it along; on Linux the `.deb` installs it, and the AppImage uses the system's (on Fedora, H.264 videos need `openh264` from the `fedora-cisco-openh264` repository).
 
 ## The most important keys
@@ -66,7 +66,7 @@ The Windows files are not signed: SmartScreen asks once (*More info* → *Run an
 Cerno works on your computer. Your photos, their names and your ratings never leave it, and there is no telemetry. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it:
 
 - **Update check, only if you agree** at the first start: then once a day one request to `github.com/fly2nbc-oss/Cerno/releases/latest`, which says only that it comes from "Cerno" (GitHub sees your IP address, as with any website). A newer version is only named, nothing is downloaded. *Settings ▸ General* turns it off.
-- **Downloads you ask for:** the aesthetics models (Hugging Face, this repository's releases) and, on Windows, ExifTool (SourceForge) – each checked by size and SHA-256.
+- **Downloads you ask for:** the aesthetics models (Hugging Face, this repository's releases) and, on Windows without the bundled ExifTool, ExifTool (SourceForge) – each checked by size and SHA-256.
 - **Links you click:** GitHub issues from *About Cerno*, a photo's GPS position in Google Maps or OpenStreetMap.
 
 ## More

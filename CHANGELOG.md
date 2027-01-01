@@ -11,6 +11,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 - **ExifTool downloads again** – SourceForge no longer has ExifTool 13.59, so *Settings ▸ Data ▸ ExifTool* failed with 404 on Windows. Cerno now fetches 13.72; an ExifTool 13.59 that Cerno downloaded before is offered the update.
 
+### Changed
+
+- **The Windows installer and portable zip bring ExifTool along** – stars, labels, comments and keywords work right after installing, without a download. It is the official, unchanged package (13.72) beside `cerno.exe`; `licenses/exiftool.txt` names its licences. An ExifTool downloaded before stays in the data folder, unused. On Linux ExifTool still comes from the distribution.
+
 ## [1.24.0] – 2026-12-30
 
 ### Added

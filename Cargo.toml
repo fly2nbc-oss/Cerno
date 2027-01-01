@@ -106,7 +106,7 @@ category = "Photography"
 formats = ["nsis"]
 binaries-dir = "dist/windows/Cerno"
 out-dir = "dist/windows"
-resources = ["dist/windows/Cerno/*.dll", "dist/windows/Cerno/licenses", "dist/windows/Cerno/gstreamer-1.0"]
+resources = ["dist/windows/Cerno/*.dll", "dist/windows/Cerno/licenses", "dist/windows/Cerno/gstreamer-1.0", "dist/windows/Cerno/exiftool.exe", "dist/windows/Cerno/exiftool_files"]
 
 # Per-user install into %LOCALAPPDATA%\Cerno, no admin rights. Cerno's own data is
 # %LOCALAPPDATA%\Cerno\data: the uninstaller deletes only the files it installed and
