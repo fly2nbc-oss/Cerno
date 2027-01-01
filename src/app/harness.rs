@@ -1416,10 +1416,34 @@ mod tests {
         }
     }
 
+    /// The first photo showed a while ago: the update question may come.
+    fn photo_shown_a_while(h: &mut Harness) {
+        h.settle();
+        h.app.startup.first_photo =
+            Some(std::time::Instant::now() - std::time::Duration::from_secs(5));
+    }
+
+    /// The question never covers the start screen or the first photo (the owner's decision of
+    /// 2027-01-01): it comes a few seconds after the first photo showed.
+    #[test]
+    fn the_update_question_waits_for_a_photo() {
+        let mut h = Harness::asking_about_updates(0);
+        h.settle();
+        assert_eq!(h.layer(), "none");
+        // Headless no photo is drawn: the folder alone doesn't bring the question.
+        let mut h = Harness::asking_about_updates(1);
+        h.settle();
+        assert_eq!(h.layer(), "none");
+        photo_shown_a_while(&mut h);
+        h.settle();
+        assert_eq!(h.layer(), "confirm");
+    }
+
     /// The first-start question waits while the help page is open.
     #[test]
     fn the_update_question_waits_for_the_help_page() {
         let mut h = Harness::asking_about_updates(1);
+        photo_shown_a_while(&mut h);
         h.app.layer = Layer::Help(Page::Keys);
         h.settle();
         assert_eq!(h.layer(), "help");
@@ -1453,6 +1477,7 @@ mod tests {
     #[test]
     fn the_update_question_waits_for_an_edit_session() {
         let mut h = Harness::asking_about_updates(1);
+        photo_shown_a_while(&mut h);
         let path = h.app.view.paths.first().cloned().expect("a photo");
         h.app.edits.session = Some(EditSession::editing(path));
         h.settle();

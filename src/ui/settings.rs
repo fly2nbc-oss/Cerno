@@ -138,7 +138,7 @@ fn content<A: Copy>(ui: &mut Ui, window: Rect, view: &View<'_, A>) -> Output<A> 
 
     let height = modal::list_height(ui, window, HEIGHT, 0.0);
     let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    out.section = navigation(ui, room, view.section);
+    out.section = navigation(ui, room, view.section, |section| needs_doing(view, section));
     ui.painter().vline(
         room.left() + NAV + GAP / 2.0,
         room.y_range(),
@@ -159,8 +159,26 @@ fn content<A: Copy>(ui: &mut Ui, window: Rect, view: &View<'_, A>) -> Output<A> 
     out
 }
 
-/// The sections; the one clicked.
-fn navigation(ui: &Ui, room: Rect, current: Section) -> Option<Section> {
+/// Something is missing there: ExifTool (*Data*) or an aesthetics model (*AI models*). Its row
+/// gets a dot, so the list says where to look (the review of 2027-01-01).
+fn needs_doing<A>(view: &View<'_, A>, section: Section) -> bool {
+    match section {
+        Section::Models => !view.status.missing().is_empty(),
+        Section::Data => matches!(
+            view.exiftool,
+            ExifToolRow::Missing { .. } | ExifToolRow::TooOld { .. }
+        ),
+        _ => false,
+    }
+}
+
+/// The sections, a dot where something is missing; the one clicked.
+fn navigation(
+    ui: &Ui,
+    room: Rect,
+    current: Section,
+    needs_doing: impl Fn(Section) -> bool,
+) -> Option<Section> {
     let mut clicked = None;
     // In a very low window the rows come closer, so the last one stays in sight.
     let step = (NAV_ROW + 4.0).min(room.height() / Section::ALL.len() as f32);
@@ -188,6 +206,13 @@ fn navigation(ui: &Ui, room: Rect, current: Section) -> Option<Section> {
             FontId::proportional(text::BODY),
             tokens::TEXT,
         );
+        if needs_doing(section) {
+            ui.painter().circle_filled(
+                pos2(rect.right() - 14.0, rect.center().y),
+                4.0,
+                tokens::STATUS_WARN,
+            );
+        }
         if response.clicked() {
             clicked = Some(section);
         }
@@ -343,7 +368,7 @@ mod tests {
         );
         let exiftool = ExifToolRow::Missing {
             download: true,
-            install: None,
+            command: None,
         };
         // The longest the update line gets: a newer version's link.
         let update = UpdateLine {

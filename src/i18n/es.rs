@@ -762,6 +762,8 @@ pub static TEXTS: Texts = Texts {
         "colorida – apagada",
     ],
     explain_models: "Dónde se ejecuta cada IA: DirectML = tarjeta gráfica, CPU = procesador. ± indica cuánto suele desviarse la predicción.",
+    models_intro: "Una IA valora la belleza de cada foto. Después puedes ordenar y filtrar por ese valor. Cerno también aprende de tus estrellas lo que te gusta. Todo funciona en tu ordenador, ninguna foto sale de él.",
+    models_details: "Detalles",
     note_no_embedding: "aún sin datos CLIP",
     note_learning: |n, of| format!("aprendiendo – {n} de {of} fotos"),
     note_analysing: "analizando…",
@@ -797,7 +799,15 @@ pub static TEXTS: Texts = Texts {
             format!("{version} · {from}")
         }
     },
-    exiftool_absent: "falta: sin ExifTool no hay estrellas ni colores",
+    exiftool_absent: "falta",
+    exiftool_bundled: |version| {
+        if version.is_empty() {
+            "incluido".to_owned()
+        } else {
+            format!("{version} · incluido")
+        }
+    },
+    exiftool_install_with: "Instálalo con este comando en un terminal:",
     exiftool_old_state: |version| {
         format!("{version}: demasiado antiguo (se necesita 12.24 o posterior)")
     },
@@ -1078,13 +1088,19 @@ pub static TEXTS: Texts = Texts {
     ],
     welcome_recent: "Abiertas recientemente",
     welcome_recent_missing: "No encontrada: falta la carpeta o su unidad",
-    setup_line: |exiftool, aesthetics| {
-        format!(
-            "Configuración: ExifTool {} · estética {} – Configuración (Ctrl+,)",
-            if exiftool { "listo" } else { "falta" },
-            if aesthetics { "lista" } else { "falta" },
-        )
+    setup_title: "Primeros pasos",
+    setup_marks: "Guardar estrellas y colores en las fotos",
+    setup_marks_why: "Para ello Cerno necesita ExifTool, una herramienta libre.",
+    setup_aesthetics: "Ordenar las fotos por su belleza",
+    setup_aesthetics_why: |size| {
+        format!("Opcional. Una IA en tu ordenador valora cada foto. Una sola descarga de {size}.")
     },
+    setup_ready: "Listo",
+    setup_loading: |percent| format!("Descargando: {percent:.0} %"),
+    setup_too_old: "El ExifTool instalado es demasiado antiguo, se necesita la 12.24 o posterior",
+    btn_setup_aesthetics: "Descargar la valoración IA",
+    btn_copy_command: "Copiar el comando",
+    command_copied: "Comando copiado. Pégalo en un terminal y ejecútalo.",
     help_keys: [
         (
             "Navegar",

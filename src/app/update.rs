@@ -29,6 +29,9 @@ const LATEST: &str = "update_latest";
 const TOLD: &str = "update_told";
 /// The automatic check waits this long after the first photo.
 const AFTER_FIRST_PHOTO: Duration = Duration::from_secs(10);
+/// The question waits this long after the first photo showed: never over the start screen,
+/// where a new user has not seen yet what Cerno is (the owner's decision of 2027-01-01).
+const ASK_AFTER_FIRST_PHOTO: Duration = Duration::from_secs(3);
 
 /// What is known about updates, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,7 +95,7 @@ impl CernoApp {
     /// Each frame: the first start's question, a finished check, a hint that waits, the
     /// automatic check once it is due.
     pub(super) fn poll_updates(&mut self, ctx: &egui::Context) {
-        self.ask_about_updates();
+        self.ask_about_updates(ctx);
         if let Some(result) = self.updates.checker.poll() {
             self.finish_update_check(result);
         }
@@ -127,13 +130,24 @@ impl CernoApp {
         self.start_update_check(ctx);
     }
 
-    /// Until the user has decided: once the window shows, a card asks whether Cerno may check
-    /// – over nothing else, so it never closes a menu or card that is open, and not during a
-    /// straighten or crop session (its Enter would answer the card). Closed without an
-    /// answer (Cerno ended), it asks again at the next start.
-    fn ask_about_updates(&mut self) {
-        if self.updates.asked
-            || !self.startup.logged_first_frame
+    /// Until the user has decided: a few seconds after the first photo of a folder showed, a
+    /// card asks whether Cerno may check – never over the start screen, over nothing else, so
+    /// it never closes a menu or card that is open, and not during a straighten or crop
+    /// session (its Enter would answer the card). Closed without an answer (Cerno ended), it
+    /// asks again at the next start.
+    fn ask_about_updates(&mut self, ctx: &egui::Context) {
+        if self.updates.asked {
+            return;
+        }
+        let Some(first) = self.startup.first_photo else {
+            return;
+        };
+        let waited = first.elapsed();
+        if waited < ASK_AFTER_FIRST_PHOTO {
+            ctx.request_repaint_after(ASK_AFTER_FIRST_PHOTO - waited);
+            return;
+        }
+        if !self.startup.logged_first_frame
             || self.layer.is_open()
             || self.modal_open()
             || self.edits.session.is_some()

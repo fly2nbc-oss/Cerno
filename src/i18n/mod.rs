@@ -1028,6 +1028,9 @@ pub struct Texts {
     /// Per attribute: the two descriptions that are compared.
     pub explain_attribute: [&'static str; 6],
     pub explain_models: &'static str,
+    /// The settings' *AI models*, first: what they are for (the owner's decision of 2027-01-01); the technical rows follow under `models_details`.
+    pub models_intro: &'static str,
+    pub models_details: &'static str,
     pub note_no_embedding: &'static str,
     pub note_learning: fn(usize, usize) -> String,
     pub note_analysing: &'static str,
@@ -1050,6 +1053,10 @@ pub struct Texts {
     /// whether Cerno downloaded it.
     pub exiftool_found: fn(&str, bool) -> String,
     pub exiftool_absent: &'static str,
+    /// The ExifTool that came with the Windows package, beside `cerno.exe`.
+    pub exiftool_bundled: fn(&str) -> String,
+    /// Above the command that installs ExifTool (Linux), which a button copies.
+    pub exiftool_install_with: &'static str,
     pub exiftool_old_state: fn(&str) -> String,
     pub exiftool_downloading: fn(f32) -> String,
     pub btn_exiftool: fn(&str) -> String,
@@ -1153,9 +1160,18 @@ pub struct Texts {
     pub welcome_keys: [HelpRow; 6],
     pub welcome_recent: &'static str,
     pub welcome_recent_missing: &'static str,
-    /// Start screen, only while something is missing: ExifTool ready, the aesthetics models
-    /// ready – and where to get them.
-    pub setup_line: fn(bool, bool) -> String,
+    /// Start screen, only while something is missing: *First steps* – a row for the marks (ExifTool) and one for the aesthetics models, each with its use, its state and a button (the owner's decision of 2027-01-01).
+    pub setup_title: &'static str,
+    pub setup_marks: &'static str,
+    pub setup_marks_why: &'static str,
+    pub setup_aesthetics: &'static str,
+    pub setup_aesthetics_why: fn(&str) -> String,
+    pub setup_ready: &'static str,
+    pub setup_loading: fn(f32) -> String,
+    pub setup_too_old: &'static str,
+    pub btn_setup_aesthetics: &'static str,
+    pub btn_copy_command: &'static str,
+    pub command_copied: &'static str,
     /// The shortcuts page, by task in reading order: browse, rate and sort out, views, compare,
     /// zoom and check, panels, filter, edit, video, more. Keys of one family share a row
     /// (`0 – 5`, `F5 – F8`, `F, Alt+3`); `Shift+…` says once what Shift adds.

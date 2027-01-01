@@ -149,15 +149,20 @@ impl CernoApp {
         if !self.folder_open() {
             // Start screen: one sentence, "Open folder" and the first keys (H shows all) – and
             // what is still to set up.
-            let setup = help::Setup {
-                exiftool: matches!(
-                    self.exiftool_tool(),
-                    super::gate::Tool::Ready | super::gate::Tool::Loading
-                ),
-                aesthetics: self.analyzer.status().missing().is_empty(),
-            };
+            let setup = self.setup_steps();
             let recent = self.folder.recent_folders();
-            let out = help::welcome(ui, area, i18n::t(), setup, &recent);
+            let out = help::welcome(ui, area, i18n::t(), &setup, &recent);
+            if out.setup_exiftool {
+                self.ask(super::menu::ConfirmAction::DownloadExifTool, None);
+            }
+            if out.setup_aesthetics {
+                self.click(&ctx, Command::DownloadModels);
+            }
+            if out.command_copied {
+                self.notice = Some(super::notice::Notice::hint(
+                    i18n::t().command_copied.to_owned(),
+                ));
+            }
             if out.language {
                 self.click(&ctx, Command::NextLanguage);
             }

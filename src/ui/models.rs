@@ -35,15 +35,18 @@ pub struct IndexRow {
 /// What the ExifTool row says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExifToolRow {
-    /// Its version (empty before it has started) and whether Cerno downloaded it.
+    /// Its version (empty before it has started), whether Cerno downloaded it or it came with
+    /// the Windows package.
     Ready {
         version: String,
         downloaded: bool,
+        bundled: bool,
     },
-    /// `download`: Cerno offers it (Windows); `install`: how to install it (Linux).
+    /// `download`: Cerno offers it (Windows); `command`: the one that installs it (Linux, when
+    /// the distribution is known), copied by a button.
     Missing {
         download: bool,
-        install: Option<String>,
+        command: Option<String>,
     },
     TooOld {
         version: String,
@@ -70,10 +73,52 @@ pub fn download_label(missing: &[Pack]) -> (&'static str, String) {
     }
 }
 
-/// The settings' *AI models*: which is there and where it runs, download, delete, and what the
-/// prediction learned from.
+/// The big button of *AI models*: what it loads, with its size (in the label, not only in a
+/// tooltip – the review of 2027-01-01).
+pub fn download_button_label(missing: &[Pack]) -> String {
+    let t = i18n::t();
+    let size = i18n::size(missing.iter().map(|pack| pack.bytes()).sum());
+    let label = if missing.contains(&Pack::Clip) {
+        t.btn_setup_aesthetics
+    } else {
+        t.add_v25.trim_end_matches('…')
+    };
+    format!("{label} ({size})")
+}
+
+/// The settings' *AI models*: first what they are for and the download, then under *Details*
+/// which is there and where it runs, what the prediction learned from, reset and delete –
+/// greyed out while there is nothing to reset or delete.
 pub fn models(ui: &mut Ui, status: &Status, out: &mut ModelsOutput) {
     let t = i18n::t();
+    ui.add(
+        Label::new(
+            RichText::new(i18n::keep_together(t.models_intro))
+                .font(FontId::proportional(text::BODY))
+                .color(tokens::TEXT),
+        )
+        .wrap(),
+    );
+    ui.add_space(14.0);
+    let missing = status.missing();
+    if !missing.is_empty() {
+        let (_, tooltip) = download_label(&missing);
+        if ui
+            .add(theme::primary_button(&download_button_label(&missing)))
+            .on_hover_text(tooltip)
+            .clicked()
+        {
+            out.download = true;
+        }
+        ui.add_space(18.0);
+    }
+
+    ui.label(
+        RichText::new(t.models_details)
+            .font(theme::strong(text::BODY))
+            .color(tokens::MUTED),
+    );
+    ui.add_space(6.0);
     let taste = match status.taste.model {
         Some((n, error)) if error.is_finite() => (t.taste_trained)(n, error),
         Some((n, _)) => (t.taste_photos)(n),
@@ -98,25 +143,20 @@ pub fn models(ui: &mut Ui, status: &Status, out: &mut ModelsOutput) {
     ui.add(Label::new(muted(t.explain_models)).wrap());
     ui.add_space(18.0);
 
-    let missing = status.missing();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        if !missing.is_empty() {
-            let (label, tooltip) = download_label(&missing);
-            if ui
-                .add(theme::primary_button(label))
-                .on_hover_text(tooltip)
-                .clicked()
-            {
-                out.download = true;
-            }
-        }
-        if ui.add(theme::secondary_button(t.btn_reset_taste)).clicked() {
+        // Nothing learned yet: nothing to forget.
+        let learned = status.taste.examples > 0 || status.taste.model.is_some();
+        if ui
+            .add_enabled(learned, theme::secondary_button(t.btn_reset_taste))
+            .clicked()
+        {
             out.reset_taste = true;
         }
+        // Nothing to delete while files are being downloaded or removed, or none is there.
+        let deletable = !status.busy() && status.installed_bytes() > 0;
         if ui
-            // Nothing to delete while files are being downloaded or removed.
-            .add_enabled(!status.busy(), theme::secondary_button(t.btn_delete_models))
+            .add_enabled(deletable, theme::secondary_button(t.btn_delete_models))
             .clicked()
         {
             out.delete_models = true;
@@ -128,8 +168,6 @@ pub fn models(ui: &mut Ui, status: &Status, out: &mut ModelsOutput) {
 pub fn data(ui: &mut Ui, exiftool: &ExifToolRow, index: &IndexRow, out: &mut ModelsOutput) {
     let t = i18n::t();
     out.download_exiftool = exiftool_row(ui, exiftool);
-    ui.add_space(4.0);
-    ui.add(Label::new(muted(t.exiftool_explain)).wrap());
     ui.add_space(20.0);
     out.check_index = index_row(ui, index);
     ui.add_space(4.0);
@@ -150,27 +188,64 @@ pub fn data(ui: &mut Ui, exiftool: &ExifToolRow, index: &IndexRow, out: &mut Mod
 /// the install command (Linux) right there. `true`: the button was clicked.
 fn exiftool_row(ui: &mut Ui, exiftool: &ExifToolRow) -> bool {
     let t = i18n::t();
-    let (value, download, install) = match exiftool {
+    let (value, download) = match exiftool {
+        ExifToolRow::Ready {
+            version,
+            bundled: true,
+            ..
+        } => ((t.exiftool_bundled)(version), false),
         ExifToolRow::Ready {
             version,
             downloaded,
-        } => ((t.exiftool_found)(version, *downloaded), false, None),
-        ExifToolRow::Missing { download, install } => {
-            (t.exiftool_absent.to_owned(), *download, install.as_deref())
-        }
-        ExifToolRow::TooOld { version, download } => {
-            ((t.exiftool_old_state)(version), *download, None)
-        }
+            ..
+        } => ((t.exiftool_found)(version, *downloaded), false),
+        ExifToolRow::Missing { download, .. } => (t.exiftool_absent.to_owned(), *download),
+        ExifToolRow::TooOld { version, download } => ((t.exiftool_old_state)(version), *download),
         ExifToolRow::Outdated { version } => (
             (t.exiftool_outdated)(version, crate::tools::EXIFTOOL_VERSION),
             true,
-            None,
         ),
-        ExifToolRow::Downloading { percent } => ((t.exiftool_downloading)(*percent), false, None),
+        ExifToolRow::Downloading { percent } => ((t.exiftool_downloading)(*percent), false),
     };
     row(ui, "ExifTool", &value);
-    if let Some(install) = install {
-        ui.add(Label::new(muted(install)).wrap());
+    // What it is for first, then how to get it.
+    ui.add_space(2.0);
+    ui.add(Label::new(muted(t.exiftool_explain)).wrap());
+    if let ExifToolRow::Missing {
+        download: false,
+        command,
+    } = exiftool
+    {
+        ui.add_space(4.0);
+        match command {
+            Some(command) => {
+                ui.add(Label::new(muted(t.exiftool_install_with)).wrap());
+                ui.horizontal(|ui| {
+                    let button = 24.0;
+                    let width = (ui.available_width() - button - 8.0).max(40.0);
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 0.0),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(width);
+                            let text = RichText::new(command).font(FontId::monospace(text::SMALL));
+                            ui.add(Label::new(text.color(tokens::TEXT)).wrap());
+                        },
+                    );
+                    crate::ui::icons::copy_button(
+                        ui,
+                        vec2(button, button),
+                        eframe::egui::Id::unique("exiftool-command-copied"),
+                        command,
+                        t.btn_copy_command,
+                        t.command_copied,
+                    );
+                });
+            }
+            None => {
+                ui.add(Label::new(muted(&(t.exiftool_install)(None))).wrap());
+            }
+        }
     }
     if !download {
         return false;
@@ -276,6 +351,7 @@ pub(super) mod tests {
         let ready = ExifToolRow::Ready {
             version: "13.59".into(),
             downloaded: true,
+            bundled: false,
         };
         run_with(status, &ready, events)
     }
@@ -325,23 +401,27 @@ pub(super) mod tests {
             &status(ModelState::Missing, ModelState::Missing),
             Vec::new(),
         );
-        assert!(missing.iter().any(|text| text == t.enable_aesthetics));
+        let starts =
+            |texts: &[String], label: &str| texts.iter().any(|text| text.starts_with(label));
+        assert!(starts(&missing, t.btn_setup_aesthetics), "{missing:?}");
+        assert!(
+            missing.iter().any(|text| text.contains("2.9 GB")),
+            "{missing:?}"
+        );
+        // Nothing there: nothing to delete.
+        assert!(missing.iter().any(|text| text == t.btn_delete_models));
         // CLIP is there, V2.5 is not: the same button, for V2.5.
         let (_, v25) = run(
             &status(ModelState::Available, ModelState::Missing),
             Vec::new(),
         );
-        assert!(!v25.iter().any(|text| text == t.enable_aesthetics));
-        assert!(v25.iter().any(|text| text == t.add_v25));
+        assert!(!starts(&v25, t.btn_setup_aesthetics));
+        assert!(starts(&v25, t.add_v25.trim_end_matches('…')), "{v25:?}");
         let (_, ready) = run(
             &status(ModelState::Available, ModelState::Available),
             Vec::new(),
         );
-        assert!(
-            !ready
-                .iter()
-                .any(|text| text == t.enable_aesthetics || text == t.add_v25)
-        );
+        assert!(!starts(&ready, t.btn_setup_aesthetics) && !starts(&ready, "Load V2.5"));
         assert!(ready.iter().any(|text| text == t.btn_delete_models));
         // While one downloads, the other waits: no button.
         let downloading = ModelState::Downloading {
@@ -349,11 +429,7 @@ pub(super) mod tests {
             total: 10,
         };
         let (_, busy) = run(&status(downloading, ModelState::Missing), Vec::new());
-        assert!(
-            !busy
-                .iter()
-                .any(|text| text == t.enable_aesthetics || text == t.add_v25)
-        );
+        assert!(!starts(&busy, t.btn_setup_aesthetics) && !starts(&busy, "Load V2.5"));
     }
 
     /// The prediction's count is more than the photos with stars: the card says what it is.
@@ -409,24 +485,20 @@ pub(super) mod tests {
         assert!(!ready.contains(&button));
         let missing = ExifToolRow::Missing {
             download: true,
-            install: None,
+            command: None,
         };
         let (_, windows) = run_with(&models, &missing, Vec::new());
         assert!(windows.contains(&button), "{windows:?}");
         assert!(windows.iter().any(|text| text == t.exiftool_absent));
-        let command = (t.exiftool_install)(Some("sudo apt install libimage-exiftool-perl"));
+        let command = "sudo apt install libimage-exiftool-perl".to_owned();
         let linux = ExifToolRow::Missing {
             download: false,
-            install: Some(command.clone()),
+            command: Some(command.clone()),
         };
         let (_, linux) = run_with(&models, &linux, Vec::new());
         assert!(!linux.contains(&button));
-        assert!(
-            linux
-                .iter()
-                .any(|text| *text == crate::i18n::keep_together(&command)),
-            "{linux:?}"
-        );
+        // The command alone, to be copied.
+        assert!(linux.contains(&command), "{linux:?}");
         let old = ExifToolRow::TooOld {
             version: "12.10".into(),
             download: true,
@@ -457,6 +529,7 @@ pub(super) mod tests {
         let ready = ExifToolRow::Ready {
             version: "13.59".into(),
             downloaded: true,
+            bundled: false,
         };
         let (_, texts) = run_index(&status, &ready, &index(), Vec::new());
         assert!(texts.iter().any(|s| s == t.index_label), "{texts:?}");

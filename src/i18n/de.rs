@@ -747,6 +747,8 @@ pub static TEXTS: Texts = Texts {
         "farbenfroh – blass",
     ],
     explain_models: "Wo die KIs laufen: DirectML = Grafikkarte, CPU = Prozessor. ± zeigt, wie weit die Vorhersage typischerweise danebenliegt.",
+    models_intro: "Eine KI bewertet jedes Foto nach Schönheit. Danach kannst du nach diesem Wert sortieren und filtern. Aus deinen Sternen lernt Cerno außerdem, was dir gefällt. Alles läuft auf deinem Rechner, kein Foto verlässt ihn.",
+    models_details: "Details",
     note_no_embedding: "noch keine CLIP-Daten",
     note_learning: |n, of| format!("lernt – {n} von {of} Fotos"),
     note_analysing: "wird analysiert…",
@@ -782,7 +784,15 @@ pub static TEXTS: Texts = Texts {
             format!("{version} · {from}")
         }
     },
-    exiftool_absent: "fehlt – ohne ExifTool keine Sterne und Farben",
+    exiftool_absent: "fehlt",
+    exiftool_bundled: |version| {
+        if version.is_empty() {
+            "mitgeliefert".to_owned()
+        } else {
+            format!("{version} · mitgeliefert")
+        }
+    },
+    exiftool_install_with: "Installieren mit diesem Befehl im Terminal:",
     exiftool_old_state: |version| format!("{version} – zu alt (12.24 oder neuer nötig)"),
     exiftool_downloading: |percent| format!("wird geladen … {percent:.0} %"),
     btn_exiftool: |size| format!("ExifTool laden ({size})"),
@@ -1059,13 +1069,19 @@ pub static TEXTS: Texts = Texts {
     ],
     welcome_recent: "Zuletzt geöffnet",
     welcome_recent_missing: "Nicht gefunden – Ordner oder Laufwerk fehlt",
-    setup_line: |exiftool, aesthetics| {
-        format!(
-            "Einrichtung: ExifTool {} · Ästhetik {} – Einstellungen (Strg+,)",
-            if exiftool { "bereit" } else { "fehlt" },
-            if aesthetics { "bereit" } else { "fehlt" },
-        )
+    setup_title: "Erste Schritte",
+    setup_marks: "Sterne und Farben in den Fotos speichern",
+    setup_marks_why: "Dafür braucht Cerno ExifTool, ein freies Werkzeug.",
+    setup_aesthetics: "Fotos nach Schönheit sortieren",
+    setup_aesthetics_why: |size| {
+        format!("Optional. Eine KI auf deinem Rechner bewertet jedes Foto. Einmal {size} laden.")
     },
+    setup_ready: "Bereit",
+    setup_loading: |percent| format!("Wird geladen: {percent:.0} %"),
+    setup_too_old: "Das installierte ExifTool ist zu alt, 12.24 oder neuer nötig",
+    btn_setup_aesthetics: "KI-Bewertung laden",
+    btn_copy_command: "Befehl kopieren",
+    command_copied: "Befehl kopiert. Im Terminal einfügen und ausführen.",
     help_keys: [
         (
             "Blättern",

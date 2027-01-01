@@ -15,6 +15,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ### Changed
 
+- **The start screen shows the first steps** – instead of a small grey line, two rows say what is missing and what it is for: saving stars and colours in the photos (ExifTool) and, optionally, rating photos by how good they look (the AI models). Each has its button; on Linux a button copies the install command.
+
+- **The update question waits for the first photo** – it no longer covers the start screen at the very first start, but comes a few seconds after a folder's first photo showed.
+
+- **Clearer settings** – a dot marks the section where something is missing. *AI models* starts with what they are for and a download button that names the size; the technical rows follow under *Details*, and *Reset prediction* and *Delete models* are greyed out while there is nothing to reset or delete. *Data* shows ExifTool in one short line, says *included* for the ExifTool of the Windows package, and on Linux offers the install command with a copy button.
+
 - **The Windows installer and portable zip bring ExifTool along** – stars, labels, comments and keywords work right after installing, without a download. It is the official, unchanged package (13.72) beside `cerno.exe`; `licenses/exiftool.txt` names its licences. An ExifTool downloaded before stays in the data folder, unused. On Linux ExifTool still comes from the distribution.
 
 ## [1.24.0] – 2026-12-30

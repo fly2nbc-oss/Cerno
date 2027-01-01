@@ -743,6 +743,8 @@ pub static TEXTS: Texts = Texts {
         "colourful – dull",
     ],
     explain_models: "Where each AI runs: DirectML = graphics card, CPU = processor. ± is how far off the prediction typically is.",
+    models_intro: "An AI rates how good every photo looks. You can then sort and filter by that value. Cerno also learns from your stars what you like. Everything runs on your computer, no photo leaves it.",
+    models_details: "Details",
     note_no_embedding: "no CLIP embedding yet",
     note_learning: |n, of| format!("learning – {n} of {of} photos"),
     note_analysing: "analysing…",
@@ -778,7 +780,15 @@ pub static TEXTS: Texts = Texts {
             format!("{version} · {from}")
         }
     },
-    exiftool_absent: "missing – no stars or colours without ExifTool",
+    exiftool_absent: "missing",
+    exiftool_bundled: |version| {
+        if version.is_empty() {
+            "included".to_owned()
+        } else {
+            format!("{version} · included")
+        }
+    },
+    exiftool_install_with: "Install it with this command in a terminal:",
     exiftool_old_state: |version| format!("{version} – too old (12.24 or newer needed)"),
     exiftool_downloading: |percent| format!("downloading … {percent:.0} %"),
     btn_exiftool: |size| format!("Download ExifTool ({size})"),
@@ -1039,13 +1049,19 @@ pub static TEXTS: Texts = Texts {
     ],
     welcome_recent: "Recently opened",
     welcome_recent_missing: "Not found – the folder or its drive is missing",
-    setup_line: |exiftool, aesthetics| {
-        format!(
-            "Setup: ExifTool {} · aesthetics {} – Settings (Ctrl+,)",
-            if exiftool { "ready" } else { "missing" },
-            if aesthetics { "ready" } else { "missing" },
-        )
+    setup_title: "First steps",
+    setup_marks: "Save stars and colours in the photos",
+    setup_marks_why: "Cerno needs ExifTool for this, a free tool.",
+    setup_aesthetics: "Sort photos by how good they look",
+    setup_aesthetics_why: |size| {
+        format!("Optional. An AI on your computer rates every photo. A one-time {size} download.")
     },
+    setup_ready: "Ready",
+    setup_loading: |percent| format!("Downloading: {percent:.0} %"),
+    setup_too_old: "The installed ExifTool is too old, 12.24 or newer is needed",
+    btn_setup_aesthetics: "Download AI rating",
+    btn_copy_command: "Copy command",
+    command_copied: "Command copied. Paste it into a terminal and run it.",
     help_keys: [
         (
             "Browse",

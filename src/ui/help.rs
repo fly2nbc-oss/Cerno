@@ -24,6 +24,8 @@ const MAX_WIDTH: f32 = 1340.0;
 const WELCOME_WIDTH: f32 = 620.0;
 /// One folder of the start screen's list: its name over its path.
 const RECENT_ROW: f32 = 40.0;
+/// The folders opened last that the start screen lists while *First steps* show too.
+const RECENT_WITH_STEPS: usize = 5;
 /// Lucide `folder-open` and `triangle-alert`.
 const FOLDER_OPEN: char = '\u{E247}';
 const ALERT: char = '\u{E193}';
@@ -72,6 +74,11 @@ pub struct HelpOutput {
     pub page: Option<Page>,
     /// The start screen: a folder of the list, by its place.
     pub open_recent: Option<usize>,
+    /// The start screen's *First steps*: ExifTool's button, the aesthetics' button, the
+    /// install command copied (Linux).
+    pub setup_exiftool: bool,
+    pub setup_aesthetics: bool,
+    pub command_copied: bool,
 }
 
 /// Modal page over the whole window; a click beside the card closes it. `pad_scale`: how much larger the gamepad's page is drawn while the
@@ -84,7 +91,7 @@ pub fn overlay(ctx: &Context, window: Rect, page: Page, t: &Texts, pad_scale: f3
             let backdrop = ui.allocate_rect(window, Sense::click());
             ui.painter().rect_filled(window, 0.0, tokens::SCRIM);
             let extra = Extra {
-                setup: Setup::READY,
+                setup: &Setup::READY,
                 recent: &[],
                 pad_scale,
             };
@@ -95,37 +102,53 @@ pub fn overlay(ctx: &Context, window: Rect, page: Page, t: &Texts, pad_scale: f3
         .inner
 }
 
-/// What is set up for writing marks and for the aesthetics, for the start screen's line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One of the start screen's *First steps*: done, a note, or a button.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Ready,
+    /// What stands where the button would: a download's percent, why it can't be offered.
+    Note(String),
+    /// A button with its label.
+    Offer(String),
+    /// Linux: the command that installs it, with a button that copies it.
+    Command(String),
+}
+
+/// What is set up for writing marks and for the aesthetics, for the start screen's *First
+/// steps*.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Setup {
-    pub exiftool: bool,
-    pub aesthetics: bool,
+    pub exiftool: Step,
+    pub aesthetics: Step,
+    /// What the aesthetics models take, for their row's sentence.
+    pub aesthetics_bytes: u64,
 }
 
 impl Setup {
     pub const READY: Self = Self {
-        exiftool: true,
-        aesthetics: true,
+        exiftool: Step::Ready,
+        aesthetics: Step::Ready,
+        aesthetics_bytes: 0,
     };
 }
 
 /// What a page says besides the fixed texts.
 #[derive(Clone, Copy)]
 struct Extra<'a> {
-    setup: Setup,
+    setup: &'a Setup,
     /// The start screen's folders opened last, each with whether it is there.
     recent: &'a [(PathBuf, bool)],
     pad_scale: f32,
 }
 
 /// The start screen: the "Open folder" button, the folders opened last (`recent`, each with
-/// whether it is there) and the first keys, centred in `rect`; a line names what is still
-/// missing and where to get it.
+/// whether it is there) and the first keys, centred in `rect`; *First steps* offer what is
+/// still missing.
 pub fn welcome(
     ui: &mut Ui,
     rect: Rect,
     t: &Texts,
-    setup: Setup,
+    setup: &Setup,
     recent: &[(PathBuf, bool)],
 ) -> HelpOutput {
     let extra = Extra {
@@ -134,6 +157,114 @@ pub fn welcome(
         pad_scale: 1.0,
     };
     card_with_content(ui, rect, true, Page::Keys, t, extra)
+}
+
+/// The start screen's *First steps* (the owner's decision of 2027-01-01): a row for the marks
+/// and one for the aesthetics, each with its use, what it needs and its state or button – in
+/// place of a grey line that named the missing parts. Returns where the next line starts.
+#[allow(clippy::too_many_arguments)]
+fn first_steps(
+    ui: &mut Ui,
+    painter: &Painter,
+    left: f32,
+    mut y: f32,
+    width: f32,
+    t: &Texts,
+    setup: &Setup,
+    out: &mut HelpOutput,
+) -> f32 {
+    let right = left + width;
+    y += 6.0;
+    let galley = painter.layout_job(theme::overline_job(t.setup_title, tokens::MUTED));
+    painter.galley(pos2(left, y), galley, tokens::MUTED);
+    y += 24.0;
+    let aesthetics_why = (t.setup_aesthetics_why)(&i18n::size(setup.aesthetics_bytes));
+    let rows = [
+        (t.setup_marks, t.setup_marks_why, &setup.exiftool, true),
+        (
+            t.setup_aesthetics,
+            aesthetics_why.as_str(),
+            &setup.aesthetics,
+            false,
+        ),
+    ];
+    for (title, why, step, first) in rows {
+        // The button first: the texts wrap beside it.
+        let label = match step {
+            Step::Offer(label) => Some(label.as_str()),
+            Step::Command(_) => Some(t.btn_copy_command),
+            Step::Ready | Step::Note(_) => None,
+        };
+        let button = label.map(|label| {
+            let galley = painter.layout_no_wrap(
+                label.to_owned(),
+                FontId::proportional(text::BODY),
+                tokens::TEXT,
+            );
+            let width = galley.size().x + 28.0;
+            Rect::from_min_size(pos2(right - width, y), vec2(width, theme::CONTROL))
+        });
+        let text_right = button.map_or(right, |b| b.left() - 16.0);
+        let text_width = (text_right - left - 26.0).max(120.0);
+        let (icon, colour) = if *step == Step::Ready {
+            (theme::icon::CHECK, tokens::ACCENT)
+        } else if first {
+            (ALERT, tokens::STATUS_WARN)
+        } else {
+            (theme::icon::IMAGE, tokens::MUTED)
+        };
+        icons::glyph(
+            painter,
+            pos2(left + 8.0, y + 10.0),
+            icon,
+            icons::INLINE,
+            colour,
+        );
+        let heading = painter.layout(
+            i18n::keep_together(title),
+            FontId::proportional(text::BODY),
+            tokens::TEXT,
+            text_width,
+        );
+        let mut below = y + heading.size().y + 2.0;
+        painter.galley(pos2(left + 26.0, y), heading, tokens::TEXT);
+        let note = match step {
+            Step::Ready => t.setup_ready.to_owned(),
+            Step::Note(note) => note.clone(),
+            // What it is for, then the command the button copies.
+            Step::Command(command) => format!("{why}\n{command}"),
+            Step::Offer(_) => why.to_owned(),
+        };
+        let note = painter.layout(
+            i18n::keep_together(&note),
+            FontId::proportional(text::SMALL),
+            tokens::MUTED,
+            text_width,
+        );
+        let note_height = note.size().y;
+        painter.galley(pos2(left + 26.0, below), note, tokens::MUTED);
+        below += note_height;
+        if let (Some(rect), Some(label)) = (button, label) {
+            let widget = if first {
+                theme::primary_button(label)
+            } else {
+                theme::secondary_button(label)
+            };
+            if ui.put(rect, widget).clicked() {
+                match step {
+                    Step::Command(command) => {
+                        ui.ctx().copy_text(command.clone());
+                        out.command_copied = true;
+                    }
+                    _ if first => out.setup_exiftool = true,
+                    _ => out.setup_aesthetics = true,
+                }
+            }
+            below = below.max(rect.bottom());
+        }
+        y = below + 14.0;
+    }
+    y
 }
 
 /// The card, centred in `space`: as high as its content was last frame, at most the space.
@@ -339,7 +470,13 @@ fn content(
             let galley = painter.layout_job(theme::overline_job(t.welcome_recent, tokens::MUTED));
             painter.galley(pos2(left, y), galley, tokens::MUTED);
             y += 22.0;
-            for (at, (path, there)) in extra.recent.iter().enumerate() {
+            // With *First steps* below, fewer folders, so the card still fits 1280 × 720.
+            let most = if *setup == Setup::READY {
+                usize::MAX
+            } else {
+                RECENT_WITH_STEPS
+            };
+            for (at, (path, there)) in extra.recent.iter().take(most).enumerate() {
                 let row = Rect::from_min_size(pos2(left - 8.0, y), vec2(width + 16.0, RECENT_ROW));
                 if recent_row(ui, &painter, row, at, path, *there, t) {
                     out.open_recent = Some(at);
@@ -352,23 +489,8 @@ fn content(
         }
         // Only the keys to begin with, in one line; `H` shows the rest.
         y = key_strip(&painter, left, y, width, &t.welcome_keys) + 14.0;
-        if setup != Setup::READY {
-            let line = painter.layout(
-                i18n::keep_together(&(t.setup_line)(setup.exiftool, setup.aesthetics)),
-                FontId::proportional(text::SMALL),
-                tokens::MUTED,
-                width - 22.0,
-            );
-            let height = line.size().y;
-            icons::glyph(
-                &painter,
-                pos2(left + 7.0, y + 8.0),
-                ALERT,
-                icons::INLINE,
-                tokens::STATUS_WARN,
-            );
-            painter.galley(pos2(left + 22.0, y + 1.0), line, tokens::MUTED);
-            y += height + 8.0;
+        if *setup != Setup::READY {
+            y = first_steps(ui, &painter, left, y, width, t, setup, &mut out);
         }
         take_room(ui, top, width, y);
         return (out, y - top.y);
@@ -788,11 +910,13 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
+                        // Both rows with a button and the longest sentence.
                         let setup = Setup {
-                            exiftool: false,
-                            aesthetics: false,
+                            exiftool: Step::Offer((lang.texts().btn_exiftool)("11.3 MB")),
+                            aesthetics: Step::Offer(lang.texts().btn_setup_aesthetics.to_owned()),
+                            aesthetics_bytes: 2_929_900_893,
                         };
-                        welcome(ui, window, lang.texts(), setup, &recent);
+                        welcome(ui, window, lang.texts(), &setup, &recent);
                     },
                 );
                 output.textures_delta.clear();
@@ -813,7 +937,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        welcome(ui, window, lang.texts(), Setup::READY, &recent);
+                        welcome(ui, window, lang.texts(), &Setup::READY, &recent);
                     },
                 );
                 output.textures_delta.clear();

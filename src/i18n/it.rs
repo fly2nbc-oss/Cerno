@@ -750,6 +750,8 @@ pub static TEXTS: Texts = Texts {
         "colorata – spenta",
     ],
     explain_models: "Dove viene eseguita ogni IA: DirectML = scheda grafica, CPU = processore. ± indica di quanto la previsione di solito sbaglia.",
+    models_intro: "Un’IA valuta la bellezza di ogni foto. Poi puoi ordinare e filtrare secondo quel valore. Cerno impara anche dalle tue stelle cosa ti piace. Tutto gira sul tuo computer, nessuna foto lo lascia.",
+    models_details: "Dettagli",
     note_no_embedding: "ancora nessun dato CLIP",
     note_learning: |n, of| format!("in apprendimento – {n} di {of} foto"),
     note_analysing: "analisi in corso…",
@@ -785,7 +787,15 @@ pub static TEXTS: Texts = Texts {
             format!("{version} · {from}")
         }
     },
-    exiftool_absent: "mancante: senza ExifTool niente stelle né colori",
+    exiftool_absent: "mancante",
+    exiftool_bundled: |version| {
+        if version.is_empty() {
+            "incluso".to_owned()
+        } else {
+            format!("{version} · incluso")
+        }
+    },
+    exiftool_install_with: "Installalo con questo comando in un terminale:",
     exiftool_old_state: |version| format!("{version}: troppo vecchio (serve 12.24 o successivo)"),
     exiftool_downloading: |percent| format!("download in corso … {percent:.0} %"),
     btn_exiftool: |size| format!("Scarica ExifTool ({size})"),
@@ -1058,13 +1068,19 @@ pub static TEXTS: Texts = Texts {
     ],
     welcome_recent: "Aperte di recente",
     welcome_recent_missing: "Non trovata: manca la cartella o la sua unità",
-    setup_line: |exiftool, aesthetics| {
-        format!(
-            "Configurazione: ExifTool {} · estetica {} – Impostazioni (Ctrl+,)",
-            if exiftool { "pronto" } else { "manca" },
-            if aesthetics { "pronta" } else { "manca" },
-        )
+    setup_title: "Primi passi",
+    setup_marks: "Salvare stelle e colori nelle foto",
+    setup_marks_why: "Per questo Cerno ha bisogno di ExifTool, uno strumento libero.",
+    setup_aesthetics: "Ordinare le foto per bellezza",
+    setup_aesthetics_why: |size| {
+        format!("Facoltativo. Un’IA sul tuo computer valuta ogni foto. Un solo download di {size}.")
     },
+    setup_ready: "Pronto",
+    setup_loading: |percent| format!("Download: {percent:.0} %"),
+    setup_too_old: "L’ExifTool installato è troppo vecchio, serve la 12.24 o successiva",
+    btn_setup_aesthetics: "Scarica la valutazione IA",
+    btn_copy_command: "Copia il comando",
+    command_copied: "Comando copiato. Incollalo in un terminale ed eseguilo.",
     help_keys: [
         (
             "Sfogliare",

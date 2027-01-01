@@ -10,6 +10,7 @@ use eframe::egui;
 use crate::exiftool::{self as tool, Origin, ToolError};
 use crate::i18n;
 use crate::tools::{EXIFTOOL, EXIFTOOL_VERSION};
+use crate::ui::help;
 use crate::ui::models::ExifToolRow;
 
 use super::CernoApp;
@@ -297,6 +298,41 @@ impl CernoApp {
         self.notice = Some(Notice::hint(hint));
     }
 
+    /// The start screen's *First steps*: what the marks and the aesthetics need, with their
+    /// buttons (`help::first_steps`).
+    pub(super) fn setup_steps(&self) -> help::Setup {
+        use help::Step;
+        let t = i18n::t();
+        let size = i18n::size(EXIFTOOL.bytes);
+        let exiftool = match self.exiftool_row() {
+            ExifToolRow::Ready { .. } | ExifToolRow::Outdated { .. } => Step::Ready,
+            ExifToolRow::Downloading { percent } => Step::Note((t.setup_loading)(percent)),
+            ExifToolRow::Missing { download: true, .. } => Step::Offer((t.btn_exiftool)(&size)),
+            ExifToolRow::Missing { .. } => match self.exiftool.install_command {
+                Some(command) => Step::Command(command.to_owned()),
+                None => Step::Note((t.exiftool_install)(None)),
+            },
+            ExifToolRow::TooOld { download: true, .. } => Step::Offer((t.btn_exiftool)(&size)),
+            ExifToolRow::TooOld { .. } => Step::Note(t.setup_too_old.to_owned()),
+        };
+        let status = self.analyzer.status();
+        let missing = status.missing();
+        let aesthetics = if let Some((received, total)) = status.downloading() {
+            Step::Note((t.setup_loading)(
+                received as f32 * 100.0 / total.max(1) as f32,
+            ))
+        } else if missing.is_empty() {
+            Step::Ready
+        } else {
+            Step::Offer(t.btn_setup_aesthetics.to_owned())
+        };
+        help::Setup {
+            exiftool,
+            aesthetics,
+            aesthetics_bytes: missing.iter().map(|pack| pack.bytes()).sum(),
+        }
+    }
+
     /// The ExifTool row in the settings' *Data*.
     pub(super) fn exiftool_row(&self) -> ExifToolRow {
         if let Some(download) = &self.exiftool.download {
@@ -312,8 +348,7 @@ impl CernoApp {
         match (self.exiftool.found, status.tool_problem) {
             (None, _) => ExifToolRow::Missing {
                 download: CAN_DOWNLOAD,
-                install: (!CAN_DOWNLOAD)
-                    .then(|| (i18n::t().exiftool_install)(self.exiftool.install_command)),
+                command: self.exiftool.install_command.map(str::to_owned),
             },
             (Some(_), Some(ToolError::TooOld(version))) => ExifToolRow::TooOld {
                 version,
@@ -322,6 +357,7 @@ impl CernoApp {
             (Some(origin), _) => ExifToolRow::Ready {
                 version: status.exiftool.unwrap_or_default(),
                 downloaded: origin == Origin::Downloaded,
+                bundled: origin == Origin::BesideCerno,
             },
         }
     }
