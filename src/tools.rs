@@ -13,23 +13,24 @@ use crate::download::{self, RemoteFile};
 
 /// The version `EXIFTOOL` holds. A downloaded ExifTool older than this is offered an update
 /// (`app/exiftool.rs`); one installed elsewhere is the user's.
-pub const EXIFTOOL_VERSION: &str = "13.59";
+pub const EXIFTOOL_VERSION: &str = "13.72";
 
-/// The official Windows package (its own Perl inside), from SourceForge, where every version
-/// keeps its address – exiftool.org only has the newest. A new ExifTool comes with a new Cerno
-/// version that changes these values and `EXIFTOOL_VERSION`.
+/// The official Windows package (its own Perl inside), from SourceForge – exiftool.org only has
+/// the newest. SourceForge keeps only the last few versions too (13.59, pinned on 2026-12-21, was
+/// gone ten days later: the download answered 404), so check the pin before each release. A new
+/// ExifTool comes with a new Cerno version that changes these values and `EXIFTOOL_VERSION`.
 pub const EXIFTOOL: RemoteFile = RemoteFile {
-    name: "exiftool-13.59_64.zip",
-    url: "https://sourceforge.net/projects/exiftool/files/exiftool-13.59_64.zip/download",
-    mirror: Some("https://downloads.sourceforge.net/project/exiftool/exiftool-13.59_64.zip"),
-    bytes: 11_183_675,
-    sha256: "44b512b25af500724ba579d0a53c8fc5851628b692dd5e5d94ae4a15c2cba9ec",
+    name: "exiftool-13.72_64.zip",
+    url: "https://sourceforge.net/projects/exiftool/files/exiftool-13.72_64.zip/download",
+    mirror: Some("https://downloads.sourceforge.net/project/exiftool/exiftool-13.72_64.zip"),
+    bytes: 11_317_671,
+    sha256: "fdc7da1f6e26cac7bffbc3caf25dd75edb6d08c00054ea497036de585f2a9b77",
 };
 
 /// The program in the package: with `(-k)` in its name it waits for a key before it ends.
 const PACKED_EXE: &str = "exiftool(-k).exe";
 
-/// What an archive may hold at most: 13.59 has 629 entries, 34.5 MB, the largest 3.4 MB.
+/// What an archive may hold at most: 13.72 has 633 entries, 35.0 MB, the largest 3.4 MB.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     entries: usize,
