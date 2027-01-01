@@ -85,13 +85,28 @@ impl Encoder {
     fn load(path: &Path, dim: usize) -> Result<Self> {
         // Without DirectML.dll beside the exe, its first call would end Cerno: looked for first.
         #[cfg(windows)]
+        // Only on a card with memory enough (`gpu::analysis_card`), and DirectML takes that one:
+        // by default it took the first card, on a laptop the chip in the processor.
         match crate::dlls::load(crate::dlls::DIRECTML)
+            .and_then(|()| crate::gpu::analysis_card(crate::gpu::cards()?))
             .map_err(|err| anyhow!(err))
-            .and_then(|()| {
+            .and_then(|card| {
+                log::info!(
+                    "aesthetics models on {} ({} MB)",
+                    card.name,
+                    card.memory >> 20
+                );
                 Self::build(
                     path,
                     dim,
-                    Some(ort::ep::DirectML::default().build().error_on_failure()),
+                    Some(
+                        ort::ep::DirectML::default()
+                            .with_performance_preference(
+                                ort::ep::directml::PerformancePreference::HighPerformance,
+                            )
+                            .build()
+                            .error_on_failure(),
+                    ),
                     "DirectML",
                 )
             }) {

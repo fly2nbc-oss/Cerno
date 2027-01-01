@@ -72,3 +72,117 @@ fn aware_of_dpi() {
         }
     }
 }
+
+/// A graphics card as DXGI names it.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    pub name: String,
+    /// Memory of its own (`DedicatedVideoMemory`): a chip in the processor has little or none.
+    pub memory: u64,
+    /// Microsoft's software renderer (WARP), no card at all.
+    pub software: bool,
+}
+
+/// What the aesthetics models need of a card of their own: CLIP ViT-L/14 and SigLIP so400m take
+/// ~3 GB together, and the window draws on the same card. A laptop with an Intel chip and a
+/// GTX 1050 lost its graphics driver again and again while they ran (LiveKernelEvent, then
+/// egui-wgpu's "Failed to create staging buffer" in `crash.log`; fine without the models, 2027-01).
+/// A 6 GB card passes, a 4 GB one doesn't.
+#[cfg(any(windows, test))]
+pub const ANALYSIS_MEMORY_MIN: u64 = 5 << 30;
+
+/// The card the aesthetics models may run on: the first real one in DXGI's high-performance
+/// order – the one DirectML takes with `PerformancePreference::HighPerformance` – when it has
+/// memory enough; else the reason, and they run on the CPU.
+#[cfg(any(windows, test))]
+pub fn analysis_card(cards: impl IntoIterator<Item = Card>) -> Result<Card, String> {
+    let card = cards
+        .into_iter()
+        .find(|card| !card.software)
+        .ok_or_else(|| "no graphics card".to_owned())?;
+    if card.memory < ANALYSIS_MEMORY_MIN {
+        return Err(format!(
+            "{} has {} MB of its own memory, the models need {} MB",
+            card.name,
+            card.memory >> 20,
+            ANALYSIS_MEMORY_MIN >> 20
+        ));
+    }
+    Ok(card)
+}
+
+/// The cards in DXGI's high-performance order (the discrete card before the chip in the
+/// processor on a laptop with both).
+#[cfg(windows)]
+pub fn cards() -> Result<Vec<Card>, String> {
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+        IDXGIAdapter1, IDXGIFactory6,
+    };
+    // SAFETY: plain COM calls on interfaces the calls themselves return; nothing is kept.
+    let factory: IDXGIFactory6 =
+        unsafe { CreateDXGIFactory1() }.map_err(|err| format!("DXGI: {err}"))?;
+    let mut cards = Vec::new();
+    for index in 0.. {
+        // SAFETY: as above; the end of the list is an error (DXGI_ERROR_NOT_FOUND).
+        let Ok(adapter) = (unsafe {
+            factory.EnumAdapterByGpuPreference::<IDXGIAdapter1>(
+                index,
+                DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+            )
+        }) else {
+            break;
+        };
+        // SAFETY: as above.
+        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
+            continue;
+        };
+        let end = desc
+            .Description
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(desc.Description.len());
+        cards.push(Card {
+            name: String::from_utf16_lossy(&desc.Description[..end]),
+            memory: desc.DedicatedVideoMemory as u64,
+            software: desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
+        });
+    }
+    Ok(cards)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(name: &str, mb: u64, software: bool) -> Card {
+        Card {
+            name: name.into(),
+            memory: mb << 20,
+            software,
+        }
+    }
+
+    /// The first real card decides: a laptop's GTX 1050 or a chip in the processor runs the
+    /// models on the CPU, a 6 GB card and more on the card.
+    #[test]
+    fn only_a_card_with_memory_enough_runs_the_models() {
+        assert!(
+            analysis_card([card("GTX 1050", 4096, false), card("Intel UHD", 128, false)]).is_err()
+        );
+        assert!(analysis_card([card("Intel UHD", 128, false)]).is_err());
+        assert!(analysis_card([card("WARP", 0, true)]).is_err());
+        assert!(analysis_card([]).is_err());
+        assert_eq!(
+            analysis_card([card("WARP", 0, true), card("RTX 3060", 6144, false)]).map(|c| c.name),
+            Ok("RTX 3060".into())
+        );
+        assert!(analysis_card([card("RX 6700 XT", 12272, false)]).is_ok());
+        let said = analysis_card([card("GTX 1050", 4096, false)]).unwrap_err();
+        assert!(
+            said.contains("GTX 1050") && said.contains("4096 MB"),
+            "{said}"
+        );
+    }
+}
