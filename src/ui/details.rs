@@ -19,7 +19,7 @@ use crate::playback::MediaInfo;
 use crate::raw;
 use crate::theme::{self, text, tokens};
 use crate::ui::{icons, video_controls};
-use crate::view::{CameraPick, is_blurry};
+use crate::view::{self, CameraPick};
 
 pub const WIDTH: f32 = 320.0;
 const PAD: f32 = 16.0;
@@ -126,8 +126,9 @@ pub struct Details<'a> {
     pub path: &'a Path,
     pub scores: Option<Scores>,
     pub personal: Option<f32>,
-    pub frame_percentile: Option<f32>,
-    pub eyes_percentile: Option<f32>,
+    /// The whole frame and the eyes on their fixed scales (`view::Sharpness`), 0..=1.
+    pub frame_sharpness: Option<f32>,
+    pub eyes_sharpness: Option<f32>,
     pub attributes: Option<[f32; 6]>,
     pub histogram: Option<&'a RgbHistogram>,
     pub status: &'a Status,
@@ -316,12 +317,13 @@ fn analysis(ui: &mut Ui, d: &Details<'_>, attributes_open: &mut bool) -> Option<
     metric_row(
         ui,
         t.row_frame,
-        match d.frame_percentile {
+        match d.frame_sharpness {
             Some(p) => Value {
                 text: format!("{:.0} %", p * 100.0),
                 fill: Some(p),
-                warn: d.eyes_percentile.is_none()
-                    && scores.sharpness.is_some_and(|raw| is_blurry(p, raw, false)),
+                warn: scores
+                    .sharpness
+                    .is_some_and(|raw| raw < view::BLURRY_FRAME_MAX),
             },
             None => Value::note(t.note_analysing),
         },
@@ -330,11 +332,11 @@ fn analysis(ui: &mut Ui, d: &Details<'_>, attributes_open: &mut bool) -> Option<
     metric_row(
         ui,
         t.row_eyes,
-        match (d.eyes_percentile, scores.faces) {
+        match (d.eyes_sharpness, scores.faces) {
             (Some(p), _) => Value {
                 text: format!("{:.0} %", p * 100.0),
                 fill: Some(p),
-                warn: scores.eyes.is_some_and(|raw| is_blurry(p, raw, true)),
+                warn: view::Sharpness.focus_missed(&scores),
             },
             (None, Some(0)) => Value::note(t.note_no_face),
             (None, Some(n)) => Value::note((t.note_faces_too_small)(n)),
@@ -1042,8 +1044,8 @@ mod tests {
                 truncated: Some(false),
             }),
             personal: Some(2.8),
-            frame_percentile: Some(0.62),
-            eyes_percentile: None,
+            frame_sharpness: Some(0.62),
+            eyes_sharpness: None,
             attributes: Some([0.5; 6]),
             histogram: None,
             status,
@@ -1194,8 +1196,8 @@ mod tests {
                 path: Path::new(path),
                 scores: None,
                 personal: None,
-                frame_percentile: None,
-                eyes_percentile: None,
+                frame_sharpness: None,
+                eyes_sharpness: None,
                 attributes: None,
                 histogram: None,
                 status: &status,
@@ -1307,8 +1309,8 @@ mod tests {
             path: Path::new("D:/Fotos/IMG_1.jpg"),
             scores: None,
             personal: None,
-            frame_percentile: None,
-            eyes_percentile: None,
+            frame_sharpness: None,
+            eyes_sharpness: None,
             attributes: None,
             histogram: None,
             status: &status,
@@ -1578,8 +1580,8 @@ mod tests {
                 path: Path::new("D:/Fotos/IMG_1.mp4"),
                 scores: None,
                 personal: None,
-                frame_percentile: None,
-                eyes_percentile: None,
+                frame_sharpness: None,
+                eyes_sharpness: None,
                 attributes: None,
                 histogram,
                 status: &status,
@@ -1620,8 +1622,8 @@ mod tests {
                 path: Path::new("D:/Fotos/IMG_1.jpg"),
                 scores: None,
                 personal: None,
-                frame_percentile: None,
-                eyes_percentile: None,
+                frame_sharpness: None,
+                eyes_sharpness: None,
                 attributes: None,
                 histogram: None,
                 status: &status,
@@ -1760,8 +1762,8 @@ mod tests {
             path: Path::new("D:/Fotos/IMG_1.jpg"),
             scores: None,
             personal: None,
-            frame_percentile: None,
-            eyes_percentile: None,
+            frame_sharpness: None,
+            eyes_sharpness: None,
             attributes: None,
             histogram: None,
             status: &status,

@@ -15,6 +15,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ### Changed
 
+- **Sharpness on a fixed scale** – the same photo showed anything from 6 to 100 % for its eyes, depending on the folder: the value was its rank among the other photos, and the old measure read a close-up far lower than the same face small in a group photo. Cerno now measures how much of the detail a slight blur takes away, the eyes on a crop of one size, and shows the value on a fixed scale – a photo reads the same in every folder. The eyes no longer replace the value under a portrait; when they are clearly softer than the rest, it says *Sharpness · eyes soft*. *Probably blurry* follows fixed values too. Every photo is measured again once, in the background.
+
 - **The start screen shows the first steps** – instead of a small grey line, two rows say what is missing and what it is for: saving stars and colours in the photos (ExifTool) and, optionally, rating photos by how good they look (the AI models). Each has its button; on Linux a button copies the install command.
 
 - **The update question waits for the first photo** – it no longer covers the start screen at the very first start, but comes a few seconds after a folder's first photo showed.

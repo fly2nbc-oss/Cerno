@@ -63,9 +63,9 @@ pub struct InfoBar<'a> {
     pub aesthetics: Option<f32>,
     /// Personal taste model, 0..=5: light stars while the photo has no rating of its own.
     pub personal: Option<f32>,
-    /// (percentile within the folder, measured at the eyes).
+    /// (the whole frame on the fixed scale, the focus missed the eyes – `view::Sharpness`).
     pub sharpness: Option<(f32, bool)>,
-    /// The subject is probably out of focus (`view::is_blurry`).
+    /// Probably out of focus (`view::Sharpness::is_blurry`).
     pub blurry: bool,
     /// A JPEG that ends inside its image data: a warning beside the stars.
     pub incomplete: bool,
@@ -807,8 +807,8 @@ fn meters(bar: &InfoBar<'_>) -> Vec<Meter> {
     if let Some(score) = bar.aesthetics {
         meters.push(aesthetics_meter(aesthetic::as_percent(score)));
     }
-    if let Some((p, eyes)) = bar.sharpness {
-        meters.push(sharpness_meter(p, eyes, bar.blurry));
+    if let Some((p, missed)) = bar.sharpness {
+        meters.push(sharpness_meter(p, missed, bar.blurry));
     }
     meters
 }
@@ -827,22 +827,22 @@ fn aesthetics_meter(share: f32) -> Meter {
     }
 }
 
-fn sharpness_meter(percentile: f32, eyes: bool, blurry: bool) -> Meter {
+fn sharpness_meter(value: f32, missed: bool, blurry: bool) -> Meter {
     let t = i18n::t();
-    let name = if eyes {
-        t.meter_eyes
-    } else {
-        t.meter_sharpness
-    };
+    let name = t.meter_sharpness;
     Meter {
         kind: MeterKind::Sharpness,
-        label: if blurry {
+        // The eyes soft says more than "probably blurry" – and is a case of it; both rest
+        // where the blurry note does (comparing).
+        label: if missed && blurry {
+            format!("{name} · {}", t.eyes_soft)
+        } else if blurry {
             format!("{name} · {}", t.probably_blurry)
         } else {
             name.to_owned()
         },
-        value: format!("{:.0} %", percentile * 100.0),
-        fraction: Some(percentile),
+        value: format!("{:.0} %", value * 100.0),
+        fraction: Some(value),
         color: if blurry {
             tokens::STATUS_WARN
         } else {
@@ -867,7 +867,8 @@ fn analysing_meter() -> Meter {
 }
 
 /// How wide `meters` are at their widest in this language – the aesthetics at 100 %, the
-/// sharpness also as eyes and probably blurry – so what fits does not change while browsing.
+/// sharpness also with the eyes soft or probably blurry – so what fits does not change while
+/// browsing.
 fn stable_width(painter: &Painter, meters: &[Meter]) -> f32 {
     let widest = |variants: &[Meter]| {
         variants
@@ -903,8 +904,8 @@ fn fitting_meters(painter: &Painter, meters: &[Meter], room: f32) -> usize {
 fn widest_centre(painter: &Painter) -> f32 {
     [true, false]
         .into_iter()
-        .map(|eyes| {
-            let meters = [aesthetics_meter(1.0), sharpness_meter(1.0, eyes, true)];
+        .map(|missed| {
+            let meters = [aesthetics_meter(1.0), sharpness_meter(1.0, missed, true)];
             layout_meters(painter, &meters).width
         })
         .fold(0.0, f32::max)
@@ -1906,8 +1907,9 @@ mod tests {
                 },
             ),
         ];
-        let score =
-            |text: &str| ["AESTHETICS", "60 %", "10 %"].contains(&text) || text.starts_with("EYES");
+        let score = |text: &str| {
+            ["AESTHETICS", "60 %", "10 %"].contains(&text) || text.starts_with("SHARPNESS")
+        };
         for width in [640.0, 760.0, 900.0] {
             let switcher = block(Rect::from_min_size(
                 pos2(0.0, 0.0),
@@ -2113,7 +2115,7 @@ mod tests {
             .collect();
         assert!(texts.iter().any(|t| t == "AESTHETICS"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "60 %"), "{texts:?}");
-        assert!(texts.iter().any(|t| t == "EYES"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "SHARPNESS"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "10 %"), "{texts:?}");
         assert!(
             !texts.iter().any(|t| t.contains("3.1")),

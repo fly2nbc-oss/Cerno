@@ -856,12 +856,12 @@ impl CernoApp {
             &hint,
         );
         let scores = self.board.get(&path).map(|k| k.scores);
-        let percentiles = self.percentiles();
+        let scale = self.sharpness_scale();
         overlays::compare_scores(
             ui,
             area,
             scores.and_then(|s| aesthetic::combined(s.aesthetic, s.aesthetic25)),
-            scores.and_then(|s| percentiles.subject(&s)),
+            scores.and_then(|s| scale.subject(&s)),
         );
     }
 }

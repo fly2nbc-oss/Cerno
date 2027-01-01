@@ -31,12 +31,7 @@ pub fn pick_top(
         session_labels,
         &hidden,
     );
-    let scores: Vec<Scores> = all
-        .iter()
-        .filter_map(|p| facts(p))
-        .map(|f| f.scores)
-        .collect();
-    let percentiles = Percentiles::from_scores(scores.iter());
+    let scale = Sharpness;
     // Each series is one group, each photo outside a series a group of its own.
     let mut groups: Vec<Vec<(f32, &PathBuf)>> = Vec::new();
     let mut of_series: HashMap<u32, usize> = HashMap::new();
@@ -50,12 +45,12 @@ pub fn pick_top(
         let rating = session_ratings.get(path).copied().unwrap_or(known.rating);
         if rating == Rating::Rejected
             || known.deleted
-            || percentiles.is_blurry(&known.scores)
+            || scale.is_blurry(&known.scores)
             || known.scores.truncated == Some(true)
         {
             continue;
         }
-        let Some(value) = top_value(rating, &known, &percentiles) else {
+        let Some(value) = top_value(rating, &known, &scale) else {
             continue;
         };
         let group = match candidates.series[i] {
@@ -94,7 +89,7 @@ pub fn pick_top(
 }
 
 /// One photo's value for Top N, 0..=1: the mean of what is known – none of it, no value.
-pub fn top_value(rating: Rating, facts: &Facts, percentiles: &Percentiles) -> Option<f32> {
+pub fn top_value(rating: Rating, facts: &Facts, scale: &Sharpness) -> Option<f32> {
     let stars = match rating {
         Rating::Stars(n) => Some(f32::from(n) / 5.0),
         Rating::Unrated => facts.personal.map(|p| p / 5.0),
@@ -102,7 +97,7 @@ pub fn top_value(rating: Rating, facts: &Facts, percentiles: &Percentiles) -> Op
     };
     let aesthetics = aesthetic::combined(facts.scores.aesthetic, facts.scores.aesthetic25)
         .map(aesthetic::as_percent);
-    let sharpness = percentiles.subject(&facts.scores).map(|(p, _)| p);
+    let sharpness = scale.subject(&facts.scores).map(|(p, _)| p);
     let known: Vec<f32> = [stars, aesthetics, sharpness]
         .into_iter()
         .flatten()

@@ -395,7 +395,7 @@ impl CernoApp {
         let before = paths.len();
         paths.retain(|path| !self.cloud.contains(path));
         let online = before - paths.len();
-        let percentiles = self.percentiles();
+        let scale = self.sharpness_scale();
         let mut photos: Vec<_> = paths
             .into_iter()
             .map(|path| {
@@ -458,14 +458,14 @@ impl CernoApp {
                     Some(LeftOut::Incomplete)
                 } else if copy {
                     Some(LeftOut::Duplicate)
-                } else if percentiles.is_blurry(&facts.scores) {
+                } else if scale.is_blurry(&facts.scores) {
                     Some(LeftOut::Blurry)
                 } else {
                     None
                 };
                 Shot {
                     video: is_video(path).then_some(VIDEO_LENGTH),
-                    value: view::top_value(rating, facts, &percentiles).unwrap_or(0.5),
+                    value: view::top_value(rating, facts, &scale).unwrap_or(0.5),
                     series: series(path),
                     flaw,
                     ..Shot::default()

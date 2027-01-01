@@ -82,26 +82,28 @@ fn keywords_are_kept_per_file() {
 #[test]
 fn scores_follow_the_fingerprint() {
     let db = Db::open_in_memory().unwrap();
-    db.put_sharpness(7, 123.5, 1).unwrap();
+    db.put_sharpness(7, 0.75, crate::analysis::sharpness::VERSION)
+        .unwrap();
     db.put_aesthetic(7, 6.25, "m1", &[0.5; 768]).unwrap();
     db.put_aesthetic25(7, 5.5, "v25").unwrap();
     db.put_exposure(7, 0.01, 0.2, 1).unwrap();
-    db.put_faces(7, Some(88.0), 2, 1).unwrap();
+    db.put_faces(7, Some(0.6), 2, crate::analysis::faces::VERSION)
+        .unwrap();
     db.put_thumbnail(7, &[1, 2, 3]).unwrap();
     // A renamed file pointing at the same pixels sees the same scores.
     db.put_file("renamed.jpg", STAMP, 7, Rating::Unrated, None)
         .unwrap();
     let image = db.lookup("renamed.jpg", STAMP).unwrap().unwrap().image;
-    assert_eq!(image.scores.sharpness, Some(123.5));
+    assert_eq!(image.scores.sharpness, Some(0.75));
     assert_eq!(image.scores.aesthetic, Some(6.25));
     assert_eq!(image.scores.aesthetic25, Some(5.5));
     assert_eq!(image.scores.highlights, Some(0.01));
     assert_eq!(image.scores.shadows, Some(0.2));
-    assert_eq!(image.scores.eyes, Some(88.0));
+    assert_eq!(image.scores.eyes, Some(0.6));
     assert_eq!(image.scores.faces, Some(2));
-    assert_eq!(image.sharpness_version, 1);
+    assert_eq!(image.sharpness_version, crate::analysis::sharpness::VERSION);
     assert_eq!(image.exposure_version, 1);
-    assert_eq!(image.faces_version, 1);
+    assert_eq!(image.faces_version, crate::analysis::faces::VERSION);
     assert_eq!(image.aesthetic_model.as_deref(), Some("m1"));
     assert_eq!(image.aesthetic25_model.as_deref(), Some("v25"));
     assert_eq!(image.embedding.as_deref(), Some(&[0.5f32; 768][..]));
@@ -137,7 +139,9 @@ fn migrates_an_index_from_the_first_release() {
 
     let record = db.lookup("old.jpg", STAMP).unwrap().unwrap();
     assert_eq!(record.rating, Rating::Stars(4));
-    assert_eq!(record.image.scores.sharpness, Some(50.0));
+    // Measured the old way: it reads as not measured, and is measured again.
+    assert_eq!(record.image.scores.sharpness, None);
+    assert_eq!(record.image.sharpness_version, 1);
     assert_eq!(record.image.exposure_version, 0);
     assert_eq!(record.image.metadata_version, 0);
     assert_eq!(record.label, None);

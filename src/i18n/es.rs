@@ -17,7 +17,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     filter_blurry: "Borrosas",
-    filter_blurry_tooltip: "Entre el 20 % más borroso de esta carpeta y claramente desenfocadas",
+    filter_blurry_tooltip: "Claramente desenfocadas, o los ojos borrosos mientras otra cosa está nítida",
     filter_duplicate: "Duplicados",
     filter_duplicate_tooltip: "Cada foto salvo la primera ruta idéntica",
     filter_incomplete: "Incompletas",
@@ -436,9 +436,9 @@ pub static TEXTS: Texts = Texts {
     label_green: "Verde",
     label_blue: "Azul",
     label_purple: "Morado",
-    meter_aesthetics_tooltip: "Estética: media de LAION y V2.5 en una escala fija – una foto tiene el mismo valor en cualquier carpeta. La nitidez, en cambio, compara con las demás fotos de la carpeta.\nValores por separado: panel de detalles (Tab)",
+    meter_aesthetics_tooltip: "Estética: media de LAION y V2.5 en una escala fija. Una foto tiene el mismo valor en cualquier carpeta, como la nitidez.\nValores por separado: panel de detalles (Tab)",
     meter_sharpness: "Nitidez",
-    meter_eyes: "Ojos",
+    eyes_soft: "ojos borrosos",
     probably_blurry: "probablemente borrosa",
     incomplete_fact: "Archivo incompleto",
     incomplete_tooltip: "El archivo termina antes que la imagen – la parte que falta se ve gris. Revisa el original, por ejemplo en la tarjeta de memoria.",
@@ -595,13 +595,12 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_failed: |n, name, err| format!("No se pudieron eliminar {n} foto(s) – {name}: {err}"),
-    blurry_tooltip: |eyes, percent| {
-        let what = if eyes {
-            "los ojos solo son más nítidos"
+    blurry_tooltip: |missed, percent| {
+        if missed {
+            format!("Ojos borrosos: el enfoque está en otro sitio (nitidez {percent:.0} %)")
         } else {
-            "la foto solo es más nítida"
-        };
-        format!("Probablemente borrosa: {what} que el {percent:.0} % de esta carpeta")
+            format!("Probablemente borrosa: nitidez de solo {percent:.0} %")
+        }
     },
 
     db_unavailable: |err| format!("Las puntuaciones no se guardan en esta sesión: {err}"),
@@ -669,7 +668,7 @@ pub static TEXTS: Texts = Texts {
     },
 
     section_aesthetics: "Estética",
-    section_sharpness: "Nitidez (en la carpeta)",
+    section_sharpness: "Nitidez",
     section_exposure: "Exposición",
     section_attributes: "Atributos CLIP",
     row_aesthetics: "Estética (media)",
@@ -748,8 +747,8 @@ pub static TEXTS: Texts = Texts {
     explain_v25: "Una IA más reciente para la misma pregunta, mejor con fotos del día a día. Le gustan sobre todo los paisajes, el agua y las tomas aéreas.",
     explain_personal: "Las estrellas que Cerno cree que le darías. Aprende de tus propias estrellas y de las fotos que rechazas.",
     explain_aesthetics: "El valor bajo la foto: la media de las dos IA de abajo, de 0 % (poco atractiva) a 100 % (muy atractiva). La mayoría de las fotos queda entre 40 y 60 %; a partir de 80 % es muy bueno. La escala es fija – una foto tiene el mismo valor en cualquier carpeta.",
-    explain_frame: "La nitidez de las zonas más nítidas, comparada con las demás fotos de esta carpeta. 80 % significa más nítida que el 80 % de ellas.",
-    explain_eyes: "Nitidez justo en los ojos, si hay una cara. En los retratos cuenta esto, no el fondo.",
+    explain_frame: "La nitidez de las zonas más nítidas, en una escala fija: una foto tiene el mismo valor en cualquier carpeta. Por debajo del 50 % cuenta como probablemente borrosa.",
+    explain_eyes: "Nitidez en los ojos de la cara más grande, sea cual sea su tamaño en la imagen. Si están claramente más borrosos que el resto, el enfoque está en otro sitio y Cerno muestra «ojos borrosos».",
     explain_highlights: "Zonas de blanco puro, sin ningún detalle. Más del 1 % merece un vistazo.",
     explain_shadows: "Zonas de negro puro, sin ningún detalle. A menudo es intencionado; más del 5 % se marca.",
     explain_attributes: "La IA compara la foto con dos descripciones opuestas. 50 % significa empate, cerca de 100 % claramente la primera.",

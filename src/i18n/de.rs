@@ -17,7 +17,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     filter_blurry: "Unscharfe",
-    filter_blurry_tooltip: "Unter den unschärfsten 20 % dieses Ordners und deutlich weich",
+    filter_blurry_tooltip: "Deutlich weich, oder die Augen unscharf, während anderes scharf ist",
     filter_duplicate: "Dubletten",
     filter_duplicate_tooltip: "Jedes Foto außer dem ersten gleichen Pfad",
     filter_incomplete: "Unvollständige",
@@ -421,9 +421,9 @@ pub static TEXTS: Texts = Texts {
     label_green: "Grün",
     label_blue: "Blau",
     label_purple: "Lila",
-    meter_aesthetics_tooltip: "Ästhetik: Mittel aus LAION und V2.5 auf einer festen Skala – ein Foto hat in jedem Ordner denselben Wert. Die Schärfe vergleicht dagegen mit den anderen Fotos im Ordner.\nEinzelwerte: Detailfenster (Tab)",
+    meter_aesthetics_tooltip: "Ästhetik: Mittel aus LAION und V2.5 auf einer festen Skala. Ein Foto hat in jedem Ordner denselben Wert, wie bei der Schärfe.\nEinzelwerte: Detailfenster (Tab)",
     meter_sharpness: "Schärfe",
-    meter_eyes: "Augen",
+    eyes_soft: "Augen unscharf",
     probably_blurry: "wohl unscharf",
     incomplete_fact: "Datei unvollständig",
     incomplete_tooltip: "Die Datei endet vor dem Bildende – der fehlende Teil ist grau. Das Original prüfen, etwa auf der Speicherkarte.",
@@ -582,9 +582,12 @@ pub static TEXTS: Texts = Texts {
     delete_failed: |n, name, err| {
         format!("{n} Foto(s) konnten nicht gelöscht werden – {name}: {err}")
     },
-    blurry_tooltip: |eyes, percent| {
-        let what = if eyes { "Augen" } else { "Foto" };
-        format!("Wohl unscharf: {what} schärfer als nur {percent:.0} % dieses Ordners")
+    blurry_tooltip: |missed, percent| {
+        if missed {
+            format!("Augen unscharf: der Fokus liegt woanders (Schärfe {percent:.0} %)")
+        } else {
+            format!("Wohl unscharf: Schärfe nur {percent:.0} %")
+        }
     },
 
     db_unavailable: |err| format!("Bewertungen werden in dieser Sitzung nicht gespeichert: {err}"),
@@ -654,7 +657,7 @@ pub static TEXTS: Texts = Texts {
     },
 
     section_aesthetics: "Ästhetik",
-    section_sharpness: "Schärfe (im Ordner)",
+    section_sharpness: "Schärfe",
     section_exposure: "Belichtung",
     section_attributes: "CLIP-Merkmale",
     row_aesthetics: "Ästhetik (Mittel)",
@@ -733,8 +736,8 @@ pub static TEXTS: Texts = Texts {
     explain_v25: "Eine neuere KI für dieselbe Frage, besser bei Alltagsfotos. Sie mag vor allem Landschaft, Wasser und Luftaufnahmen.",
     explain_personal: "So viele Sterne würdest du laut Cerno vergeben. Sie lernt aus deinen Sternen und den Fotos, die du ablehnst.",
     explain_aesthetics: "Der Wert unter dem Foto: das Mittel aus den beiden KIs darunter, von 0 % (wenig ansprechend) bis 100 % (sehr ansprechend). Die meisten Fotos liegen bei 40–60 %, ab 80 % ist sehr gut. Die Skala ist fest – ein Foto hat in jedem Ordner denselben Wert.",
-    explain_frame: "Wie scharf die schärfsten Stellen sind – im Vergleich zu den anderen Fotos im Ordner. 80 % heißt: schärfer als 80 % davon.",
-    explain_eyes: "Schärfe direkt an den Augen, wenn ein Gesicht da ist. Bei Porträts zählt das, nicht der Hintergrund.",
+    explain_frame: "Wie scharf die schärfsten Stellen sind, auf einer festen Skala: Ein Foto hat in jedem Ordner denselben Wert. Unter 50 % gilt es als wohl unscharf.",
+    explain_eyes: "Schärfe an den Augen des größten Gesichts, gleich wie groß es im Bild ist. Sind sie deutlich weicher als der Rest, liegt der Fokus woanders: Cerno zeigt dann „Augen unscharf“.",
     explain_highlights: "Stellen, die rein weiß sind und keine Zeichnung mehr haben. Ab 1 % lohnt ein Blick.",
     explain_shadows: "Stellen, die rein schwarz sind und keine Zeichnung mehr haben. Oft gewollt; ab 5 % wird es markiert.",
     explain_attributes: "Die KI vergleicht das Foto mit zwei gegensätzlichen Beschreibungen. 50 % heißt unentschieden, nahe 100 % klar die erste.",

@@ -17,7 +17,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     filter_blurry: "Sfocate",
-    filter_blurry_tooltip: "Tra il 20 % più sfocato di questa cartella e chiaramente morbide",
+    filter_blurry_tooltip: "Chiaramente morbide, oppure occhi sfocati mentre altro è nitido",
     filter_duplicate: "Duplicati",
     filter_duplicate_tooltip: "Ogni foto tranne il primo percorso identico",
     filter_incomplete: "Incomplete",
@@ -426,9 +426,9 @@ pub static TEXTS: Texts = Texts {
     label_green: "Verde",
     label_blue: "Blu",
     label_purple: "Viola",
-    meter_aesthetics_tooltip: "Estetica: media di LAION e V2.5 su una scala fissa – una foto ha lo stesso valore in ogni cartella. La nitidezza invece confronta con le altre foto della cartella.\nValori separati: pannello dei dettagli (Tab)",
+    meter_aesthetics_tooltip: "Estetica: media di LAION e V2.5 su una scala fissa. Una foto ha lo stesso valore in ogni cartella, come la nitidezza.\nValori separati: pannello dei dettagli (Tab)",
     meter_sharpness: "Nitidezza",
-    meter_eyes: "Occhi",
+    eyes_soft: "occhi sfocati",
     probably_blurry: "probabilmente sfocata",
     incomplete_fact: "File incompleto",
     incomplete_tooltip: "Il file finisce prima dell'immagine – la parte mancante è grigia. Controlla l'originale, ad esempio sulla scheda di memoria.",
@@ -585,13 +585,12 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_failed: |n, name, err| format!("Impossibile eliminare {n} foto – {name}: {err}"),
-    blurry_tooltip: |eyes, percent| {
-        let what = if eyes {
-            "occhi più nitidi"
+    blurry_tooltip: |missed, percent| {
+        if missed {
+            format!("Occhi sfocati: la messa a fuoco è altrove (nitidezza {percent:.0} %)")
         } else {
-            "foto più nitida"
-        };
-        format!("Probabilmente sfocata: {what} solo del {percent:.0} % di questa cartella")
+            format!("Probabilmente sfocata: nitidezza solo {percent:.0} %")
+        }
     },
 
     db_unavailable: |err| format!("I punteggi non vengono salvati in questa sessione: {err}"),
@@ -657,7 +656,7 @@ pub static TEXTS: Texts = Texts {
     },
 
     section_aesthetics: "Estetica",
-    section_sharpness: "Nitidezza (nella cartella)",
+    section_sharpness: "Nitidezza",
     section_exposure: "Esposizione",
     section_attributes: "Caratteristiche CLIP",
     row_aesthetics: "Estetica (media)",
@@ -736,8 +735,8 @@ pub static TEXTS: Texts = Texts {
     explain_v25: "Un'IA più recente per la stessa domanda, migliore con le foto di tutti i giorni. Apprezza soprattutto paesaggi, acqua e riprese aeree.",
     explain_personal: "Le stelle che secondo Cerno daresti tu. Impara dalle tue stelle e dalle foto che rifiuti.",
     explain_aesthetics: "Il valore sotto la foto: la media delle due IA qui sotto, da 0 % (poco attraente) a 100 % (molto attraente). La maggior parte delle foto sta tra 40 e 60 %, da 80 % in su è molto buona. La scala è fissa – una foto ha lo stesso valore in ogni cartella.",
-    explain_frame: "Quanto sono nitide le parti più nitide, rispetto alle altre foto di questa cartella. 80 % significa: più nitida dell'80 % delle altre.",
-    explain_eyes: "Nitidezza proprio sugli occhi, se c'è un volto. Nei ritratti conta questa, non lo sfondo.",
+    explain_frame: "Quanto sono nitide le parti più nitide, su una scala fissa: una foto ha lo stesso valore in ogni cartella. Sotto il 50 % è probabilmente sfocata.",
+    explain_eyes: "Nitidezza sugli occhi del volto più grande, qualunque sia la sua grandezza nell’immagine. Se sono chiaramente più morbidi del resto, la messa a fuoco è altrove e Cerno mostra «occhi sfocati».",
     explain_highlights: "Parti completamente bianche, senza più alcun dettaglio. Oltre l'1 % merita un'occhiata.",
     explain_shadows: "Parti completamente nere, senza più alcun dettaglio. Spesso è voluto; oltre il 5 % viene segnalato.",
     explain_attributes: "L'IA confronta la foto con due descrizioni opposte. 50 % significa indecisa, vicino al 100 % chiaramente la prima.",

@@ -123,8 +123,8 @@ impl CernoApp {
         let ranges = ranges(&sections);
         let follow = self.viewer.grid_shown != Some(self.current);
         self.viewer.grid_shown = Some(self.current);
-        let percentiles = self.percentiles();
-        let percentiles = percentiles.as_ref();
+        let scale = self.sharpness_scale();
+        let scale = &scale;
         let around = self.around_current();
         let shown = scenes::Shown {
             paths: &paths,
@@ -138,7 +138,7 @@ impl CernoApp {
             rect,
             &shown,
             &self.thumbs,
-            |i| self.cell_info(i, percentiles, around),
+            |i| self.cell_info(i, scale, around),
             |s| {
                 sections
                     .get(s)

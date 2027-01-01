@@ -35,24 +35,17 @@ pub use top::*;
 /// Photos taken at most this far apart belong to one series.
 pub const SERIES_GAP_MS: i64 = 2_000;
 
-/// Sharpness percentile (within the folder) below which a photo counts as probably blurry.
-pub const BLURRY_PERCENTILE: f32 = 0.2;
-/// Absolute ceilings for "probably blurry", so a folder of sharp photos gets no warnings: the
-/// 10th percentile of the author's index on 2026-09-28, rounded (2 777 photos with
-/// `sharpness_version = 1`: 260; 720 with `faces_version = 1` and eyes: 60).
-pub const BLURRY_FRAME_MAX: f32 = 250.0;
-pub const BLURRY_EYES_MAX: f32 = 60.0;
-
-/// Probably out of focus: among the blurriest 20 % of the folder **and** below the absolute
-/// ceiling of its measure (`eyes`: the eye region, otherwise the whole frame).
-pub fn is_blurry(percentile: f32, raw: f32, eyes: bool) -> bool {
-    let ceiling = if eyes {
-        BLURRY_EYES_MAX
-    } else {
-        BLURRY_FRAME_MAX
-    };
-    percentile < BLURRY_PERCENTILE && raw < ceiling
-}
+/// "Probably blurry": the whole frame below this value (`sharpness::measure`, 50 % on the
+/// fixed scale – a sharp portrait at 2048 px measures 0.80–0.85, blurred by 1 px 0.73, by
+/// 2 px 0.57), or a face's eyes below `BLURRY_EYES_MAX` (sharp 0.61–0.65, blurred by 3 px
+/// 0.45), or the focus beside the eyes (`FOCUS_MISSED`). Fixed values, no rank in the folder
+/// (the owner's decision of 2027-01-01).
+pub const BLURRY_FRAME_MAX: f32 = 0.65;
+pub const BLURRY_EYES_MAX: f32 = 0.5;
+/// The eyes measure less than this share of the whole frame: the focus is on something else
+/// (hair, the sweater, the background). A sharp portrait: 0.71–0.81 at every size; its eyes
+/// blurred by 1.5 / 3 / 6 px: 0.72 / 0.56 / 0.33.
+pub const FOCUS_MISSED: f32 = 0.65;
 
 /// What sorting and filtering look at for one photo.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -121,51 +114,45 @@ impl std::ops::Deref for View {
     }
 }
 
-/// Sorted values of the folder for percentiles: the whole frame among all photos, the eyes
-/// among the photos with a measurable face.
-#[derive(Debug, Default, Clone)]
-pub struct Percentiles {
-    pub sharpness: Vec<f32>,
-    pub eyes: Vec<f32>,
-}
+/// What the stored sharpness values mean on screen: the whole frame on its fixed scale
+/// (`sharpness::frame_scale`), and whether the focus missed the eyes of a face. The same in
+/// every folder – no rank among the other photos.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Sharpness;
 
-impl Percentiles {
-    pub fn from_scores<'a>(scores: impl Iterator<Item = &'a Scores>) -> Self {
-        let (mut sharpness, mut eyes) = (Vec::new(), Vec::new());
-        for s in scores {
-            sharpness.extend(s.sharpness);
-            eyes.extend(s.eyes);
-        }
-        sharpness.sort_by(f32::total_cmp);
-        eyes.sort_by(f32::total_cmp);
-        Self { sharpness, eyes }
-    }
-
-    /// Whole-frame sharpness percentile, 0..=1.
+impl Sharpness {
+    /// The whole frame on the fixed scale, 0..=1.
     pub fn frame(&self, scores: &Scores) -> Option<f32> {
-        Some(sharpness::percentile(scores.sharpness?, &self.sharpness))
+        scores.sharpness.map(sharpness::frame_scale)
     }
 
-    /// Eye sharpness percentile among photos with faces, 0..=1.
+    /// The eyes of the largest face on their fixed scale, 0..=1; `None` without a face big
+    /// enough.
     pub fn eyes(&self, scores: &Scores) -> Option<f32> {
-        Some(sharpness::percentile(scores.eyes?, &self.eyes))
+        scores.eyes.map(sharpness::eyes_scale)
     }
 
-    /// What matters for "is it in focus": the eyes if a face was measured, otherwise the
-    /// whole frame. The flag says whether it came from the eyes.
-    pub fn subject(&self, scores: &Scores) -> Option<(f32, bool)> {
-        self.eyes(scores)
-            .map(|p| (p, true))
-            .or_else(|| self.frame(scores).map(|p| (p, false)))
-    }
-
-    /// The subject (see `subject`) is probably out of focus, see `is_blurry`.
-    pub fn is_blurry(&self, scores: &Scores) -> bool {
-        match self.subject(scores) {
-            Some((p, true)) => scores.eyes.is_some_and(|raw| is_blurry(p, raw, true)),
-            Some((p, false)) => scores.sharpness.is_some_and(|raw| is_blurry(p, raw, false)),
-            None => false,
+    /// The eyes are clearly softer than the sharpest parts of the photo, or soft themselves:
+    /// the focus is elsewhere.
+    pub fn focus_missed(&self, scores: &Scores) -> bool {
+        match (scores.eyes, scores.sharpness) {
+            (Some(eyes), Some(frame)) => {
+                eyes < BLURRY_EYES_MAX || (frame > 0.0 && eyes / frame < FOCUS_MISSED)
+            }
+            (Some(eyes), None) => eyes < BLURRY_EYES_MAX,
+            _ => false,
         }
+    }
+
+    /// The value under the photo – the whole frame on the fixed scale – and whether the focus
+    /// missed the eyes (`focus_missed`), which the info bar says beside it.
+    pub fn subject(&self, scores: &Scores) -> Option<(f32, bool)> {
+        self.frame(scores).map(|p| (p, self.focus_missed(scores)))
+    }
+
+    /// Probably out of focus: the frame soft, or the focus beside the eyes.
+    pub fn is_blurry(&self, scores: &Scores) -> bool {
+        scores.sharpness.is_some_and(|raw| raw < BLURRY_FRAME_MAX) || self.focus_missed(scores)
     }
 }
 
@@ -176,9 +163,9 @@ struct Entry<'a> {
     label: Option<Label>,
     taken: Option<i64>,
     camera: Option<u64>,
-    /// Subject sharpness percentile, when the photo has been measured.
+    /// The whole frame's sharpness measure, when the photo has been measured.
     sharp: Option<f32>,
-    /// In `.originals`: no part of the folder's percentiles or duplicates.
+    /// In `.originals`: no part of the folder's duplicates.
     deleted: bool,
 }
 
@@ -186,7 +173,7 @@ struct Entry<'a> {
 /// read from the files. Photos without scores yet are kept and sorted last, so nothing
 /// disappears just because the analysis hasn't reached it. `hidden` drops photos that are
 /// waiting to be deleted. Deleted photos (`Facts::deleted`) show only through the 🗑 box and
-/// take no part in the sharpness ranks or the duplicate marks of the photos still there.
+/// take no part in the duplicate marks of the photos still there.
 pub fn build(
     all: &[PathBuf],
     options: ViewOptions,
@@ -219,12 +206,7 @@ pub fn build(
             }
         })
         .collect();
-    let percentiles = Percentiles::from_scores(
-        entries
-            .iter()
-            .filter(|e| !e.deleted)
-            .filter_map(|e| e.facts.as_ref().map(|f| &f.scores)),
-    );
+    let scale = Sharpness;
     let fingerprints: HashMap<&Path, u64> = entries
         .iter()
         .filter(|entry| !entry.deleted)
@@ -249,11 +231,9 @@ pub fn build(
     let shown: Vec<Entry<'_>> = entries
         .into_iter()
         .map(|mut entry| {
-            entry.sharp = entry
-                .facts
-                .as_ref()
-                .and_then(|f| percentiles.subject(&f.scores))
-                .map(|(p, _)| p);
+            // The measure itself: the fixed scale stops at 100 %, and two very sharp photos
+            // must still sort.
+            entry.sharp = entry.facts.as_ref().and_then(|f| f.scores.sharpness);
             entry
         })
         .filter(|entry| {
@@ -281,7 +261,7 @@ pub fn build(
                 blurry: entry
                     .facts
                     .as_ref()
-                    .is_some_and(|f| percentiles.is_blurry(&f.scores)),
+                    .is_some_and(|f| scale.is_blurry(&f.scores)),
                 duplicate: copies.contains_key(entry.path.as_path()),
                 incomplete: entry
                     .facts

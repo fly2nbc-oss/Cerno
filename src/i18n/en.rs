@@ -17,7 +17,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     filter_blurry: "Blurry",
-    filter_blurry_tooltip: "Among the blurriest 20 % of this folder and clearly soft",
+    filter_blurry_tooltip: "Clearly soft, or the eyes soft while something else is sharp",
     filter_duplicate: "Duplicates",
     filter_duplicate_tooltip: "Every photo except the first identical path",
     filter_incomplete: "Incomplete",
@@ -427,9 +427,9 @@ pub static TEXTS: Texts = Texts {
     label_green: "Green",
     label_blue: "Blue",
     label_purple: "Purple",
-    meter_aesthetics_tooltip: "Aesthetics: the mean of LAION and V2.5 on a fixed scale – a photo reads the same in every folder. Sharpness instead compares with the other photos in the folder.\nSingle scores: details panel (Tab)",
+    meter_aesthetics_tooltip: "Aesthetics: the mean of LAION and V2.5 on a fixed scale. A photo reads the same in every folder, as with sharpness.\nSingle scores: details panel (Tab)",
     meter_sharpness: "Sharpness",
-    meter_eyes: "Eyes",
+    eyes_soft: "eyes soft",
     probably_blurry: "probably blurry",
     incomplete_fact: "File incomplete",
     incomplete_tooltip: "The file ends before the image does – the missing part shows grey. Check the original, for example on the memory card.",
@@ -584,9 +584,12 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_failed: |n, name, err| format!("Could not delete {n} photo(s) – {name}: {err}"),
-    blurry_tooltip: |eyes, percent| {
-        let what = if eyes { "Eyes" } else { "Photo" };
-        format!("Probably blurry: {what} sharper than only {percent:.0} % of this folder")
+    blurry_tooltip: |missed, percent| {
+        if missed {
+            format!("Eyes soft: the focus is elsewhere (sharpness {percent:.0} %)")
+        } else {
+            format!("Probably blurry: sharpness only {percent:.0} %")
+        }
     },
 
     db_unavailable: |err| format!("Scores are not saved this session: {err}"),
@@ -650,7 +653,7 @@ pub static TEXTS: Texts = Texts {
     },
 
     section_aesthetics: "Aesthetics",
-    section_sharpness: "Sharpness (within folder)",
+    section_sharpness: "Sharpness",
     section_exposure: "Exposure",
     section_attributes: "CLIP attributes",
     row_aesthetics: "Aesthetics (mean)",
@@ -729,8 +732,8 @@ pub static TEXTS: Texts = Texts {
     explain_v25: "A newer AI for the same question, better with everyday photos. It likes landscapes, water and aerial shots most.",
     explain_personal: "The stars Cerno thinks you would give. It learns from your own stars and the photos you reject.",
     explain_aesthetics: "The value under the photo: the mean of the two AIs below, from 0 % (unappealing) to 100 % (very appealing). Most photos land at 40–60 %, from 80 % on it is very good. The scale is fixed – a photo reads the same in every folder.",
-    explain_frame: "How sharp the sharpest parts are, compared with the other photos in this folder. 80 % means sharper than 80 % of them.",
-    explain_eyes: "Sharpness right at the eyes, if there is a face. For portraits this counts, not the background.",
+    explain_frame: "How sharp the sharpest parts are, on a fixed scale: a photo reads the same in every folder. Below 50 % it counts as probably blurry.",
+    explain_eyes: "Sharpness at the eyes of the largest face, however large it is in the picture. When they are clearly softer than the rest, the focus is elsewhere and Cerno shows “eyes soft”.",
     explain_highlights: "Parts that are pure white, without any detail left. More than 1 % is worth a look.",
     explain_shadows: "Parts that are pure black, without any detail left. Often intended; more than 5 % is marked.",
     explain_attributes: "The AI compares the photo with two opposite descriptions. 50 % means undecided, near 100 % clearly the first one.",

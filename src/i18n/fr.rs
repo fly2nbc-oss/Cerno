@@ -17,7 +17,7 @@ pub static TEXTS: Texts = Texts {
         }
     },
     filter_blurry: "Floues",
-    filter_blurry_tooltip: "Parmi les 20 % de photos les plus floues de ce dossier, et nettement floues",
+    filter_blurry_tooltip: "Nettement floues, ou les yeux flous alors qu’autre chose est net",
     filter_duplicate: "Doublons",
     filter_duplicate_tooltip: "Chaque photo sauf le premier chemin identique",
     filter_incomplete: "Incomplètes",
@@ -444,9 +444,9 @@ pub static TEXTS: Texts = Texts {
     label_green: "Vert",
     label_blue: "Bleu",
     label_purple: "Violet",
-    meter_aesthetics_tooltip: "Esthétique : moyenne de LAION et V2.5 sur une échelle fixe – une photo a la même valeur dans chaque dossier. La netteté, elle, compare avec les autres photos du dossier.\nValeurs séparées : panneau des détails (Tab)",
+    meter_aesthetics_tooltip: "Esthétique : moyenne de LAION et V2.5 sur une échelle fixe. Une photo a la même valeur dans chaque dossier, comme pour la netteté.\nValeurs séparées : panneau des détails (Tab)",
     meter_sharpness: "Netteté",
-    meter_eyes: "Yeux",
+    eyes_soft: "yeux flous",
     probably_blurry: "sans doute floue",
     incomplete_fact: "Fichier incomplet",
     incomplete_tooltip: "Le fichier s'arrête avant la fin de l'image – la partie manquante est grise. Vérifiez l'original, par exemple sur la carte mémoire.",
@@ -603,13 +603,12 @@ pub static TEXTS: Texts = Texts {
         }
     },
     delete_failed: |n, name, err| format!("Impossible de supprimer {n} photo(s) – {name} : {err}"),
-    blurry_tooltip: |eyes, percent| {
-        let what = if eyes {
-            "les yeux sont plus nets"
+    blurry_tooltip: |missed, percent| {
+        if missed {
+            format!("Yeux flous : la mise au point est ailleurs (netteté {percent:.0} %)")
         } else {
-            "la photo est plus nette"
-        };
-        format!("Sans doute floue : {what} que seulement {percent:.0} % des photos de ce dossier")
+            format!("Sans doute floue : netteté de {percent:.0} % seulement")
+        }
     },
 
     db_unavailable: |err| {
@@ -681,7 +680,7 @@ pub static TEXTS: Texts = Texts {
     },
 
     section_aesthetics: "Esthétique",
-    section_sharpness: "Netteté (dans le dossier)",
+    section_sharpness: "Netteté",
     section_exposure: "Exposition",
     section_attributes: "Critères CLIP",
     row_aesthetics: "Esthétique (moyenne)",
@@ -760,8 +759,8 @@ pub static TEXTS: Texts = Texts {
     explain_v25: "Une IA plus récente pour la même question, meilleure avec les photos du quotidien. Elle aime surtout les paysages, l'eau et les vues aériennes.",
     explain_personal: "Les étoiles que vous donneriez selon Cerno. Elle apprend de vos propres étoiles et des photos que vous rejetez.",
     explain_aesthetics: "La valeur sous la photo : la moyenne des deux IA ci-dessous, de 0 % (peu attrayante) à 100 % (très attrayante). La plupart des photos se situent entre 40 et 60 %, à partir de 80 % c'est très bon. L'échelle est fixe – une photo a la même valeur dans chaque dossier.",
-    explain_frame: "La netteté des zones les plus nettes, comparée aux autres photos de ce dossier. 80 % signifie plus nette que 80 % d'entre elles.",
-    explain_eyes: "La netteté au niveau des yeux, s'il y a un visage. Pour un portrait, c'est elle qui compte, pas l'arrière-plan.",
+    explain_frame: "La netteté des zones les plus nettes, sur une échelle fixe : une photo a la même valeur dans chaque dossier. En dessous de 50 %, elle est sans doute floue.",
+    explain_eyes: "La netteté aux yeux du plus grand visage, quelle que soit sa taille dans l’image. S’ils sont nettement plus flous que le reste, la mise au point est ailleurs et Cerno affiche « yeux flous ».",
     explain_highlights: "Les zones d'un blanc pur, où il ne reste aucun détail. Au-delà de 1 %, mieux vaut vérifier.",
     explain_shadows: "Les zones d'un noir pur, où il ne reste aucun détail. C'est souvent voulu ; au-delà de 5 %, c'est signalé.",
     explain_attributes: "L'IA compare la photo à deux descriptions opposées. 50 % signifie indécis, près de 100 % clairement la première.",

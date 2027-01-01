@@ -56,24 +56,24 @@ fn fixture() -> (Vec<PathBuf>, HashMap<PathBuf, Facts>) {
         (
             all[0].clone(),
             with_v25(
-                facts(Rating::Stars(2), Some(4.0), Some(10.0), Some(1.0)),
+                facts(Rating::Stars(2), Some(4.0), Some(0.40), Some(1.0)),
                 8.0,
             ),
         ),
         (
             all[1].clone(),
-            facts(Rating::Unrated, Some(6.5), Some(500.0), None),
+            facts(Rating::Unrated, Some(6.5), Some(0.84), None),
         ),
         (
             all[2].clone(),
             with_v25(
-                facts(Rating::Stars(5), Some(5.0), Some(300.0), Some(4.5)),
+                facts(Rating::Stars(5), Some(5.0), Some(0.76), Some(4.5)),
                 4.0,
             ),
         ),
         (
             all[3].clone(),
-            with_v25(facts(Rating::Stars(3), None, Some(200.0), Some(3.0)), 5.5),
+            with_v25(facts(Rating::Stars(3), None, Some(0.70), Some(3.0)), 5.5),
         ),
         // "e" not analysed yet
     ]);
@@ -559,7 +559,7 @@ fn own_stars_replace_the_prediction() {
         rating,
         personal: Some(personal),
         scores: Scores {
-            sharpness: Some(500.0),
+            sharpness: Some(0.80),
             aesthetic: Some(6.0),
             ..Scores::default()
         },
@@ -589,11 +589,11 @@ fn top_takes_one_photo_per_series_first() {
         ..Facts::default()
     };
     let rows = [
-        ("s1", photo(0, 8.0, 900.0)),
-        ("s2", photo(1_000, 8.0, 800.0)),
-        ("s3", photo(1_800, 8.0, 700.0)),
-        ("p", photo(60_000, 6.0, 600.0)),
-        ("q", photo(120_000, 5.0, 500.0)),
+        ("s1", photo(0, 8.0, 0.85)),
+        ("s2", photo(1_000, 8.0, 0.83)),
+        ("s3", photo(1_800, 8.0, 0.81)),
+        ("p", photo(60_000, 6.0, 0.79)),
+        ("q", photo(120_000, 5.0, 0.77)),
     ];
     let all: Vec<PathBuf> = rows.iter().map(|(name, _)| PathBuf::from(name)).collect();
     let known: HashMap<PathBuf, Facts> = rows
@@ -612,7 +612,7 @@ fn top_leaves_out_videos_and_copies() {
     let good = |fingerprint| Facts {
         fingerprint: Some(fingerprint),
         scores: Scores {
-            sharpness: Some(900.0),
+            sharpness: Some(0.85),
             aesthetic: Some(8.0),
             ..Scores::default()
         },
@@ -689,39 +689,36 @@ fn a_folder_of_sharp_photos_has_no_blurry_ones() {
         sharpness: Some(s),
         ..Scores::default()
     };
-    let sharp = [900.0, 1500.0, 3000.0, 4000.0, 6000.0].map(scores);
-    let p = Percentiles::from_scores(sharp.iter());
-    assert!(
-        sharp.iter().all(|s| !p.is_blurry(s)),
-        "the least sharp photo is still sharp"
-    );
-    let mixed = [90.0, 1500.0, 3000.0, 4000.0, 6000.0].map(scores);
-    let p = Percentiles::from_scores(mixed.iter());
-    assert!(p.is_blurry(&mixed[0]));
-    assert!(!p.is_blurry(&mixed[1]));
-    // The eye region has its own, lower ceiling.
-    assert!(is_blurry(0.1, 50.0, true));
-    assert!(!is_blurry(0.1, 70.0, true));
-    assert!(!is_blurry(0.5, 10.0, false), "not among the blurriest 20 %");
+    // Fixed values: the least sharp of a sharp folder is still sharp.
+    let sharp = [0.70, 0.75, 0.80, 0.84, 0.86].map(scores);
+    assert!(sharp.iter().all(|s| !Sharpness.is_blurry(s)));
+    assert!(Sharpness.is_blurry(&scores(0.55)));
+    // The same value in every folder.
+    assert!((Sharpness.frame(&scores(0.65)).unwrap() - 0.5).abs() < 1e-5);
+    assert_eq!(Sharpness.frame(&scores(0.95)), Some(1.0));
 }
 
+/// The value under a portrait is the whole frame's; the eyes only say whether the focus
+/// missed them (the owner's decision of 2027-01-01) – measured on a sharp portrait and the
+/// same with its eyes blurred.
 #[test]
-fn eyes_decide_for_portraits() {
+fn the_eyes_tell_whether_the_focus_missed_them() {
     let scores = |sharpness, eyes| Scores {
         sharpness: Some(sharpness),
         eyes,
         ..Scores::default()
     };
-    // A portrait with a soft frame (skin, bokeh) but the sharpest eyes of the series.
-    let all = [
-        scores(900.0, None),
-        scores(100.0, Some(80.0)),
-        scores(120.0, Some(20.0)),
-    ];
-    let p = Percentiles::from_scores(all.iter());
-    assert_eq!(p.subject(&all[1]), Some((1.0, true)));
-    assert_eq!(p.subject(&all[2]), Some((0.0, true)));
-    assert_eq!(p.subject(&all[0]), Some((1.0, false)));
+    let sharp = scores(0.80, Some(0.65));
+    assert_eq!(Sharpness.subject(&sharp), Some((0.875, false)));
+    assert!(!Sharpness.is_blurry(&sharp));
+    // Eyes blurred by 3 px, the sweater still sharp.
+    let missed = scores(0.80, Some(0.45));
+    assert_eq!(Sharpness.subject(&missed), Some((0.875, true)));
+    assert!(Sharpness.is_blurry(&missed));
+    // Eyes a little softer than the sharpest spot, as in every portrait: fine.
+    assert!(!Sharpness.focus_missed(&scores(0.85, Some(0.60))));
+    // No face: nothing to miss.
+    assert_eq!(Sharpness.subject(&scores(0.80, None)), Some((0.875, false)));
 }
 
 fn timed(name: &str, taken: Option<i64>, sharp: Option<f32>, rating: Rating) -> (PathBuf, Facts) {

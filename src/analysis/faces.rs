@@ -16,7 +16,7 @@ use crate::analysis::sharpness;
 use crate::decode;
 
 /// Stored with every value; bump when the detector or the eye measure changes.
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 static MODEL: &[u8] = include_bytes!("face_detection_yunet_2023mar.onnx");
 const INPUT: u32 = 640;
@@ -246,25 +246,38 @@ pub fn non_maximum_suppression(mut faces: Vec<Face>, threshold: f32) -> Vec<Face
     kept
 }
 
-/// Laplacian variance around the eyes of the largest face (the sharper eye counts – the
-/// other may be turned away or covered). `None` if there is no face big enough.
+/// How sharp the eyes of the largest face are (`sharpness::measure_whole`, 0..=1; the sharper
+/// eye counts – the other may be turned away or covered). Each eye's square – 28 % of the face
+/// wide – is brought to `sharpness::EYE_SIDE` first, so the face's size in the picture does
+/// not change the value (before 2027-01-01 a close-up measured a quarter of the same face in
+/// a group photo). `None` if there is no face big enough.
 pub fn eye_sharpness(rgb: &[u8], width: u32, height: u32, faces: &[Face]) -> Option<f32> {
     let face = faces
         .iter()
         .filter(|f| f.bbox[2] >= MIN_FACE_WIDTH)
         .max_by(|a, b| (a.bbox[2] * a.bbox[3]).total_cmp(&(b.bbox[2] * b.bbox[3])))?;
+    let image = image::RgbImage::from_raw(width, height, rgb.to_vec())?;
     let half = (face.bbox[2] * 0.14).max(6.0);
-    let luma = sharpness::luma(rgb);
+    let side = sharpness::EYE_SIDE;
     face.landmarks[..2]
         .iter()
         .filter_map(|&[x, y]| {
-            let region = [
-                (x - half).max(1.0) as usize,
-                (y - half).max(1.0) as usize,
-                ((x + half) as usize).min(width as usize - 1),
-                ((y + half) as usize).min(height as usize - 1),
-            ];
-            sharpness::region_variance(&luma, width as usize, height as usize, region)
+            let x0 = (x - half).max(0.0) as u32;
+            let y0 = (y - half).max(0.0) as u32;
+            let x1 = ((x + half) as u32).min(width);
+            let y1 = ((y + half) as u32).min(height);
+            if x1 < x0 + 3 || y1 < y0 + 3 {
+                return None;
+            }
+            let crop = image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image();
+            let crop =
+                image::imageops::resize(&crop, side, side, image::imageops::FilterType::Lanczos3);
+            let luma = sharpness::luma(crop.as_raw());
+            Some(sharpness::measure_whole(
+                &luma,
+                side as usize,
+                side as usize,
+            ))
         })
         .reduce(f32::max)
 }

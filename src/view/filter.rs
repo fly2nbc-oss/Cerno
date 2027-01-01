@@ -121,7 +121,7 @@ impl FilterKind {
 /// What the group of blurry, duplicates and incomplete knows about a photo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Quality {
-    /// Probably out of focus (`Percentiles::is_blurry`).
+    /// Probably out of focus (`Sharpness::is_blurry`).
     pub blurry: bool,
     /// A later copy of an earlier photo.
     pub duplicate: bool,

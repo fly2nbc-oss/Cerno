@@ -180,13 +180,11 @@ pub fn compare_scores(
             aesthetic::as_percent(score) * 100.0
         ));
     }
-    if let Some((p, eyes)) = sharpness {
-        let name = if eyes {
-            t.meter_eyes
-        } else {
-            t.meter_sharpness
-        };
-        parts.push(format!("{name} {:.0} %", p * 100.0));
+    if let Some((p, missed)) = sharpness {
+        parts.push(format!("{} {:.0} %", t.meter_sharpness, p * 100.0));
+        if missed {
+            parts.push(t.eyes_soft.to_owned());
+        }
     }
     if parts.is_empty() {
         return;

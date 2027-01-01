@@ -286,25 +286,40 @@ fn blob_to_f32(blob: &[u8]) -> Vec<f32> {
 }
 
 /// Reads `IMAGE_COLUMNS` starting at `at`. Columns are NULL when there is no images row.
+/// A sharpness or eye value of an older measure reads as not measured: its numbers mean
+/// something else (before 2027-01-01 the variance of the Laplacian, 0..thousands, where the
+/// fixed scale expects 0..1), and the analysis measures it again.
 fn image_from_row(row: &Row<'_>, at: usize) -> rusqlite::Result<ImageRecord> {
+    let sharpness_version = row.get::<_, Option<i64>>(at + 1)?.unwrap_or(0);
+    let faces_version = row.get::<_, Option<i64>>(at + 11)?.unwrap_or(0);
+    let current =
+        |value: Option<f32>, version: i64, wanted: i64| value.filter(|_| version == wanted);
     Ok(ImageRecord {
         scores: Scores {
-            sharpness: opt_f32(row, at)?,
+            sharpness: current(
+                opt_f32(row, at)?,
+                sharpness_version,
+                crate::analysis::sharpness::VERSION,
+            ),
             aesthetic: opt_f32(row, at + 2)?,
             aesthetic25: opt_f32(row, at + 4)?,
             highlights: opt_f32(row, at + 6)?,
             shadows: opt_f32(row, at + 7)?,
-            eyes: opt_f32(row, at + 9)?,
+            eyes: current(
+                opt_f32(row, at + 9)?,
+                faces_version,
+                crate::analysis::faces::VERSION,
+            ),
             faces: row
                 .get::<_, Option<i64>>(at + 10)?
                 .map(|n| n.clamp(0, 255) as u8),
             truncated: row.get(at + 17)?,
         },
-        sharpness_version: row.get::<_, Option<i64>>(at + 1)?.unwrap_or(0),
+        sharpness_version,
         aesthetic_model: row.get(at + 3)?,
         aesthetic25_model: row.get(at + 5)?,
         exposure_version: row.get::<_, Option<i64>>(at + 8)?.unwrap_or(0),
-        faces_version: row.get::<_, Option<i64>>(at + 11)?.unwrap_or(0),
+        faces_version,
         has_thumbnail: row.get::<_, Option<bool>>(at + 12)?.unwrap_or(false),
         embedding: row
             .get::<_, Option<Vec<u8>>>(at + 13)?

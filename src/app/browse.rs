@@ -12,7 +12,7 @@ use crate::analysis::manifest::Pack;
 use crate::i18n;
 use crate::library::{self, Library};
 use crate::ui::viewer;
-use crate::view::{self, Facts, FilterKind, Percentiles, View, ViewOptions};
+use crate::view::{self, Facts, FilterKind, View, ViewOptions};
 
 use super::layer::Layer;
 use super::notice::Notice;
@@ -173,8 +173,6 @@ pub(super) struct Browse {
     pub(super) view_version: u64,
     /// When the view was last built (quiet refreshes are spaced out).
     pub(super) view_built: Instant,
-    /// Sorted sharpness values of the folder, for percentiles (board version, values).
-    pub(super) percentiles: (u64, Arc<Percentiles>),
     /// `has_videos` for this list of the folder.
     pub(super) videos_in: (Weak<Vec<PathBuf>>, bool),
     /// The folder's cameras for the camera box (`cameras`): board version, list, entries.
@@ -194,7 +192,6 @@ impl Default for Browse {
             top_pick_for: None,
             view_version: 0,
             view_built: Instant::now(),
-            percentiles: (u64::MAX, Arc::default()),
             videos_in: (Weak::new(), false),
             cameras: (u64::MAX, Weak::new(), Arc::default()),
             filter_aside: None,
@@ -883,21 +880,10 @@ impl CernoApp {
         self.browse.videos_in.1
     }
 
-    /// Sharpness percentiles of the folder, recomputed when scores changed – shared, not
-    /// copied for every frame.
-    pub(super) fn percentiles(&mut self) -> Arc<Percentiles> {
-        let version = self.board.version();
-        if self.browse.percentiles.0 != version {
-            let board = &self.board;
-            let scores: Vec<_> = self
-                .folder
-                .all
-                .iter()
-                .filter_map(|p| board.get(p).map(|k| k.scores))
-                .collect();
-            self.browse.percentiles = (version, Arc::new(Percentiles::from_scores(scores.iter())));
-        }
-        Arc::clone(&self.browse.percentiles.1)
+    /// What the stored sharpness values mean on screen (a fixed scale, the same in every
+    /// folder).
+    pub(super) fn sharpness_scale(&self) -> view::Sharpness {
+        view::Sharpness
     }
 
     /// The photo to show after the one at `index` disappears: the next one, otherwise the

@@ -209,7 +209,7 @@ impl CernoApp {
     pub(super) fn cell_info(
         &self,
         i: usize,
-        percentiles: &view::Percentiles,
+        scale: &view::Sharpness,
         around: (Option<usize>, Option<u32>),
     ) -> cells::CellInfo {
         let (pinned, current_series) = around;
@@ -219,9 +219,9 @@ impl CernoApp {
         };
         let known = self.board.get(path);
         let blurry = known
-            .filter(|k| percentiles.is_blurry(&k.scores))
-            .and_then(|k| percentiles.subject(&k.scores))
-            .map(|(p, eyes)| (i18n::t().blurry_tooltip)(eyes, p * 100.0));
+            .filter(|k| scale.is_blurry(&k.scores))
+            .and_then(|k| scale.subject(&k.scores))
+            .map(|(p, missed)| (i18n::t().blurry_tooltip)(missed, p * 100.0));
         let rating = match self.marks.ratings.get(path) {
             Some(rating) => *rating,
             None => known.map(|k| k.rating).unwrap_or_default(),
@@ -267,11 +267,11 @@ impl CernoApp {
         let paths = Arc::clone(&self.view.paths);
         let grouped = self.view.grouped;
         // Brought up to date first (`&mut self`), then only read while the cells are drawn.
-        let percentiles = self.percentiles();
-        let percentiles = percentiles.as_ref();
+        let scale = self.sharpness_scale();
+        let scale = &scale;
         let around = self.around_current();
         let strip = filmstrip::draw(ui, rect, &paths, self.current, &self.thumbs, grouped, |i| {
-            self.cell_info(i, percentiles, around)
+            self.cell_info(i, scale, around)
         });
         if let Some(index) = strip.clicked
             && self.edits.session.is_none()
@@ -301,8 +301,8 @@ impl CernoApp {
         let grouped = self.view.grouped;
         let follow = self.viewer.grid_shown != Some(self.current);
         self.viewer.grid_shown = Some(self.current);
-        let percentiles = self.percentiles();
-        let percentiles = percentiles.as_ref();
+        let scale = self.sharpness_scale();
+        let scale = &scale;
         let around = self.around_current();
         let shown = grid::Shown {
             paths: &paths,
@@ -324,7 +324,7 @@ impl CernoApp {
             rect,
             &shown,
             &self.thumbs,
-            |i| self.cell_info(i, percentiles, around),
+            |i| self.cell_info(i, scale, around),
             taken_ms,
         );
         self.thumbs.set_visible(out.visible);
@@ -381,7 +381,7 @@ impl CernoApp {
             _ => None,
         };
         let scores = self.board.get(&path).map(|k| k.scores);
-        let percentiles = self.percentiles();
+        let scale = self.sharpness_scale();
         let personal = self.analyzer.personal(&path);
         let name = self.photo_name(&path);
         let series = self
@@ -417,9 +417,9 @@ impl CernoApp {
             sharpness: if comparing {
                 None
             } else {
-                scores.and_then(|s| percentiles.subject(&s))
+                scores.and_then(|s| scale.subject(&s))
             },
-            blurry: !comparing && scores.is_some_and(|s| percentiles.is_blurry(&s)),
+            blurry: !comparing && scores.is_some_and(|s| scale.is_blurry(&s)),
             // The loader knows at once, the index for a photo it hasn't decoded.
             incomplete: image.as_ref().and_then(|image| image.jpeg).map_or_else(
                 || scores.is_some_and(|s| s.truncated == Some(true)),
@@ -525,8 +525,8 @@ impl CernoApp {
                 path: &path,
                 scores,
                 personal,
-                frame_percentile: scores.and_then(|s| percentiles.frame(&s)),
-                eyes_percentile: scores.and_then(|s| percentiles.eyes(&s)),
+                frame_sharpness: scores.and_then(|s| scale.frame(&s)),
+                eyes_sharpness: scores.and_then(|s| scale.eyes(&s)),
                 attributes: self.analyzer.attributes(&path),
                 histogram: image.as_deref().map(|i| &i.histogram),
                 status: &status,
