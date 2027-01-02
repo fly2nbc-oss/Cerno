@@ -15,8 +15,9 @@ use ort::value::Tensor;
 use crate::analysis::sharpness;
 use crate::decode;
 
-/// Stored with every value; bump when the detector or the eye measure changes.
-pub const VERSION: i64 = 2;
+/// Stored with every value; bump when the detector or the eye measure changes. 3: the eye
+/// band of the face instead of a square around each eye point (2027-01-02).
+pub const VERSION: i64 = 3;
 
 static MODEL: &[u8] = include_bytes!("face_detection_yunet_2023mar.onnx");
 const INPUT: u32 = 640;
@@ -25,6 +26,17 @@ const SCORE_THRESHOLD: f32 = 0.6;
 const NMS_IOU: f32 = 0.3;
 /// Faces narrower than this (in the analysis image) are too small for a meaningful measure.
 const MIN_FACE_WIDTH: f32 = 40.0;
+/// The eyes are measured only on a face at least this wide (its eye band 84 px): a smaller
+/// one's band would be enlarged to `sharpness::EYE_SIDE`, and enlarging makes any face look
+/// soft. Checked on ~800 photos of three folders (2027-01-02): below it the soft verdicts
+/// were mostly sharp faces in group photos, sunglasses, ski goggles, a toy figure and boxes
+/// on no face at all.
+const EYES_MIN_WIDTH: f32 = 120.0;
+/// The eyes are measured only on a face YuNet is this sure of – the faces grid keeps every
+/// face from `SCORE_THRESHOLD`. On 314 faces of three folders (2027-01-02) hair, walls, cups,
+/// a dog and the backs of heads scored 0.60–0.91 (median 0.76), sharp faces 0.90 and more in
+/// nine of ten.
+const EYES_MIN_SCORE: f32 = 0.85;
 /// The eyes of a box between two faces lie further apart than this share of its width (see
 /// `bridges`). Measured on the author's index on 2026-10-05 (2115 faces): the bridges have
 /// 0.57–0.71, the closest real face that has an eye in a stronger one's box 0.49 (a child
@@ -41,7 +53,7 @@ pub struct Face {
 }
 
 /// The faces as the index keeps them (`Db::put_face_rows`): in 0..1 of the image they were
-/// found on, each with its own eye measure (`None` below `MIN_FACE_WIDTH`).
+/// found on, each with its own eye measure (`None` below `EYES_MIN_WIDTH`).
 pub fn rows(found: &[Face], rgb: &[u8], width: u32, height: u32) -> Vec<crate::db::FaceRow> {
     let (w, h) = (width.max(1) as f32, height.max(1) as f32);
     found
@@ -246,40 +258,61 @@ pub fn non_maximum_suppression(mut faces: Vec<Face>, threshold: f32) -> Vec<Face
     kept
 }
 
-/// How sharp the eyes of the largest face are (`sharpness::measure_whole`, 0..=1; the sharper
-/// eye counts – the other may be turned away or covered). Each eye's square – 28 % of the face
-/// wide – is brought to `sharpness::EYE_SIDE` first, so the face's size in the picture does
-/// not change the value (before 2027-01-01 a close-up measured a quarter of the same face in
-/// a group photo). `None` if there is no face big enough.
+/// How sharp the eyes of the largest face are (`sharpness::measure_whole`, 0..=1): its eye
+/// band – 15–85 % of the box wide, 20–60 % of it high – brought to `sharpness::EYE_SIDE`, so
+/// the face's size in the picture hardly changes the value. The band, not squares around the
+/// two eye points: on a turned or moved face YuNet puts an eye point beside the face, and its
+/// square measured the sharp background (2027-01-02, a moved face in front of a sharp table
+/// read as sharp; small faces, whose squares were enlarged, read as soft). `None` without a
+/// face of `EYES_MIN_WIDTH` and `EYES_MIN_SCORE` that faces the camera (`facing`).
 pub fn eye_sharpness(rgb: &[u8], width: u32, height: u32, faces: &[Face]) -> Option<f32> {
     let face = faces
         .iter()
-        .filter(|f| f.bbox[2] >= MIN_FACE_WIDTH)
+        .filter(|f| f.bbox[2] >= EYES_MIN_WIDTH && f.score >= EYES_MIN_SCORE && facing(f))
         .max_by(|a, b| (a.bbox[2] * a.bbox[3]).total_cmp(&(b.bbox[2] * b.bbox[3])))?;
+    let [x, y, w, h] = face.bbox;
+    let x0 = (x + w * 0.15).max(0.0) as u32;
+    let y0 = (y + h * 0.2).max(0.0) as u32;
+    let x1 = ((x + w * 0.85).max(0.0) as u32).min(width);
+    let y1 = ((y + h * 0.6).max(0.0) as u32).min(height);
+    if x1 < x0 + 3 || y1 < y0 + 3 {
+        return None;
+    }
     let image = image::RgbImage::from_raw(width, height, rgb.to_vec())?;
-    let half = (face.bbox[2] * 0.14).max(6.0);
+    let band = image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image();
     let side = sharpness::EYE_SIDE;
-    face.landmarks[..2]
-        .iter()
-        .filter_map(|&[x, y]| {
-            let x0 = (x - half).max(0.0) as u32;
-            let y0 = (y - half).max(0.0) as u32;
-            let x1 = ((x + half) as u32).min(width);
-            let y1 = ((y + half) as u32).min(height);
-            if x1 < x0 + 3 || y1 < y0 + 3 {
-                return None;
-            }
-            let crop = image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0).to_image();
-            let crop =
-                image::imageops::resize(&crop, side, side, image::imageops::FilterType::Lanczos3);
-            let luma = sharpness::luma(crop.as_raw());
-            Some(sharpness::measure_whole(
-                &luma,
-                side as usize,
-                side as usize,
-            ))
-        })
-        .reduce(f32::max)
+    let band = image::imageops::resize(&band, side, side, image::imageops::FilterType::Lanczos3);
+    let luma = sharpness::luma(band.as_raw());
+    Some(sharpness::measure_whole(
+        &luma,
+        side as usize,
+        side as usize,
+    ))
+}
+
+/// Whether a face's five points lie as on a face turned towards the camera: both eyes inside
+/// its box, as far apart as a face's eyes (0.28–0.62 of its width), the nose between them and
+/// below, the mouth below the nose. A head turned away, a back of a head or a box on no face
+/// at all fails – their eye points are one above the other or outside the box (2027-01-02:
+/// 17 of 29 such boxes failed, 12 of 187 sharp faces).
+fn facing(face: &Face) -> bool {
+    let [x, y, w, h] = face.bbox;
+    if w <= 0.0 || h <= 0.0 {
+        return false;
+    }
+    let rel = face.landmarks.map(|[lx, ly]| [(lx - x) / w, (ly - y) / h]);
+    let [right, left, nose, mouth_r, mouth_l] = rel;
+    let inside = |[px, py]: [f32; 2]| (0.0..=1.0).contains(&px) && (0.0..=1.0).contains(&py);
+    let span = (left[0] - right[0]).hypot(left[1] - right[1]);
+    let eyes_y = (right[1] + left[1]) / 2.0;
+    let mouth_y = (mouth_r[1] + mouth_l[1]) / 2.0;
+    let (low, high) = (right[0].min(left[0]), right[0].max(left[0]));
+    inside(right)
+        && inside(left)
+        && (0.28..=0.62).contains(&span)
+        && (low - 0.05..=high + 0.05).contains(&nose[0])
+        && eyes_y < nose[1]
+        && nose[1] < mouth_y
 }
 
 #[cfg(test)]
@@ -515,16 +548,60 @@ mod tests {
     }
 
     #[test]
+    fn only_a_face_turned_to_the_camera_counts() {
+        let face = |landmarks| Face {
+            score: 0.9,
+            bbox: [0.0, 0.0, 100.0, 100.0],
+            landmarks,
+        };
+        let front = [
+            [30.0, 40.0],
+            [70.0, 40.0],
+            [50.0, 60.0],
+            [35.0, 80.0],
+            [65.0, 80.0],
+        ];
+        assert!(facing(&face(front)));
+        // A head turned away: the eyes close together, one nearly above the other.
+        let away = [
+            [60.0, 40.0],
+            [64.0, 48.0],
+            [70.0, 60.0],
+            [62.0, 80.0],
+            [66.0, 82.0],
+        ];
+        assert!(!facing(&face(away)));
+        // An eye point outside the box (beside a moved face).
+        let outside = [
+            [-10.0, 40.0],
+            [40.0, 40.0],
+            [20.0, 60.0],
+            [5.0, 80.0],
+            [35.0, 80.0],
+        ];
+        assert!(!facing(&face(outside)));
+        // Upside down: the mouth above the nose.
+        let upside = [
+            [30.0, 70.0],
+            [70.0, 70.0],
+            [50.0, 50.0],
+            [35.0, 20.0],
+            [65.0, 20.0],
+        ];
+        assert!(!facing(&face(upside)));
+    }
+
+    #[test]
     fn eyes_measure_needs_a_big_enough_face() {
         let rgb = vec![128u8; 200 * 200 * 3];
         let small = Face {
             score: 0.9,
-            bbox: [10.0, 10.0, 20.0, 20.0],
+            bbox: [10.0, 10.0, 100.0, 100.0],
             landmarks: [[15.0, 15.0]; 5],
         };
         assert_eq!(eye_sharpness(&rgb, 200, 200, &[small]), None);
         let big = Face {
-            bbox: [20.0, 20.0, 120.0, 120.0],
+            bbox: [20.0, 20.0, 150.0, 150.0],
             landmarks: [
                 [60.0, 70.0],
                 [110.0, 70.0],

@@ -711,12 +711,12 @@ fn the_eyes_tell_whether_the_focus_missed_them() {
     let sharp = scores(0.80, Some(0.65));
     assert_eq!(Sharpness.subject(&sharp), Some((0.875, false)));
     assert!(!Sharpness.is_blurry(&sharp));
-    // Eyes blurred by 3 px, the sweater still sharp.
-    let missed = scores(0.80, Some(0.45));
+    // The face moved, the table in front still sharp.
+    let missed = scores(0.80, Some(0.38));
     assert_eq!(Sharpness.subject(&missed), Some((0.875, true)));
     assert!(Sharpness.is_blurry(&missed));
-    // Eyes a little softer than the sharpest spot, as in every portrait: fine.
-    assert!(!Sharpness.focus_missed(&scores(0.85, Some(0.60))));
+    // Eyes much softer than the sharpest spot, as in a sharp close-up: fine.
+    assert!(!Sharpness.focus_missed(&scores(0.88, Some(0.44))));
     // No face: nothing to miss.
     assert_eq!(Sharpness.subject(&scores(0.80, None)), Some((0.875, false)));
 }

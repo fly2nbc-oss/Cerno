@@ -10,7 +10,7 @@ use eframe::egui::{
     Ui, Vec2, pos2, vec2,
 };
 
-use crate::analysis::aesthetic;
+use crate::analysis::{aesthetic, sharpness};
 use crate::i18n;
 use crate::loader::LoadedImage;
 use crate::metadata::{Label, Rating};
@@ -824,32 +824,35 @@ fn aesthetics_meter(share: f32) -> Meter {
         color: tokens::ACCENT,
         tooltip: Some(t.meter_aesthetics_tooltip),
         small: false,
+        mark: None,
     }
 }
 
+/// The whole frame's value; soft eyes are a mark of their own beside it (the owner's choice
+/// B of 2027-01-02): the value and its bar stay the frame's, so a sharp table in front of a
+/// moved face reads 100 % in blue with the mark, never 100 % in orange. Both notes rest where
+/// `blurry` does (comparing).
 fn sharpness_meter(value: f32, missed: bool, blurry: bool) -> Meter {
     let t = i18n::t();
     let name = t.meter_sharpness;
+    let frame_soft = blurry && value < sharpness::frame_scale(crate::view::BLURRY_FRAME_MAX);
     Meter {
         kind: MeterKind::Sharpness,
-        // The eyes soft says more than "probably blurry" – and is a case of it; both rest
-        // where the blurry note does (comparing).
-        label: if missed && blurry {
-            format!("{name} · {}", t.eyes_soft)
-        } else if blurry {
+        label: if frame_soft {
             format!("{name} · {}", t.probably_blurry)
         } else {
             name.to_owned()
         },
         value: format!("{:.0} %", value * 100.0),
         fraction: Some(value),
-        color: if blurry {
+        color: if frame_soft {
             tokens::STATUS_WARN
         } else {
             tokens::ACCENT
         },
         tooltip: None,
         small: false,
+        mark: Some((blurry && missed).then_some(t.eyes_soft_tooltip)),
     }
 }
 
@@ -863,6 +866,7 @@ fn analysing_meter() -> Meter {
         color: tokens::MUTED,
         tooltip: None,
         small: true,
+        mark: None,
     }
 }
 
@@ -1223,6 +1227,9 @@ struct Meter {
     tooltip: Option<&'static str>,
     /// Status text ("Analysing…") at label size instead of a value.
     small: bool,
+    /// Room for a warning mark after the bar (`Some`), and the mark's tooltip when it shows –
+    /// the room stays while browsing, so nothing moves.
+    mark: Option<Option<&'static str>>,
 }
 
 struct LaidMeter {
@@ -1239,6 +1246,8 @@ struct LaidMeters {
 const METER_BAR: Vec2 = Vec2::new(52.0, 6.0);
 const METER_GAP: f32 = 7.0;
 const METER_SPACING: f32 = 22.0;
+/// The warning mark after a meter's bar.
+const METER_MARK: f32 = 16.0;
 
 fn layout_meters(painter: &Painter, meters: &[Meter]) -> LaidMeters {
     let items: Vec<LaidMeter> = meters
@@ -1286,7 +1295,12 @@ fn meter_width(laid: &LaidMeter) -> f32 {
     } else {
         0.0
     };
-    label + laid.value.size().x + bar
+    let mark = if laid.meter.mark.is_some() {
+        METER_GAP + METER_MARK
+    } else {
+        0.0
+    };
+    label + laid.value.size().x + bar + mark
 }
 
 /// `LABEL  62 %  ▬▬▬▬▭▭` for each meter, centred on `centre`. Returns each meter's area and
@@ -1325,6 +1339,21 @@ fn paint_meters(
                 vec2(METER_BAR.x * fraction.clamp(0.0, 1.0), METER_BAR.y),
             );
             painter.rect_filled(fill, radius::SM, meter.color);
+            x += METER_BAR.x;
+        }
+        if let Some(Some(tooltip)) = meter.mark {
+            let centre = pos2(x + METER_GAP + METER_MARK / 2.0, y);
+            icons::glyph(
+                painter,
+                centre,
+                theme::icon::SCAN_FACE,
+                METER_MARK,
+                tokens::STATUS_WARN,
+            );
+            areas.push((
+                Rect::from_center_size(centre, Vec2::splat(22.0)),
+                Some(tooltip),
+            ));
         }
         areas.push((
             Rect::from_min_max(pos2(start, y - 11.0), pos2(start + width, y + 11.0)),
@@ -1339,6 +1368,23 @@ fn paint_meters(
 mod tests {
     use super::*;
     use eframe::egui::{RawInput, Shape};
+
+    /// Soft eyes are a mark beside the value, never its colour: a sharp frame stays blue at
+    /// 100 % (the owner's choice B of 2027-01-02); only a soft frame turns it orange.
+    #[test]
+    fn soft_eyes_are_a_mark_beside_the_value() {
+        let missed = sharpness_meter(1.0, true, true);
+        assert_eq!(missed.label, i18n::t().meter_sharpness);
+        assert_eq!(missed.color, tokens::ACCENT);
+        assert!(matches!(missed.mark, Some(Some(_))));
+        let sharp = sharpness_meter(1.0, false, false);
+        assert!(matches!(sharp.mark, Some(None)), "the room stays");
+        let soft = sharpness_meter(0.3, false, true);
+        assert_eq!(soft.color, tokens::STATUS_WARN);
+        assert!(matches!(soft.mark, Some(None)));
+        // Comparing: no notes at all.
+        assert!(matches!(sharpness_meter(1.0, true, false).mark, Some(None)));
+    }
 
     fn shapes_of(bar: &InfoBar<'_>, width: f32) -> Vec<Shape> {
         let ctx = crate::theme::test_context();

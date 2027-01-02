@@ -621,6 +621,8 @@ pub struct Texts {
     pub meter_sharpness: &'static str,
     /// Beside the sharpness: the focus missed the eyes of the face (`view::Sharpness::focus_missed`).
     pub eyes_soft: &'static str,
+    /// Tooltip of the mark beside the sharpness when the eyes are soft.
+    pub eyes_soft_tooltip: &'static str,
     pub probably_blurry: &'static str,
     /// Beside the stars, and in a cell's tooltip: the JPEG ends inside its image data.
     pub incomplete_fact: &'static str,

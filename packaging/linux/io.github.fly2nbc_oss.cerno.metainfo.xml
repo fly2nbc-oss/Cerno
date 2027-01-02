@@ -80,6 +80,9 @@
   </keywords>
 
   <releases>
+    <release version="1.25.1" date="2027-01-02">
+      <url type="details">https://github.com/fly2nbc-oss/Cerno/releases/tag/v1.25.1</url>
+    </release>
     <release version="1.25.0" date="2027-01-02">
       <url type="details">https://github.com/fly2nbc-oss/Cerno/releases/tag/v1.25.0</url>
     </release>

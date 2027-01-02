@@ -6,8 +6,8 @@
 //! that depended on the content and the size of the subject, shown as the rank in the folder).
 //!
 //! Per tile, and only the sharpest tiles count, so a deliberately blurred background (bokeh)
-//! doesn't pull a sharp subject down. The eyes are measured on a crop brought to one size
-//! (`EYE_SIDE`), so a close-up and a group photo compare.
+//! doesn't pull a sharp subject down. A face's eyes are measured on its eye band brought to
+//! one size (`EYE_SIDE`), so a close-up and a group photo compare.
 
 /// Stored with every value; bump when the algorithm or its input size changes. 2: the blur
 /// measure (was the variance of the Laplacian).
@@ -17,18 +17,18 @@ const GRID: usize = 8;
 const TOP_TILES: usize = 3;
 /// The box blur's reach on each side (9 taps, as in the paper).
 const REACH: usize = 4;
-/// The eye crops are brought to this side before they are measured.
-pub const EYE_SIDE: u32 = 64;
+/// A face's eye band is brought to this side before it is measured (`faces::eye_sharpness`).
+pub const EYE_SIDE: u32 = 96;
 
 /// The fixed scale shown: the whole frame's value from `FRAME_ZERO` (0 %) to `FRAME_FULL`
 /// (100 %). Measured on a sharp portrait at 2048 px (0.80–0.85) and the same blurred by
 /// 1 / 2 / 4 px (0.73 / 0.57 / 0.51), 2027-01-01.
 pub const FRAME_ZERO: f32 = 0.45;
 pub const FRAME_FULL: f32 = 0.85;
-/// The same for the eyes: sharp 0.61–0.65 at any face size, blurred 1.5 / 3 / 6 px 0.58 /
-/// 0.45 / 0.26.
+/// The same for the eyes: on 38 faces of the author's photos (2027-01-02) the sharp ones
+/// measured 0.45–0.78, the soft ones (moved, out of focus) 0.24–0.44.
 pub const EYES_ZERO: f32 = 0.25;
-pub const EYES_FULL: f32 = 0.65;
+pub const EYES_FULL: f32 = 0.75;
 
 /// The whole frame on the fixed scale, 0..=1.
 pub fn frame_scale(value: f32) -> f32 {
@@ -217,6 +217,6 @@ mod tests {
         assert_eq!(frame_scale(FRAME_FULL), 1.0);
         assert_eq!(frame_scale(2.0), 1.0);
         assert!((frame_scale(0.65) - 0.5).abs() < 1e-6);
-        assert!((eyes_scale(0.45) - 0.5).abs() < 1e-6);
+        assert!((eyes_scale(0.50) - 0.5).abs() < 1e-6);
     }
 }

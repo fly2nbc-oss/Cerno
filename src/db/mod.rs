@@ -201,7 +201,8 @@ pub struct Scores {
     /// Share of clipped highlight / shadow pixels, 0..1.
     pub highlights: Option<f32>,
     pub shadows: Option<f32>,
-    /// Laplacian variance around the eyes of the largest face; `None` without a usable face.
+    /// Blur measure of the largest face's eye band (`faces::eye_sharpness`); `None` without a
+    /// face large enough.
     pub eyes: Option<f32>,
     /// Faces found; `None` until face detection ran.
     pub faces: Option<u8>,

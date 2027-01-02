@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.25.1] – 2027-01-02
+
+### Fixed
+
+- **Soft eyes are recognised again** – a face that moved in front of a sharp table read as sharp, while sharp faces in the background or in group photos were called soft. Cerno measured a small square around each eye point and counted the sharper one: on a turned or moved face the point often lies beside the face, on the sharp background, and small faces were enlarged before they were measured, which makes any face look soft. Now the whole eye band of the largest face counts, and only a face large enough to judge that is clearly a face turned towards the camera – hair, a wall or the back of a head no longer counts. The warning comes only for clearly soft faces. Every photo with faces is measured again once, in the background.
+
+### Changed
+
+- **Soft eyes are a mark beside the sharpness** – *Sharpness · eyes soft 100 %* with an orange bar said two things at once. The value and its bar now stay the whole picture's, and soft eyes show as an orange face symbol after the bar; its tooltip says what it means.
+
 ## [1.25.0] – 2027-01-02
 
 ### Added

@@ -37,15 +37,15 @@ pub const SERIES_GAP_MS: i64 = 2_000;
 
 /// "Probably blurry": the whole frame below this value (`sharpness::measure`, 50 % on the
 /// fixed scale – a sharp portrait at 2048 px measures 0.80–0.85, blurred by 1 px 0.73, by
-/// 2 px 0.57), or a face's eyes below `BLURRY_EYES_MAX` (sharp 0.61–0.65, blurred by 3 px
-/// 0.45), or the focus beside the eyes (`FOCUS_MISSED`). Fixed values, no rank in the folder
-/// (the owner's decision of 2027-01-01).
+/// 2 px 0.57), or the largest face's eyes below `BLURRY_EYES_MAX`. Fixed values, no rank in
+/// the folder (the owner's decision of 2027-01-01).
 pub const BLURRY_FRAME_MAX: f32 = 0.65;
-pub const BLURRY_EYES_MAX: f32 = 0.5;
-/// The eyes measure less than this share of the whole frame: the focus is on something else
-/// (hair, the sweater, the background). A sharp portrait: 0.71–0.81 at every size; its eyes
-/// blurred by 1.5 / 3 / 6 px: 0.72 / 0.56 / 0.33.
-pub const FOCUS_MISSED: f32 = 0.65;
+/// Chosen by the owner on 2027-01-02 from 277 faces of three folders, each judged by eye:
+/// below 0.42 the warning is right three times in four but finds only clearly soft faces
+/// (a fifth of the soft ones); 0.45 found a third and was wrong every other time. Slightly
+/// soft faces and noisy night photos measure like sharp ones. A share of the frame's value was
+/// tried and dropped: sharp close-ups measured 0.52 of the frame, moved faces 0.60.
+pub const BLURRY_EYES_MAX: f32 = 0.42;
 
 /// What sorting and filtering look at for one photo.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -132,16 +132,9 @@ impl Sharpness {
         scores.eyes.map(sharpness::eyes_scale)
     }
 
-    /// The eyes are clearly softer than the sharpest parts of the photo, or soft themselves:
-    /// the focus is elsewhere.
+    /// The eyes of the largest face are soft: the focus is elsewhere, or the face moved.
     pub fn focus_missed(&self, scores: &Scores) -> bool {
-        match (scores.eyes, scores.sharpness) {
-            (Some(eyes), Some(frame)) => {
-                eyes < BLURRY_EYES_MAX || (frame > 0.0 && eyes / frame < FOCUS_MISSED)
-            }
-            (Some(eyes), None) => eyes < BLURRY_EYES_MAX,
-            _ => false,
-        }
+        scores.eyes.is_some_and(|eyes| eyes < BLURRY_EYES_MAX)
     }
 
     /// The value under the photo – the whole frame on the fixed scale – and whether the focus
