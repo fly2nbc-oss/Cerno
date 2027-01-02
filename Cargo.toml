@@ -1,6 +1,6 @@
 [package]
 name = "cerno"
-version = "1.24.0"
+version = "1.25.0"
 edition = "2024"
 description = "Fast photo viewer and culling tool: instant switching, 1-5 star ratings, automatic sharpness and aesthetics scoring"
 authors = ["fly2nbc-oss"]
@@ -71,7 +71,9 @@ ort = { version = "2.0.0-rc.15", default-features = false, features = ["directml
 # `Gaming_Input`: whether a game controller is there at all, before `gilrs` starts (`gamepad`).
 # `Win32_Storage_FileSystem`: a file's attributes without opening it (online-only files, `cloud`).
 # `Win32_Graphics_Dxgi`: which graphics card may run the aesthetics models (`gpu::cards`).
-windows = { version = "0.62.2", features = ["Foundation_Collections", "Gaming_Input", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+# `Win32_System_Console`, `_Diagnostics_Debug`, `_Kernel`: a crash in native code written into
+# `crash.log`, standard error into the log file (`crashlog`).
+windows = { version = "0.62.2", features = ["Foundation_Collections", "Gaming_Input", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The helpers (ExifTool, the video frame helper) get the parent-death signal: they end with

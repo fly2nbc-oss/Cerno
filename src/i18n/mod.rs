@@ -1143,6 +1143,25 @@ pub struct Texts {
     pub about_wishes: &'static str,
     pub about_wishes_text: &'static str,
     pub about_wish_link: &'static str,
+    /// The card after a run that ended badly (`app::crash`).
+    pub crash_title: &'static str,
+    pub crash_text: &'static str,
+    /// … the aesthetics models ran on the card: this run keeps them on the CPU.
+    pub crash_gpu: &'static str,
+    /// … for the second time: they stay on the CPU.
+    pub crash_gpu_always: &'static str,
+    /// Where to look, and where to report it.
+    pub crash_where: &'static str,
+    pub btn_keep_cpu: &'static str,
+    pub btn_crash_close: &'static str,
+    /// *Settings ▸ AI models*: the aesthetics models on the CPU (`gpu::ANALYSIS_ON_CPU`).
+    pub cmd_analysis_cpu: &'static str,
+    pub analysis_cpu_hint: &'static str,
+    /// Why the switch is greyed out where there is no graphics card path.
+    #[cfg_attr(any(windows, feature = "webgpu"), allow(dead_code))]
+    pub analysis_cpu_fixed: &'static str,
+    /// The last message the crashed run noted.
+    pub crash_last: fn(&str) -> String,
     pub about_third_party: &'static str,
     pub about_third_party_text: &'static str,
     pub about_third_party_link: &'static str,

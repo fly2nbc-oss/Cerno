@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), version
 
 ## [Unreleased]
 
+## [1.25.0] – 2027-01-02
+
+### Added
+
+- **Cerno says when it crashed, and why** – a crash inside a graphics driver or another library used to close Cerno without a word and without a trace. Now every crash is written into `crash.log` in the data folder, on Windows with the DLL it happened in, and each run keeps its log in `cerno.log` (the run before in `cerno.previous.log`). At the next start a card says that Cerno ended unexpectedly, quotes the last message and offers the data folder. A run ended from the Task Manager gets no card.
+
+- **The AI rating moves to the processor when the graphics card crashed under it** – if Cerno crashed while the aesthetics models ran on the graphics card, the next start runs them on the processor: slower, but safe. The card offers to keep it that way; after the second time it stays so on its own. *Settings ▸ AI models ▸ AI rating on the processor* switches it back and forth.
+
 ### Fixed
 
 - **ExifTool downloads again** – SourceForge no longer has ExifTool 13.59, so *Settings ▸ Data ▸ ExifTool* failed with 404 on Windows. Cerno now fetches 13.72; an ExifTool 13.59 that Cerno downloaded before is offered the update.

@@ -84,6 +84,12 @@ pub struct Card {
     pub software: bool,
 }
 
+/// The aesthetics models stay on the CPU: *Settings ▸ AI models ▸ On the processor*, or for
+/// this run after the last one ended badly while they ran on the card (`app::crash`). Read when
+/// a model loads – one already loaded keeps its place until Cerno starts again.
+pub static ANALYSIS_ON_CPU: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// What the aesthetics models need of a card of their own: CLIP ViT-L/14 and SigLIP so400m take
 /// ~3 GB together, and the window draws on the same card. A laptop with an Intel chip and a
 /// GTX 1050 lost its graphics driver again and again while they ran (LiveKernelEvent, then

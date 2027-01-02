@@ -143,7 +143,7 @@ packaging/linux/build.sh           # dist/linux: cerno_<v>_amd64.deb, cerno_<v>_
 
 ```
 main.rs              eframe bootstrap (wgpu); `--version` first (no window/log/data dir), then `--frames`, `--check-video`
-crashlog.rs          panic hook → `crash.log` in the data folder (≤ 50 KB)
+crashlog.rs          `crash.log` (panics, native crashes, fatal signals), `cerno.log`, the session files; logging set-up
 gpu.rs               graphics set-up: `open_early` (Windows: the driver opened on a thread), `options`
 app/mod.rs           CernoApp: services, `view` / `current` / `options`, one part struct per submodule; `new` → `assemble`, `run_frame`, exit
 app/pad_menu.rs      the gamepad's quick menu: its rows, what the buttons do in it
@@ -187,6 +187,7 @@ app/show.rs          the photo show (`T`): the card's data, the show in full scr
 app/show_clips.rs    its videos while they play, in the show and in the preview
 app/show_export.rs   the show as a file: its card, the export in the background, how it ends
 app/update.rs        update check from the app's side
+app/crash.rs         after a run that ended badly: the card, the aesthetics models on the CPU
 app/index_care.rs    *Settings ▸ Data ▸ Index*: check and compact, repair – the job on a thread, its outcome
 app/cloud.rs         online-only photos: the hint while one is fetched, its flag going once read
 app/video.rs         the playing video: start / pause, keys, bar, volume
@@ -320,6 +321,7 @@ packaging/linux/     build.sh, AppRun, cerno.desktop, metainfo, draw-photo.sh (C
 
 - `main` builds the `egui::Context` and the whole `CernoApp` **before** `run_native_ext`, so the first photo decodes while wgpu sets up. Before the first frame only the current photo decodes (`START_TARGET` 4K); prefetch starts after the first area-based `set_target`. wgpu uses one backend (DX12 / Vulkan+GL; `WGPU_BACKEND` overrides). On Windows `gpu::open_early` opens the graphics driver on a thread from the start of `main` and holds its adapters until eframe has its device: D3D12 has one device per adapter and process, so eframe's own, unchanged set-up finds it open. `start-up:`, `open:`, `browse:` and `exit:` log lines (info) measure – re-measure after touching these paths.
 - eframe calls `on_exit`, then drops `CernoApp`, then the window: everything slow there is a visible hang. The taste trainer and analysis check a stop flag; `Analyzer::drop` leaks the ORT sessions to the process end.
+- **Crashes leave a trace** (`crashlog.rs`, the owner's word of 2027-01-02): `crash.log` takes every panic, on Windows every unhandled exception in native code (`SetUnhandledExceptionFilter`: code, meaning, DLL + offset) and on Linux the fatal signals (written into a buffer on the stack, no allocation; the default follows). Each run logs into `cerno.log` (the last as `cerno.previous.log`, ≤ 20 MB a run); Windows' release build without standard error points it at the file. `sessions/<pid>.run` is held locked while Cerno runs and deleted last in `on_exit` (`clean_exit`); one that can be locked at the next start belonged to a run that ended badly – what it noted (`gpu` when the aesthetics models ran on the card, the last panic or crash) makes the card at the start (`app/crash.rs`, `ConfirmAction::Crashed`). Nothing noted (killed from the Task Manager): no card. With `gpu` noted the run after keeps the models on the CPU (`gpu::ANALYSIS_ON_CPU`), the card offers to keep it, the second time in a row it stays (`analysis_cpu`, *Settings ▸ AI models*); a clean exit after the card was used resets the count. Helpers (`--frames`, `--check-video`) log to standard error only.
 - **A close with marks pending or failed is held** (`CancelClose`, retry, then `Close`; else the exit card after `EXIT_WAIT`).
 - `on_exit` flushes and joins the writer, **then** carries out a pending deletion – keep that order.
 

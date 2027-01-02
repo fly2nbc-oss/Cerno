@@ -133,6 +133,8 @@ pub(super) enum Command {
     AutoAdvance,
     /// *Settings*: a mark given with the gamepad moves on (CER-93).
     GamepadAdvance,
+    /// *Settings ▸ AI models*: the aesthetics models on the CPU.
+    AnalysisOnCpu,
 
     /// `Del`: the photo shown, or the selected photos shown while there are any.
     DeleteCurrent,
@@ -425,6 +427,7 @@ impl CernoApp {
                 self.db.put_flag("auto_advance", self.marks.auto_advance);
             }
             Command::GamepadAdvance => self.toggle_gamepad_advance(),
+            Command::AnalysisOnCpu => self.toggle_analysis_cpu(),
             Command::DeleteCurrent => self.delete_current(ctx),
             Command::DeletePhoto => self.delete_photo(ctx),
             // Crop and straighten needs the photo alone: the four-up view and the split view end

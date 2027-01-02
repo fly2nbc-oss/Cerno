@@ -80,7 +80,7 @@ pub struct View<'a, A> {
     pub section: Section,
     /// One of them ticked.
     pub languages: Vec<Row<A>>,
-    /// The switches of *General*, *Photos* and *Rating*.
+    /// The switches of *General*, *Photos*, *Rating* and *AI models*.
     pub switches: Vec<Row<A>>,
     /// Shown in *General*, below the update switch – its last one.
     pub update: &'a UpdateLine,
@@ -222,7 +222,13 @@ fn navigation(
 
 fn section<A: Copy>(ui: &mut Ui, view: &View<'_, A>, out: &mut Output<A>) {
     match view.section {
-        Section::Models => models::models(ui, view.status, &mut out.models),
+        Section::Models => {
+            models::models(ui, view.status, &mut out.models);
+            ui.add_space(20.0);
+            for (i, row) in view.switches.iter().enumerate() {
+                out.run = out.run.or(switch(ui, i, row));
+            }
+        }
         Section::Data => {
             models::data(ui, view.exiftool, view.index, &mut out.models);
         }

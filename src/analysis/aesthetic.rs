@@ -83,6 +83,10 @@ struct Encoder {
 impl Encoder {
     /// GPU first (reported, not silently skipped), CPU as fallback.
     fn load(path: &Path, dim: usize) -> Result<Self> {
+        if crate::gpu::ANALYSIS_ON_CPU.load(std::sync::atomic::Ordering::Relaxed) {
+            log::info!("aesthetics models on the CPU, as set");
+            return Self::build(path, dim, None, "CPU");
+        }
         // Without DirectML.dll beside the exe, its first call would end Cerno: looked for first.
         #[cfg(windows)]
         // Only on a card with memory enough (`gpu::analysis_card`), and DirectML takes that one:
@@ -110,7 +114,10 @@ impl Encoder {
                     "DirectML",
                 )
             }) {
-            Ok(encoder) => return Ok(encoder),
+            Ok(encoder) => {
+                crate::crashlog::note_gpu();
+                return Ok(encoder);
+            }
             Err(err) => log::warn!("DirectML unavailable, using the CPU: {err:#}"),
         }
         #[cfg(all(not(windows), feature = "webgpu"))]
@@ -120,7 +127,10 @@ impl Encoder {
             Some(ort::ep::WebGPU::default().build().error_on_failure()),
             "WebGPU",
         ) {
-            Ok(encoder) => return Ok(encoder),
+            Ok(encoder) => {
+                crate::crashlog::note_gpu();
+                return Ok(encoder);
+            }
             Err(err) => log::warn!("WebGPU unavailable, using the CPU: {err:#}"),
         }
         Self::build(path, dim, None, "CPU")

@@ -134,6 +134,8 @@ pub(super) enum ConfirmAction {
     RepairIndex,
     /// Cerno is being closed while a photo show is written into a file.
     QuitExport,
+    /// The run before ended badly (`app::crash`).
+    Crashed,
 }
 
 impl CernoApp {
@@ -162,6 +164,7 @@ impl CernoApp {
         status: &Status,
         pins: usize,
         damage: usize,
+        crashed: Option<&super::crash::Crashed>,
     ) -> confirm::Confirm<'static> {
         let t = i18n::t();
         match action {
@@ -229,6 +232,17 @@ impl CernoApp {
                 cancel: t.export_quit_no,
                 danger: true,
             },
+            ConfirmAction::Crashed => confirm::Confirm {
+                title: t.crash_title,
+                text: crashed.map(super::crash::Crash::text).unwrap_or_default(),
+                confirm: if crashed.is_some_and(|c| c.kind == super::crash::Kind::GpuThisRun) {
+                    t.btn_keep_cpu
+                } else {
+                    t.about_open_data
+                },
+                cancel: t.btn_crash_close,
+                danger: false,
+            },
         }
     }
 
@@ -246,6 +260,7 @@ impl CernoApp {
             ConfirmAction::ClearPins => self.clear_pins(ctx),
             ConfirmAction::RepairIndex => self.repair_index(),
             ConfirmAction::QuitExport => self.quit_export(ctx),
+            ConfirmAction::Crashed => self.answer_crash(ctx),
         }
     }
 
@@ -333,6 +348,7 @@ impl CernoApp {
                     &self.analyzer.status(),
                     self.pins.len(),
                     self.index_care.damage,
+                    self.crash.shown.as_ref(),
                 ),
             )
         {
@@ -767,9 +783,17 @@ impl CernoApp {
                     .hint(t.pad_advance_hint)
                     .disabled((!self.gamepad.is_connected()).then_some(t.pad_none)),
             ],
-            settings::Section::Models | settings::Section::Data | settings::Section::About => {
-                Vec::new()
+            settings::Section::Models => {
+                let row = Row::new(Command::AnalysisOnCpu, t.cmd_analysis_cpu, None)
+                    .hint(t.analysis_cpu_hint);
+                // Only Windows (DirectML) and the experimental WebGPU build use the card.
+                #[cfg(any(windows, feature = "webgpu"))]
+                let row = row.toggle(self.crash.on_cpu);
+                #[cfg(not(any(windows, feature = "webgpu")))]
+                let row = row.toggle(true).disabled(Some(t.analysis_cpu_fixed));
+                vec![row]
             }
+            settings::Section::Data | settings::Section::About => Vec::new(),
         }
     }
 

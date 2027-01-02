@@ -88,15 +88,15 @@ fn main() -> eframe::Result {
     let started = Instant::now();
     // Before any thread: the shipped GStreamer's plugin folder and registry (environment).
     playback::configure_environment();
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
-        .format_timestamp_millis()
-        .init();
-    crashlog::install();
+    let first = std::env::args_os().nth(1);
+    let helper = [Some("--frames"), Some("--check-video")]
+        .contains(&first.as_deref().and_then(std::ffi::OsStr::to_str));
+    // Helpers log to standard error only: the log file and the session are Cerno's.
+    crashlog::install(helper);
     // Before the first delay-loaded DLL (GStreamer, DirectML, libheif) is looked for.
     no_dlls_from_working_directory();
 
     // `cerno --frames`: a helper that takes video frames for Cerno (`video`).
-    let first = std::env::args_os().nth(1);
     if first.as_deref() == Some(std::ffi::OsStr::new("--frames")) {
         std::process::exit(video::serve_frames());
     }

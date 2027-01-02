@@ -25,6 +25,7 @@ mod camera_filter;
 mod camera_time;
 mod cloud;
 mod command;
+mod crash;
 mod deleted;
 mod describe;
 mod editing;
@@ -190,6 +191,8 @@ pub struct CernoApp {
     gamepad: gamepad::Gamepad,
     /// The photo show (`T`): what it remembers, and the one running.
     show: show::Show,
+    /// After a run that ended badly: the card, and the aesthetics models on the CPU.
+    crash: crash::Crash,
 }
 
 /// The start, for the start-up log lines; ExifTool, the system's programs and the update check
@@ -306,6 +309,7 @@ impl CernoApp {
         let target = target::Target::restore(&db);
         let gamepad = gamepad::Gamepad::restore(&db, gamepad);
         let show = show::Show::restore(&db);
+        let crash = crash::Crash::restore(&db, crate::crashlog::last_run());
 
         Self {
             loader: Loader::new(
@@ -373,6 +377,7 @@ impl CernoApp {
             pointer: pointer::Pointer::default(),
             gamepad,
             show,
+            crash,
         }
     }
 
@@ -401,6 +406,7 @@ impl CernoApp {
         self.poll_edits();
         self.poll_exiftool(ctx);
         self.poll_editors(ctx);
+        self.ask_about_crash();
         self.poll_updates(ctx);
         self.poll_gamepad(ctx);
         self.poll_export(ctx);
@@ -603,5 +609,8 @@ impl eframe::App for CernoApp {
             "exit: marks, copies and deletions done after {} ms",
             started.elapsed().as_millis()
         );
+        // Last: a run that got here ended as it should (`crashlog`).
+        self.crash_clean_exit();
+        crate::crashlog::clean_exit();
     }
 }
