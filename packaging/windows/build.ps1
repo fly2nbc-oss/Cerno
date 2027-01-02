@@ -251,8 +251,8 @@ try {
 }
 
 # --- ExifTool (writes every mark) -------------------------------------------------
-# The official Windows package src\tools.rs pins – the one source of its name, addresses, size
-# and SHA-256 –, unpacked beside cerno.exe as exiftool.exe with its exiftool_files folder, where
+# The official Windows package src\tools.rs pins (the one source of its name, addresses, size
+# and SHA-256), unpacked beside cerno.exe as exiftool.exe with its exiftool_files folder, where
 # Cerno looks before its data folder (`exiftool::locate`). Added after the import checks: its
 # Perl DLLs import each other inside exiftool_files, and the GStreamer loop must not fill up
 # from them. SourceForge keeps only the last few versions, so CI caches the zip.
